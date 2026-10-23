@@ -255,10 +255,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
   // Highlighted in the route editor when it reopens after the map picker.
   @Nullable
   private MapObject mPickedStop;
-  // The route editor is shown again after a stop was picked in search, which may happen in another activity.
-  private boolean mShowManageRoutePending;
-  @Nullable
-  private MapObject mManageRouteHighlightedPoint;
 
   private DirectionsPreviewBottomSheet mDirectionsPreviewBottomSheet;
 
@@ -766,10 +762,16 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     mPointChooserToolbar.setTitle(mode == ChoosePositionMode.Routing ? R.string.placepage_add_stop
                                                                      : R.string.editor_add_select_location);
-    // The routing plan panel is drawn above the chooser on phones.
-    if (mode == ChoosePositionMode.Routing && !mIsTabletLayout)
-      mRoutingPlanInplaceController.show(false);
+    if (mode == ChoosePositionMode.Routing)
+    {
+      if (!mIsTabletLayout)
+        mRoutingPlanInplaceController.show(false);
+      mMainMenu.show(false);
+    }
 
+    // The route panels come later in the layout and cover the chooser's Done button. updateMenu() can show them again
+    // while choosing, for example when a rebuild finishes.
+    mPointChooser.bringToFront();
     UiUtils.show(mPointChooser);
     mMapButtonsViewModel.setButtonsHidden(true);
     ChoosePositionMode.set(mode, isBusiness, applyPosition);
@@ -1260,15 +1262,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
   {
     super.onResumeFragments();
     RoutingController.get().restore();
-
-    if (mShowManageRoutePending)
-    {
-      mShowManageRoutePending = false;
-      final MapObject highlightedPoint = mManageRouteHighlightedPoint;
-      mManageRouteHighlightedPoint = null;
-      if (RoutingController.get().isPlanning())
-        showManageRoute(highlightedPoint);
-    }
   }
 
   @Override
@@ -2329,15 +2322,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     showManageRoute(null);
   }
 
-  private void showManageRoute(@Nullable MapObject highlightedPoint)
+  public void showManageRoute(@Nullable MapObject highlightedPoint)
   {
-    if (getSupportFragmentManager().isStateSaved())
-    {
-      mShowManageRoutePending = true;
-      mManageRouteHighlightedPoint = highlightedPoint;
-      return;
-    }
-
     // Create and show 'Manage Route' Bottom Sheet panel.
     mManageRouteBottomSheet = ManageRouteBottomSheet.newInstance(highlightedPoint);
     mManageRouteBottomSheet.show(getSupportFragmentManager(), "ManageRouteBottomSheet");
@@ -2365,6 +2351,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     if (!mIsTabletLayout)
       mRoutingPlanInplaceController.show(true);
+    updateMenu();
     showManageRoute(addedStop);
   }
 

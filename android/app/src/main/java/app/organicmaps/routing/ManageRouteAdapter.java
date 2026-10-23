@@ -195,16 +195,6 @@ public class ManageRouteAdapter extends RecyclerView.Adapter<ManageRouteAdapter.
     updateMyLocationIcon();
   }
 
-  public boolean containsMyPosition()
-  {
-    for (RouteMarkData routePoint : mRoutePoints)
-    {
-      if (routePoint.mIsMyPosition)
-        return true;
-    }
-    return false;
-  }
-
   /**
    * @return position of the route point closest to the given coordinates, or {@link RecyclerView#NO_POSITION}.
    */

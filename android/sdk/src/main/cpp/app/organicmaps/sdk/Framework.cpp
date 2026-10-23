@@ -70,6 +70,7 @@
 
 #include "3party/open-location-code/openlocationcode.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -1591,6 +1592,40 @@ JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeAddRoutePoint(
   data.m_position = m2::PointD(mercator::FromLatLon(lat, lon));
 
   frm()->GetRoutingManager().AddRoutePoint(std::move(data), reorderIntermediatePoints);
+}
+
+JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeContinueRouteToPoint(
+    JNIEnv * env, jclass, jstring title, jstring subtitle, jboolean isMyPosition, jdouble lat, jdouble lon)
+{
+  m2::PointD const position = mercator::FromLatLon(lat, lon);
+  auto & routingManager = frm()->GetRoutingManager();
+  auto const points = routingManager.GetRoutePoints();
+  auto const finish = std::find_if(points.cbegin(), points.cend(),
+                                   [](RouteMarkData const & p) { return p.m_pointType == RouteMarkType::Finish; });
+
+  // A point at the current finish would only add an empty leg. A "my position" finish gets its position when the route
+  // is built, so its flag is compared instead.
+  if (finish != points.cend() &&
+      (finish->m_isMyPosition ? static_cast<bool>(isMyPosition)
+                              : finish->m_position.EqualDxDy(position, mercator::kPointEqualityEps)))
+    return false;
+
+  RouteMarkData data;
+  data.m_title = jni::ToNativeString(env, title);
+  data.m_subTitle = jni::ToNativeString(env, subtitle);
+  data.m_pointType = RouteMarkType::Finish;
+  // The core allows one "my position" point, which follows the location while navigating, and replaces it when another
+  // one is added. A second one is stored as a fixed point at the current location, for a round trip.
+  data.m_isMyPosition = isMyPosition && std::none_of(points.cbegin(), points.cend(),
+                                                     [](RouteMarkData const & p) { return p.m_isMyPosition; });
+  data.m_position = position;
+
+  // ContinueRouteToPoint() turns the current finish into a stop and expects it to exist.
+  if (finish != points.cend())
+    routingManager.ContinueRouteToPoint(std::move(data));
+  else
+    routingManager.AddRoutePoint(std::move(data));
+  return true;
 }
 
 JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeRemoveRoutePoints(JNIEnv * env, jclass)

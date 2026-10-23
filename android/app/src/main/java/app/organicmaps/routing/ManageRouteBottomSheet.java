@@ -6,12 +6,10 @@ import android.app.Dialog;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.LayoutInflater;
-import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.PopupMenu;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.ItemTouchHelper;
@@ -24,21 +22,22 @@ import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.util.UiUtils;
+import app.organicmaps.util.bottomsheet.MenuBottomSheetFragment;
+import app.organicmaps.util.bottomsheet.MenuBottomSheetItem;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.google.android.material.button.MaterialButton;
 import java.util.ArrayList;
 
-public class ManageRouteBottomSheet
-    extends BottomSheetDialogFragment implements View.OnClickListener, ManageRouteAdapter.ManageRouteListener
+public class ManageRouteBottomSheet extends BottomSheetDialogFragment
+    implements View.OnClickListener, ManageRouteAdapter.ManageRouteListener,
+               MenuBottomSheetFragment.MenuBottomSheetInterface
 {
   private static final String ARG_HIGHLIGHT_LAT = "highlight_lat";
   private static final String ARG_HIGHLIGHT_LON = "highlight_lon";
 
-  private static final int MENU_ADD_STOP_SEARCH = 1;
-  private static final int MENU_ADD_STOP_PICK_ON_MAP = 2;
-  private static final int MENU_ADD_STOP_MY_POSITION = 3;
+  private static final String ADD_STOP_MENU_ID = "ADD_STOP_MENU_BOTTOM_SHEET";
 
   ManageRouteAdapter mManageRouteAdapter;
   ItemTouchHelper mTouchHelper;
@@ -142,7 +141,8 @@ public class ManageRouteBottomSheet
     }
     else if (buttonId == R.id.btn__add_stop)
     {
-      showAddStopMenu(v);
+      MenuBottomSheetFragment.newInstance(ADD_STOP_MENU_ID, getString(R.string.placepage_add_stop))
+          .show(getChildFragmentManager(), ADD_STOP_MENU_ID);
     }
     else if (buttonId == R.id.image_my_location)
     {
@@ -188,38 +188,29 @@ public class ManageRouteBottomSheet
     UiUtils.showIf(RoutingController.get().isStopPointAllowed(), mAddStopButton);
   }
 
-  private void showAddStopMenu(@NonNull View anchor)
+  @Nullable
+  @Override
+  public ArrayList<MenuBottomSheetItem> getMenuBottomSheetItems(String id)
   {
-    final PopupMenu popup = new PopupMenu(requireContext(), anchor);
-    final Menu menu = popup.getMenu();
-    menu.add(Menu.NONE, MENU_ADD_STOP_SEARCH, Menu.NONE, R.string.routing_add_stop_search);
-    menu.add(Menu.NONE, MENU_ADD_STOP_PICK_ON_MAP, Menu.NONE, R.string.routing_add_stop_pick_on_map);
+    if (!ADD_STOP_MENU_ID.equals(id) || !(requireActivity() instanceof RoutingBottomMenuListener listener))
+      return null;
+
+    // Search and the map picker run outside this sheet, which reopens when they finish.
+    final ArrayList<MenuBottomSheetItem> items = new ArrayList<>();
+    items.add(new MenuBottomSheetItem(R.string.routing_add_stop_search, R.drawable.ic_search, () -> {
+      dismiss();
+      listener.onAddStopSearch();
+    }));
+    items.add(new MenuBottomSheetItem(R.string.routing_add_stop_pick_on_map, R.drawable.ic_show_on_map, () -> {
+      dismiss();
+      listener.onAddStopPickOnMap();
+    }));
 
     final MapObject myLocation = MwmApplication.from(requireContext()).getLocationHelper().getMyPosition();
-    if (myLocation != null && !mManageRouteAdapter.containsMyPosition())
-      menu.add(Menu.NONE, MENU_ADD_STOP_MY_POSITION, Menu.NONE, app.organicmaps.sdk.R.string.core_my_position);
-
-    popup.setOnMenuItemClickListener(item -> {
-      final int itemId = item.getItemId();
-      if (itemId == MENU_ADD_STOP_MY_POSITION)
-      {
-        if (myLocation != null)
-          addMyPositionStop(myLocation);
-        return true;
-      }
-
-      if (!(requireActivity() instanceof RoutingBottomMenuListener listener))
-        return false;
-
-      // Search and map picking happen outside of this sheet, it is shown again when they are finished.
-      dismiss();
-      if (itemId == MENU_ADD_STOP_SEARCH)
-        listener.onAddStopSearch();
-      else if (itemId == MENU_ADD_STOP_PICK_ON_MAP)
-        listener.onAddStopPickOnMap();
-      return true;
-    });
-    popup.show();
+    if (myLocation != null)
+      items.add(new MenuBottomSheetItem(app.organicmaps.sdk.R.string.core_my_position, R.drawable.ic_search_my_position,
+                                        () -> addMyPositionStop(myLocation)));
+    return items;
   }
 
   private void addMyPositionStop(@NonNull MapObject myLocation)
