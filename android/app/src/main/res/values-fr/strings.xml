@@ -560,6 +560,8 @@
     <string name="button_plan">Planifier</string>
     <string name="placepage_remove_stop">Supprimer l’arrêt</string>
     <string name="placepage_add_stop">Ajouter un arrêt</string>
+    <string name="routing_add_stop_search">Rechercher</string>
+    <string name="routing_add_stop_pick_on_map">Choisir sur la carte</string>
     <string name="dialog_error_storage_title">Problème d’accès au stockage</string>
     <string name="dialog_error_storage_message">Le stockage externe n’est pas disponible. La carte SD a probablement été enlevée, endommagée ou le système est en lecture seule. Veuillez vérifier votre carte SD ou nous contacter via support@comaps.app</string>
     <string name="setting_emulate_bad_storage">Émuler le mauvais stockage</string>

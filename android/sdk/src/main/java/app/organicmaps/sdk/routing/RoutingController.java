@@ -51,6 +51,7 @@ public class RoutingController
     default void onPlanningCancelled() {}
     default void onPlanningStarted() {}
     default void onAddedStop() {}
+    default void onStopPickFinished(@Nullable MapObject addedStop) {}
     default void onRemovedStop() {}
     default void onResetToPlanningState() {}
     default void onBuiltRoute() {}
@@ -460,6 +461,14 @@ public class RoutingController
     if (mContainer != null)
       mContainer.onRemovedStop();
     resetToPlanningStateIfNavigating();
+  }
+
+  public void rebuildPlan()
+  {
+    if (isPlanning())
+      build();
+    else
+      launchPlanning();
   }
 
   public void launchPlanning()
@@ -943,8 +952,15 @@ public class RoutingController
     if (!isWaitingPoiPick())
       return;
 
-    if (mWaitingPoiPickType != RouteMarkType.Start && mWaitingPoiPickType != RouteMarkType.Finish)
-      throw new AssertionError("Only start and finish points can be added through search!");
+    if (mWaitingPoiPickType == RouteMarkType.Intermediate)
+    {
+      mWaitingPoiPickType = null;
+      if (point != null)
+        addStop(point);
+      if (mContainer != null)
+        mContainer.onStopPickFinished(point);
+      return;
+    }
 
     if (point != null)
     {

@@ -1,7 +1,9 @@
 package app.organicmaps.routing;
 
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -9,12 +11,15 @@ import android.view.View;
 import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.appcompat.content.res.AppCompatResources;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 import app.organicmaps.R;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.util.StringUtils;
+import app.organicmaps.util.ThemeUtils;
 import app.organicmaps.util.UiUtils;
 import com.google.android.material.imageview.ShapeableImageView;
 import com.google.android.material.textview.MaterialTextView;
@@ -24,9 +29,12 @@ import java.util.Collections;
 
 public class ManageRouteAdapter extends RecyclerView.Adapter<ManageRouteAdapter.ManageRouteViewHolder>
 {
+  private static final long HIGHLIGHT_DURATION_MS = 1500;
+
   Context mContext;
   ArrayList<RouteMarkData> mRoutePoints;
   ManageRouteListener mManageRouteListener;
+  private int mHighlightedPosition = RecyclerView.NO_POSITION;
 
   public interface ManageRouteListener
   {
@@ -121,6 +129,25 @@ public class ManageRouteAdapter extends RecyclerView.Adapter<ManageRouteAdapter.
     });
 
     holder.mImageViewDelete.setOnClickListener(v -> mManageRouteListener.onRoutePointDeleted(holder));
+
+    if (position == mHighlightedPosition)
+    {
+      mHighlightedPosition = RecyclerView.NO_POSITION;
+      animateHighlight(holder.mItemView);
+    }
+  }
+
+  private void animateHighlight(@NonNull View view)
+  {
+    final int backgroundColor = ContextCompat.getColor(mContext, R.color.bg_panel);
+    final int accentColor = ThemeUtils.getColor(mContext, androidx.appcompat.R.attr.colorAccent);
+    final int highlightColor = ColorUtils.blendARGB(backgroundColor, accentColor, 0.4f);
+
+    final ValueAnimator animator = ValueAnimator.ofArgb(highlightColor, backgroundColor);
+    animator.setDuration(HIGHLIGHT_DURATION_MS);
+    animator.addUpdateListener(
+        animation -> view.setBackgroundTintList(ColorStateList.valueOf((int) animation.getAnimatedValue())));
+    animator.start();
   }
 
   @Override
@@ -150,11 +177,58 @@ public class ManageRouteAdapter extends RecyclerView.Adapter<ManageRouteAdapter.
 
   public void deleteRoutePoint(RecyclerView.ViewHolder viewHolder)
   {
-    mRoutePoints.remove(viewHolder.getAbsoluteAdapterPosition());
+    final int position = viewHolder.getAbsoluteAdapterPosition();
+    mRoutePoints.remove(position);
 
     updateRoutePointsData();
 
-    notifyItemRemoved(viewHolder.getAbsoluteAdapterPosition());
+    notifyItemRemoved(position);
+    // Rebind the rest so their icons and delete buttons match the new number of points.
+    notifyItemRangeChanged(0, mRoutePoints.size());
+  }
+
+  @SuppressLint("NotifyDataSetChanged")
+  public void setRoutePoints(@NonNull RouteMarkData[] routeMarkData)
+  {
+    mRoutePoints = new ArrayList<>(Arrays.asList(routeMarkData));
+    notifyDataSetChanged();
+    updateMyLocationIcon();
+  }
+
+  public boolean containsMyPosition()
+  {
+    for (RouteMarkData routePoint : mRoutePoints)
+    {
+      if (routePoint.mIsMyPosition)
+        return true;
+    }
+    return false;
+  }
+
+  /**
+   * @return position of the route point closest to the given coordinates, or {@link RecyclerView#NO_POSITION}.
+   */
+  public int findClosestRoutePoint(double lat, double lon)
+  {
+    int closestPosition = RecyclerView.NO_POSITION;
+    double minDistance = Double.MAX_VALUE;
+    for (int pos = 0; pos < mRoutePoints.size(); pos++)
+    {
+      final RouteMarkData point = mRoutePoints.get(pos);
+      final double distance = Math.hypot(point.mLat - lat, point.mLon - lon);
+      if (distance < minDistance)
+      {
+        minDistance = distance;
+        closestPosition = pos;
+      }
+    }
+    return closestPosition;
+  }
+
+  public void highlight(int position)
+  {
+    mHighlightedPosition = position;
+    notifyItemChanged(position);
   }
 
   public void setMyLocationAsStartingPoint(MapObject myLocation)

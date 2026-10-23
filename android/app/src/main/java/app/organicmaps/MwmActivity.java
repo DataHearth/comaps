@@ -91,6 +91,7 @@ import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.PlacePageActivationListener;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
+import app.organicmaps.sdk.bookmarks.data.FeatureId;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.display.DisplayChangedListener;
 import app.organicmaps.sdk.display.DisplayManager;
@@ -251,6 +252,13 @@ public class MwmActivity extends BaseMwmFragmentActivity
   private PeriodicBackupRunner backupRunner;
 
   private ManageRouteBottomSheet mManageRouteBottomSheet;
+  // Highlighted in the route editor when it reopens after the map picker.
+  @Nullable
+  private MapObject mPickedStop;
+  // The route editor is shown again after a stop was picked in search, which may happen in another activity.
+  private boolean mShowManageRoutePending;
+  @Nullable
+  private MapObject mManageRouteHighlightedPoint;
 
   private DirectionsPreviewBottomSheet mDirectionsPreviewBottomSheet;
 
@@ -674,6 +682,13 @@ public class MwmActivity extends BaseMwmFragmentActivity
         setResult(Activity.RESULT_OK, apiResult);
         finish();
         break;
+      case Routing:
+        final double[] stopCenter = Framework.nativeGetScreenRectCenter();
+        mPickedStop = MapObject.createMapObject(FeatureId.EMPTY, MapObject.POI,
+                                                Framework.nativeGetAddress(stopCenter[0], stopCenter[1]), "",
+                                                stopCenter[0], stopCenter[1]);
+        RoutingController.get().addStop(mPickedStop);
+        break;
       case Editor:
         if (Framework.nativeIsDownloadedMapAtScreenCenter())
           startActivity(new Intent(MwmActivity.this, FeatureCategoryActivity.class));
@@ -749,6 +764,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
   {
     closeFloatingToolbarsAndPanels(false);
 
+    mPointChooserToolbar.setTitle(mode == ChoosePositionMode.Routing ? R.string.placepage_add_stop
+                                                                     : R.string.editor_add_select_location);
+    // The routing plan panel is drawn above the chooser on phones.
+    if (mode == ChoosePositionMode.Routing && !mIsTabletLayout)
+      mRoutingPlanInplaceController.show(false);
+
     UiUtils.show(mPointChooser);
     mMapButtonsViewModel.setButtonsHidden(true);
     ChoosePositionMode.set(mode, isBusiness, applyPosition);
@@ -765,6 +786,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
     refreshLightStatusBar();
     if (mode == ChoosePositionMode.Api)
       finish();
+    else if (mode == ChoosePositionMode.Routing)
+    {
+      final MapObject pickedStop = mPickedStop;
+      mPickedStop = null;
+      onStopPickFinished(pickedStop);
+    }
   }
 
   private void initNavigationButtons()
@@ -1233,6 +1260,15 @@ public class MwmActivity extends BaseMwmFragmentActivity
   {
     super.onResumeFragments();
     RoutingController.get().restore();
+
+    if (mShowManageRoutePending)
+    {
+      mShowManageRoutePending = false;
+      final MapObject highlightedPoint = mManageRouteHighlightedPoint;
+      mManageRouteHighlightedPoint = null;
+      if (RoutingController.get().isPlanning())
+        showManageRoute(highlightedPoint);
+    }
   }
 
   @Override
@@ -2290,9 +2326,46 @@ public class MwmActivity extends BaseMwmFragmentActivity
   @Override
   public void onManageRouteOpen()
   {
+    showManageRoute(null);
+  }
+
+  private void showManageRoute(@Nullable MapObject highlightedPoint)
+  {
+    if (getSupportFragmentManager().isStateSaved())
+    {
+      mShowManageRoutePending = true;
+      mManageRouteHighlightedPoint = highlightedPoint;
+      return;
+    }
+
     // Create and show 'Manage Route' Bottom Sheet panel.
-    mManageRouteBottomSheet = new ManageRouteBottomSheet();
+    mManageRouteBottomSheet = ManageRouteBottomSheet.newInstance(highlightedPoint);
     mManageRouteBottomSheet.show(getSupportFragmentManager(), "ManageRouteBottomSheet");
+  }
+
+  @Override
+  public void onAddStopSearch()
+  {
+    RoutingController.get().waitForPoiPick(RouteMarkType.Intermediate);
+    closeSearchToolbar(true, true);
+    showSearch("");
+  }
+
+  @Override
+  public void onAddStopPickOnMap()
+  {
+    showPositionChooser(ChoosePositionMode.Routing, false, false);
+  }
+
+  @Override
+  public void onStopPickFinished(@Nullable MapObject addedStop)
+  {
+    if (!RoutingController.get().isPlanning())
+      return;
+
+    if (!mIsTabletLayout)
+      mRoutingPlanInplaceController.show(true);
+    showManageRoute(addedStop);
   }
 
   @Override
