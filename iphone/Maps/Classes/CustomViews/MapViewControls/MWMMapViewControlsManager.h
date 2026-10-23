@@ -19,6 +19,7 @@
 - (UIStatusBarStyle)preferredStatusBarStyle;
 
 - (void)addPlace;
+- (void)pickRouteStop;
 
 #pragma mark - MWMNavigationDashboardManager
 

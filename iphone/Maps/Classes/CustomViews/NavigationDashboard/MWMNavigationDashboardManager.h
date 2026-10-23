@@ -24,6 +24,7 @@ typedef NS_ENUM(NSUInteger, MWMNavigationDashboardState) {
 - (void)onRouteStart;
 - (void)onRouteStop;
 - (void)onRoutePointsUpdated;
+- (void)showRouteManager;
 
 + (void)updateNavigationInfoAvailableArea:(CGRect)frame;
 

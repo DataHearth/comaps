@@ -1,11 +1,11 @@
 final class RouteManagerFooterView: UIView {
-  @IBOutlet private weak var cancelButton: UIButton!
-  @IBOutlet private weak var planButton: UIButton!
+  @IBOutlet private weak var addStopButton: UIButton!
+  @IBOutlet private weak var doneButton: UIButton!
   @IBOutlet weak var separator: UIView!
   @IBOutlet weak var background: UIView!
-  var isPlanButtonEnabled = true {
+  var isAddStopButtonEnabled = true {
     didSet {
-      planButton.isEnabled = isPlanButtonEnabled
+      addStopButton.isEnabled = isAddStopButtonEnabled
     }
   }
 }

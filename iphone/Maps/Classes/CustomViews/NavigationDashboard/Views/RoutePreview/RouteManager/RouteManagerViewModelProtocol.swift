@@ -5,11 +5,9 @@ protocol RouteManagerViewModelProtocol: AnyObject {
   var refreshControlsCallback: (() -> Void)! { get set }
   var reloadCallback: (() -> Void)! { get set }
 
-  func startTransaction()
-  func finishTransaction()
-  func cancelTransaction()
-
   func addLocationPoint()
+  func addLocationStop()
   func movePoint(at index: Int, to newIndex: Int)
   func deletePoint(at index: Int)
+  func rebuildRoute()
 }

@@ -121,6 +121,18 @@ final class SearchOnMapInteractor: NSObject {
                                   type: .finish,
                                   intermediateIndex: 0)
         routeManager.build(to: point, bestRouter: false)
+      case .intermediate:
+        let point = MWMRoutePoint(cgPoint: result.point,
+                                  title: result.titleText,
+                                  subtitle: result.addressText,
+                                  type: .intermediate,
+                                  intermediateIndex: 0)
+        routeManager.addPoint(point)
+        routeManager.rebuild(withBestRouter: false)
+        routingTooltipSearch = .none
+        let response = closeSearch()
+        showRouteManager()
+        return response
       @unknown default:
         fatalError("Unsupported routingTooltipSearch")
       }
@@ -136,12 +148,23 @@ final class SearchOnMapInteractor: NSObject {
     }
   }
 
+  private func showRouteManager() {
+    // Wait for the search screen to close.
+    DispatchQueue.main.async {
+      MWMNavigationDashboardManager.shared().showRouteManager()
+    }
+  }
+
   private func deselectPlaceOnMap() -> SearchOnMap.Response {
     routingTooltipSearch = .none
     return .setSearchScreenHidden(false)
   }
 
   private func closeSearch() -> SearchOnMap.Response {
+    // The stop search was cancelled, so return to the route manager that asked for it.
+    if routingTooltipSearch == .intermediate {
+      showRouteManager()
+    }
     routingTooltipSearch = .none
     isUpdatesDisabled = true
     searchManager.clear()

@@ -617,6 +617,12 @@
 "placepage_remove_stop" = "Remove Stop";
 "planning_route_remove_title" = "Drag here to remove";
 "placepage_add_stop" = "Add Stop";
+
+/* Menu item in the route editor to add a stop using search */
+"routing_add_stop_search" = "Search";
+
+/* Menu item in the route editor to add a stop by choosing it on the map */
+"routing_add_stop_pick_on_map" = "Pick on map";
 "start_from_my_position" = "Start from";
 /* Title for button when a route was saved. */
 "saved" = "Saved";
