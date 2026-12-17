@@ -33,6 +33,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
@@ -183,6 +184,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
   private View mPointChooser;
   private MaterialToolbar mPointChooserToolbar;
+  private TextView mPointChooserHint;
 
   private RoutingPlanInplaceController mRoutingPlanInplaceController;
   @Nullable
@@ -664,6 +666,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
       return;
 
     mPointChooserToolbar = mPointChooser.findViewById(R.id.toolbar_point_chooser);
+    mPointChooserHint = mPointChooser.findViewById(R.id.point_chooser_hint);
     UiUtils.showHomeUpButton(mPointChooserToolbar);
     mPointChooserToolbar.setNavigationOnClickListener(v -> closePositionChooser());
     mPointChooser.findViewById(R.id.done).setOnClickListener(v -> {
@@ -762,6 +765,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     mPointChooserToolbar.setTitle(mode == ChoosePositionMode.Routing ? R.string.placepage_add_stop
                                                                      : R.string.editor_add_select_location);
+    mPointChooserHint.setText(mode == ChoosePositionMode.Routing ? R.string.routing_add_stop_pick_on_map_hint
+                                                                 : R.string.editor_focus_map_on_location);
     if (mode == ChoosePositionMode.Routing)
     {
       if (!mIsTabletLayout)

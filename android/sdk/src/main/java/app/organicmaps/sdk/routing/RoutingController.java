@@ -690,6 +690,11 @@ public class RoutingController
     return mWaitingPoiPickType != null;
   }
 
+  public boolean isWaitingStopPick()
+  {
+    return mWaitingPoiPickType == RouteMarkType.Intermediate;
+  }
+
   public BuildState getBuildState()
   {
     return mBuildState;

@@ -236,7 +236,8 @@ public class SearchFragment extends BaseMwmFragment implements SearchListener, C
     toolbar.setLayoutParams(lp);
 
     UiUtils.showIf(hasQuery, mResultsFrame);
-    UiUtils.showIf(hasQuery, mShowOnMapFab);
+    // Leaving for the map would drop the stop being picked. The route editor has its own map picker.
+    UiUtils.showIf(hasQuery && !RoutingController.get().isWaitingStopPick(), mShowOnMapFab);
 
     if (hasQuery)
       mTabFrame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
