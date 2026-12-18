@@ -700,4 +700,13 @@ UNIT_TEST(Toulouse_NoTurnWhenLeavingStop)
   TestTurnCount(*route.first, 57);
 }
 
+// The finish is projected onto a road junction, which leaves a route segment of almost zero length before it.
+UNIT_TEST(Toulouse_NoTurnOnTinySegmentBeforeFinish)
+{
+  auto const route = CalculateRoute(GetVehicleComponents(VehicleType::Pedestrian), FromLatLon(43.6082267, 1.44478216),
+                                    {0., 0.}, FromLatLon(43.6053273, 1.44938538));
+  TEST_EQUAL(route.second, RouterResultCode::NoError, ());
+  TestTurnCount(*route.first, 7);
+}
+
 }  // namespace pedestrian_route_test
