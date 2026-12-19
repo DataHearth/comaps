@@ -615,8 +615,13 @@ public class PlacePageController
 
   private void onRouteAddBtnClicked()
   {
-    if (mMapObject != null)
-      RoutingController.get().addStop(mMapObject);
+    if (mMapObject == null)
+      return;
+
+    // addStop() closes the place page, which clears mMapObject.
+    final MapObject stop = mMapObject;
+    RoutingController.get().addStop(stop);
+    ((MwmActivity) requireActivity()).showManageRoute(stop);
   }
 
   private void onRouteRemoveBtnClicked()

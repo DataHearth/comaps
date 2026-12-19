@@ -8,6 +8,8 @@
 
 #include "geometry/mercator.hpp"
 
+#include <vector>
+
 namespace pedestrian_route_test
 {
 using namespace routing;
@@ -684,6 +686,27 @@ UNIT_TEST(Georgia_UsePrimary)
   TestRouteLength(route, 68595);
   double const eta = route.GetTotalTimeSec();
   TEST(22 * 3600 < eta && eta < 24 * 3600, (eta));
+}
+
+// Leaving a stop must not add a turn, just as leaving the start does not.
+UNIT_TEST(Toulouse_NoTurnWhenLeavingStop)
+{
+  auto const route = CalculateRoute(
+      GetVehicleComponents(VehicleType::Pedestrian),
+      Checkpoints(std::vector<m2::PointD>{FromLatLon(43.6100836, 1.43875004), FromLatLon(43.5940188, 1.44497065),
+                                          FromLatLon(43.6026824, 1.43218797), FromLatLon(43.6071931, 1.45085651)}),
+      {});
+  TEST_EQUAL(route.second, RouterResultCode::NoError, ());
+  TestTurnCount(*route.first, 57);
+}
+
+// The finish is projected onto a road junction, which leaves a route segment of almost zero length before it.
+UNIT_TEST(Toulouse_NoTurnOnTinySegmentBeforeFinish)
+{
+  auto const route = CalculateRoute(GetVehicleComponents(VehicleType::Pedestrian), FromLatLon(43.6082267, 1.44478216),
+                                    {0., 0.}, FromLatLon(43.6053273, 1.44938538));
+  TEST_EQUAL(route.second, RouterResultCode::NoError, ());
+  TestTurnCount(*route.first, 7);
 }
 
 }  // namespace pedestrian_route_test

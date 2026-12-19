@@ -591,6 +591,8 @@
 "placepage_remove_stop" = "Supprimer l’arrêt";
 "planning_route_remove_title" = "Faire glisser ici pour supprimer";
 "placepage_add_stop" = "Ajouter un arrêt";
+"routing_add_stop_search" = "Rechercher";
+"routing_add_stop_pick_on_map" = "Choisir sur la carte";
 "start_from_my_position" = "Commencer à partir de";
 /* Title for button when a route was saved. */
 "saved" = "Enregistré";

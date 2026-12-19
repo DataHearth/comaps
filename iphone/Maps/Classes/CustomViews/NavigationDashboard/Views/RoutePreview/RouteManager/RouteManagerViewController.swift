@@ -25,11 +25,13 @@ final class RouteManagerViewController: MWMViewController, UITableViewDataSource
   final class DragCell {
     weak var controller: RouteManagerViewController!
     let snapshot: UIView
+    let initialIndexPath: IndexPath
     var indexPath: IndexPath
 
     init(controller: RouteManagerViewController, cell: UITableViewCell, dragPoint: CGPoint, indexPath: IndexPath) {
       self.controller = controller
       snapshot = cell.snapshot
+      initialIndexPath = indexPath
       self.indexPath = indexPath
       addSubView(cell: cell, dragPoint: dragPoint)
       controller.tableView.heightUpdateStyle = .off
@@ -90,6 +92,9 @@ final class RouteManagerViewController: MWMViewController, UITableViewDataSource
       let containerView = controller.containerView!
       let tv = controller.tableView!
       if inManagerView || !controller.canDeleteRow {
+        if indexPath != initialIndexPath {
+          controller.viewModel.rebuildRoute()
+        }
         let dropCenter = tv.cellForRow(at: indexPath)?.center ?? snapshot.center
         UIView.animate(withDuration: kDefaultAnimationDuration,
                        animations: { [snapshot] in
@@ -142,7 +147,7 @@ final class RouteManagerViewController: MWMViewController, UITableViewDataSource
 
     viewModel.refreshControlsCallback = { [unowned viewModel, unowned self] in
       let points = viewModel.routePoints
-      self.footerView.isPlanButtonEnabled = points.count >= 2
+      self.footerView.isAddStopButtonEnabled = MWMRouter.canAddIntermediatePoint()
       self.headerView.isLocationButtonEnabled = true
       points.forEach {
         if $0.isMyPosition {
@@ -155,8 +160,6 @@ final class RouteManagerViewController: MWMViewController, UITableViewDataSource
     viewModel.reloadCallback = { [tableView] in
       tableView?.reloadSections(IndexSet(integer: 0), with: .fade)
     }
-
-    viewModel.startTransaction()
   }
 
   override func viewDidAppear(_ animated: Bool) {
@@ -187,14 +190,35 @@ final class RouteManagerViewController: MWMViewController, UITableViewDataSource
     tableView.rowHeight = UITableView.automaticDimension
   }
 
-  @IBAction func onCancel() {
-    viewModel.cancelTransaction()
+  @IBAction func onDone() {
+    // Changes are applied as they are made.
     dismiss(animated: true, completion: nil)
   }
 
-  @IBAction func onPlan() {
-    viewModel.finishTransaction()
-    dismiss(animated: true, completion: nil)
+  @IBAction func onAddStop(_ sender: UIButton) {
+    let alert = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+    // Search and the map picker run outside the route manager, which reopens when they finish.
+    alert.addAction(UIAlertAction(title: L("routing_add_stop_search"), style: .default) { [weak self] _ in
+      self?.dismiss(animated: true) {
+        guard let searchManager = MapViewController.shared()?.searchManager else { return }
+        searchManager.setRoutingTooltip(.intermediate)
+        searchManager.startSearching(isRouting: true)
+      }
+    })
+    alert.addAction(UIAlertAction(title: L("routing_add_stop_pick_on_map"), style: .default) { [weak self] _ in
+      self?.dismiss(animated: true) {
+        MWMMapViewControlsManager.manager()?.pickRouteStop()
+      }
+    })
+    if LocationManager.lastLocation() != nil && !viewModel.routePoints.contains(where: { $0.isMyPosition }) {
+      alert.addAction(UIAlertAction(title: L("core_my_position"), style: .default) { [weak self] _ in
+        self?.viewModel.addLocationStop()
+      })
+    }
+    alert.addAction(UIAlertAction(title: L("cancel"), style: .cancel))
+    alert.popoverPresentationController?.sourceView = sender
+    alert.popoverPresentationController?.sourceRect = sender.bounds
+    present(alert, animated: true)
   }
 
   @IBAction func onAdd() {

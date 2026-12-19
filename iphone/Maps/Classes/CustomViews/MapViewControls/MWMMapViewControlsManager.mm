@@ -2,8 +2,11 @@
 #import "MWMAddPlaceNavigationBar.h"
 #import "MWMMapDownloadDialog.h"
 #import "MWMMapViewControlsManager+AddPlace.h"
+#import "MWMNavigationDashboardManager.h"
 #import "MWMPlacePageManager.h"
 #import "MWMPlacePageProtocol.h"
+#import "MWMRoutePoint.h"
+#import "MWMRouter.h"
 #import "MWMMapWidgetsHelper.h"
 #import "MapViewController.h"
 #import "MapsAppDelegate.h"
@@ -12,7 +15,10 @@
 #include <CoreApi/Framework.h>
 #import <CoreApi/MWMFrameworkHelper.h>
 
+#include "geometry/mercator.hpp"
+
 #include "platform/local_country_file_utils.hpp"
+#include "platform/measurement_utils.hpp"
 #include "platform/platform.hpp"
 
 #include "storage/storage_helpers.hpp"
@@ -132,6 +138,45 @@ NSString *const kMapToCategorySelectorSegue = @"MapToCategorySelectorSegue";
     cancelBlock:^{
       [self didFinishAddingPlace];
     }];
+  [ownerController setNeedsStatusBarAppearanceUpdate];
+}
+
+- (void)pickRouteStop {
+  MapViewController *ownerController = self.ownerController;
+
+  self.isAddingPlace = YES;
+  [self.searchManager close];
+
+  MapControls.areMapControlsHidden = true;
+  MapControls.areMapZoomButtonsHidden = true;
+
+  [ownerController dismissPlacePage];
+
+  auto const showRouteManager = ^{
+    [self didFinishAddingPlace];
+    [[MWMNavigationDashboardManager sharedManager] showRouteManager];
+  };
+
+  [MWMAddPlaceNavigationBar showInSuperview:ownerController.view
+    isBusiness:NO
+    position:nullptr
+    doneBlock:^{
+      auto const & f = GetFramework();
+      auto const center = f.GetViewportCenter();
+      auto title = f.GetAddressAtPoint(center).FormatAddress();
+      if (title.empty()) {
+        auto const latLon = mercator::ToLatLon(center);
+        title = measurement_utils::FormatLatLon(latLon.m_lat, latLon.m_lon, true);
+      }
+      MWMRoutePoint * point = [[MWMRoutePoint alloc] initWithCGPoint:CGPointMake(center.x, center.y)
+                                                               title:@(title.c_str())
+                                                            subtitle:@""
+                                                                type:MWMRoutePointTypeIntermediate
+                                                   intermediateIndex:0];
+      [MWMRouter addPointAndRebuild:point];
+      showRouteManager();
+    }
+    cancelBlock:showRouteManager];
   [ownerController setNeedsStatusBarAppearanceUpdate];
 }
 

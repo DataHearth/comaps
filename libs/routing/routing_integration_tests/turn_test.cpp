@@ -1376,4 +1376,23 @@ UNIT_TEST(Integrated_TurnTest_IncludeServiceRoads)
   }
 }
 
+// Leaving the start or a stop is not a U-turn, the only one here is on the road after the stop.
+UNIT_TEST(Toulouse_NoUTurnWhenLeavingRoutePoint)
+{
+  TRouteResult const routeResult =
+      integration::CalculateRoute(integration::GetVehicleComponents(VehicleType::Car),
+                                  Checkpoints(std::vector<m2::PointD>{mercator::FromLatLon(43.5940356, 1.45189629),
+                                                                      mercator::FromLatLon(43.6031307, 1.45139073),
+                                                                      mercator::FromLatLon(43.5921994, 1.44137498)}),
+                                  {});
+
+  Route const & route = *routeResult.first;
+  RouterResultCode const result = routeResult.second;
+  TEST_EQUAL(result, RouterResultCode::NoError, ());
+
+  integration::TestTurns(route, {CarDirection::TurnLeft, CarDirection::TurnLeft, CarDirection::TurnSlightLeft,
+                                 CarDirection::TurnSlightLeft, CarDirection::TurnRight, CarDirection::UTurnLeft,
+                                 CarDirection::TurnRight, CarDirection::TurnSlightRight});
+}
+
 }  // namespace turn_test

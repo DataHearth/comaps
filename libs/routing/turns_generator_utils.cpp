@@ -125,7 +125,8 @@ double CalcEstimatedTimeToPass(double const distanceMeters, HighwayClass const h
 
 bool PathIsFakeLoop(std::vector<geometry::PointWithAltitude> const & path)
 {
-  return path.size() == 2 && path[0] == path[1];
+  // A point projected onto a road junction can leave a segment whose ends differ only by a rounding error.
+  return path.size() == 2 && AlmostEqualAbs(path[0], path[1], mercator::kPointEqualityEps);
 }
 
 double CalcRouteDistanceM(std::vector<geometry::PointWithAltitude> const & junctions, uint32_t start, uint32_t end)

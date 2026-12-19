@@ -24,7 +24,7 @@ UNIT_TEST(RussiaMoscowSevTushinoParkBicycleWayTurnTest)
   integration::TestTurnCount(route, 3 /* expectedTurnCount */);
   integration::GetNthTurn(route, 0).TestValid().TestDirection(CarDirection::TurnSlightRight);
   integration::GetNthTurn(route, 1).TestValid().TestDirection(CarDirection::TurnLeft);
-  integration::GetNthTurn(route, 2).TestValid().TestDirection(CarDirection::TurnSlightRight);
+  integration::GetNthTurn(route, 2).TestValid().TestDirection(CarDirection::GoStraight);
 
   integration::TestRouteLength(route, 753.0);
 }
@@ -76,10 +76,9 @@ UNIT_TEST(Russia_Moscow_SalameiNerisPossibleTurnCorrectionBicycleWay_TurnTest)
   /// @todo This route goes not as expected after transforming path -> footway.
   TestRouteLength(route, 741);
 
-  TestTurnCount(route, 3 /* expectedTurnCount */);
+  TestTurnCount(route, 2 /* expectedTurnCount */);
   GetNthTurn(route, 0).TestValid().TestDirection(CarDirection::TurnRight);
   GetNthTurn(route, 1).TestValid().TestDirection(CarDirection::TurnLeft);
-  GetNthTurn(route, 2).TestValid().TestDirection(CarDirection::TurnSlightLeft);
 }
 
 UNIT_TEST(Russia_Moscow_SalameiNerisNoUTurnBicycleWay_TurnTest)
@@ -166,7 +165,7 @@ UNIT_TEST(Russia_Moscow_SvobodiOnewayBicycleWay_TurnTest)
   integration::TestTurnCount(route, 5 /* expectedTurnCount */);
 
   integration::GetNthTurn(route, 0).TestValid().TestDirection(CarDirection::TurnLeft);
-  integration::GetNthTurn(route, 1).TestValid().TestDirection(CarDirection::TurnSlightRight);
+  integration::GetNthTurn(route, 1).TestValid().TestDirection(CarDirection::GoStraight);
   integration::GetNthTurn(route, 2).TestValid().TestOneOfDirections(
       {CarDirection::TurnSlightLeft, CarDirection::TurnLeft});
   integration::GetNthTurn(route, 3).TestValid().TestDirection(CarDirection::TurnLeft);

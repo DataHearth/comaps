@@ -79,25 +79,25 @@
     android:layout_marginVertical="@dimen/margin_half">
 
     <com.google.android.material.button.MaterialButton
-      android:id="@+id/btn__cancel"
-      style="@style/Widget.Material3.Button.TextButton"
+      android:id="@+id/btn__add_stop"
+      style="@style/Widget.Material3.Button.TextButton.Icon"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
       android:layout_gravity="center_vertical"
-      android:text="@string/cancel"
-      android:textColor="?android:textColorPrimary"
+      android:text="@string/placepage_add_stop"
       android:textAppearance="@style/MwmTextAppearance.Body1"
+      app:icon="@drawable/ic_plus"
       app:layout_constraintBottom_toBottomOf="parent"
       app:layout_constraintStart_toStartOf="parent"
       app:layout_constraintTop_toTopOf="parent" />
 
     <com.google.android.material.button.MaterialButton
-      android:id="@+id/btn__plan"
+      android:id="@+id/btn__done"
       style="@style/MwmWidget.M3.Button.Primary"
       android:layout_width="wrap_content"
       android:layout_height="match_parent"
       android:layout_gravity="center_vertical"
-      android:text="@string/button_plan"
+      android:text="@string/done"
       app:layout_constraintBottom_toBottomOf="parent"
       app:layout_constraintEnd_toEndOf="parent"
       app:layout_constraintTop_toTopOf="parent" />

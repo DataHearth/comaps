@@ -1115,6 +1115,19 @@ int IndexRouter::PointsOnEdgesSnapping::Snap(m2::PointD const & start, m2::Point
     if (!FindBestSegments(start, direction, true /* isOutgoing */, m_startSegments, startIsCodirectional))
       return 1;
   }
+  else
+  {
+    // |m_deadEnds| also holds islands which are merely close to the previous checkpoint. A finish there is reachable
+    // only if this leg starts on one of them.
+    for (auto & deadEnds : m_deadEnds)
+    {
+      if (!base::AnyOf(m_startSegments, [&deadEnds](Segment const & s)
+      { return deadEnds.count(s) != 0 || deadEnds.count(s.GetReversed()) != 0; }))
+      {
+        deadEnds.clear();
+      }
+    }
+  }
 
   vector<Segment> finishSegments;
   bool dummy;

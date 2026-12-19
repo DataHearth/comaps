@@ -180,10 +180,10 @@
                                     <state key="normal" title="Button"/>
                                     <userDefinedRuntimeAttributes>
                                         <userDefinedRuntimeAttribute type="string" keyPath="styleName" value="FlatNormalTransButton"/>
-                                        <userDefinedRuntimeAttribute type="string" keyPath="localizedText" value="cancel"/>
+                                        <userDefinedRuntimeAttribute type="string" keyPath="localizedText" value="placepage_add_stop"/>
                                     </userDefinedRuntimeAttributes>
                                     <connections>
-                                        <action selector="onCancel" destination="-1" eventType="touchUpInside" id="Lzk-mL-6Jg"/>
+                                        <action selector="onAddStop:" destination="-1" eventType="touchUpInside" id="Lzk-mL-6Jg"/>
                                     </connections>
                                 </button>
                                 <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="roundedRect" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="u3h-0s-UBo">
@@ -191,10 +191,10 @@
                                     <state key="normal" title="Button"/>
                                     <userDefinedRuntimeAttributes>
                                         <userDefinedRuntimeAttribute type="string" keyPath="styleName" value="FlatNormalTransButton"/>
-                                        <userDefinedRuntimeAttribute type="string" keyPath="localizedText" value="button_plan"/>
+                                        <userDefinedRuntimeAttribute type="string" keyPath="localizedText" value="done"/>
                                     </userDefinedRuntimeAttributes>
                                     <connections>
-                                        <action selector="onPlan" destination="-1" eventType="touchUpInside" id="M1B-dr-vZS"/>
+                                        <action selector="onDone" destination="-1" eventType="touchUpInside" id="M1B-dr-vZS"/>
                                     </connections>
                                 </button>
                             </subviews>
@@ -220,8 +220,8 @@
                             </userDefinedRuntimeAttributes>
                             <connections>
                                 <outlet property="background" destination="or0-Gy-0su" id="aFx-YJ-deT"/>
-                                <outlet property="cancelButton" destination="2WE-hS-hzl" id="8op-cA-N4M"/>
-                                <outlet property="planButton" destination="u3h-0s-UBo" id="Fb9-pg-kh9"/>
+                                <outlet property="addStopButton" destination="2WE-hS-hzl" id="8op-cA-N4M"/>
+                                <outlet property="doneButton" destination="u3h-0s-UBo" id="Fb9-pg-kh9"/>
                                 <outlet property="separator" destination="pjx-6o-NWS" id="EKT-Ba-Lcy"/>
                             </connections>
                         </view>

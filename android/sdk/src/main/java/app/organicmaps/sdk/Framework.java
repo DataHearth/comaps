@@ -260,6 +260,14 @@ public class Framework
                                                 int intermediateIndex, boolean isMyPosition, double lat, double lon,
                                                 boolean reorderIntermediatePoints);
 
+  /**
+   * Makes the point the new finish of the route. The current finish becomes the last intermediate point.
+   *
+   * @return false if the point is already the finish and was not added.
+   */
+  public static native boolean nativeContinueRouteToPoint(String title, String subtitle, boolean isMyPosition,
+                                                          double lat, double lon);
+
   public static native void nativeRemoveRoutePoints();
 
   public static native void nativeRemoveRoutePoint(@NonNull RouteMarkType markType, int intermediateIndex);

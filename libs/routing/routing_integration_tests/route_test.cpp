@@ -10,6 +10,7 @@
 #include "geometry/mercator.hpp"
 
 #include <limits>
+#include <vector>
 
 namespace route_test
 {
@@ -979,6 +980,19 @@ UNIT_TEST(Colombia_MotorVehicle_Conditional_No)
   // no @ (Su,PH 07:00-14:00)
   currentTime = GetUnixtimeByWeekday(2025, Month::Oct, Weekday::Sunday, 9, 30);
   CalculateRouteAndTestRouteLength(*components, from, {0., 0.}, to, 2803.13);
+}
+
+// The last point is near roads cut off from the network. They are also close to the stop before it.
+UNIT_TEST(Toulouse_StopNearIsland)
+{
+  auto const dalbade = FromLatLon(43.596187, 1.443136);
+  auto const infiltres = FromLatLon(43.60153, 1.44427);
+  auto const capitole = FromLatLon(43.6047, 1.444198);
+
+  auto const route = CalculateRoute(GetVehicleComponents(VehicleType::Car),
+                                    Checkpoints(std::vector<m2::PointD>{dalbade, infiltres, capitole}), {});
+  TEST_EQUAL(route.second, RouterResultCode::NoError, ());
+  TestRouteLength(*route.first, 5700, 0.05 /* relativeError */);
 }
 
 }  // namespace route_test

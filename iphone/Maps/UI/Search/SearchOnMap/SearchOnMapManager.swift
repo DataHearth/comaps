@@ -10,6 +10,7 @@ enum SearchOnMapRoutingTooltipSearch: Int {
   case none
   case start
   case finish
+  case intermediate
 }
 
 @objc

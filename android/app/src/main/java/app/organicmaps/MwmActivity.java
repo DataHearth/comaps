@@ -33,6 +33,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
@@ -91,6 +92,7 @@ import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.PlacePageActivationListener;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
+import app.organicmaps.sdk.bookmarks.data.FeatureId;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.display.DisplayChangedListener;
 import app.organicmaps.sdk.display.DisplayManager;
@@ -182,6 +184,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
   private View mPointChooser;
   private MaterialToolbar mPointChooserToolbar;
+  private TextView mPointChooserHint;
 
   private RoutingPlanInplaceController mRoutingPlanInplaceController;
   @Nullable
@@ -251,6 +254,9 @@ public class MwmActivity extends BaseMwmFragmentActivity
   private PeriodicBackupRunner backupRunner;
 
   private ManageRouteBottomSheet mManageRouteBottomSheet;
+  // Highlighted in the route editor when it reopens after the map picker.
+  @Nullable
+  private MapObject mPickedStop;
 
   private DirectionsPreviewBottomSheet mDirectionsPreviewBottomSheet;
 
@@ -660,6 +666,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
       return;
 
     mPointChooserToolbar = mPointChooser.findViewById(R.id.toolbar_point_chooser);
+    mPointChooserHint = mPointChooser.findViewById(R.id.point_chooser_hint);
     UiUtils.showHomeUpButton(mPointChooserToolbar);
     mPointChooserToolbar.setNavigationOnClickListener(v -> closePositionChooser());
     mPointChooser.findViewById(R.id.done).setOnClickListener(v -> {
@@ -673,6 +680,13 @@ public class MwmActivity extends BaseMwmFragmentActivity
         apiResult.putExtra(Const.EXTRA_ZOOM_LEVEL, Framework.nativeGetDrawScale());
         setResult(Activity.RESULT_OK, apiResult);
         finish();
+        break;
+      case Routing:
+        final double[] stopCenter = Framework.nativeGetScreenRectCenter();
+        mPickedStop = MapObject.createMapObject(FeatureId.EMPTY, MapObject.POI,
+                                                Framework.nativeGetAddress(stopCenter[0], stopCenter[1]), "",
+                                                stopCenter[0], stopCenter[1]);
+        RoutingController.get().addStop(mPickedStop);
         break;
       case Editor:
         if (Framework.nativeIsDownloadedMapAtScreenCenter())
@@ -749,6 +763,20 @@ public class MwmActivity extends BaseMwmFragmentActivity
   {
     closeFloatingToolbarsAndPanels(false);
 
+    mPointChooserToolbar.setTitle(mode == ChoosePositionMode.Routing ? R.string.placepage_add_stop
+                                                                     : R.string.editor_add_select_location);
+    mPointChooserHint.setText(mode == ChoosePositionMode.Routing ? R.string.routing_add_stop_pick_on_map_hint
+                                                                 : R.string.editor_focus_map_on_location);
+    if (mode == ChoosePositionMode.Routing)
+    {
+      if (!mIsTabletLayout)
+        mRoutingPlanInplaceController.show(false);
+      mMainMenu.show(false);
+    }
+
+    // The route panels come later in the layout and cover the chooser's Done button. updateMenu() can show them again
+    // while choosing, for example when a rebuild finishes.
+    mPointChooser.bringToFront();
     UiUtils.show(mPointChooser);
     mMapButtonsViewModel.setButtonsHidden(true);
     ChoosePositionMode.set(mode, isBusiness, applyPosition);
@@ -765,6 +793,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
     refreshLightStatusBar();
     if (mode == ChoosePositionMode.Api)
       finish();
+    else if (mode == ChoosePositionMode.Routing)
+    {
+      final MapObject pickedStop = mPickedStop;
+      mPickedStop = null;
+      onStopPickFinished(pickedStop);
+    }
   }
 
   private void initNavigationButtons()
@@ -2290,9 +2324,40 @@ public class MwmActivity extends BaseMwmFragmentActivity
   @Override
   public void onManageRouteOpen()
   {
+    showManageRoute(null);
+  }
+
+  public void showManageRoute(@Nullable MapObject highlightedPoint)
+  {
     // Create and show 'Manage Route' Bottom Sheet panel.
-    mManageRouteBottomSheet = new ManageRouteBottomSheet();
+    mManageRouteBottomSheet = ManageRouteBottomSheet.newInstance(highlightedPoint);
     mManageRouteBottomSheet.show(getSupportFragmentManager(), "ManageRouteBottomSheet");
+  }
+
+  @Override
+  public void onAddStopSearch()
+  {
+    RoutingController.get().waitForPoiPick(RouteMarkType.Intermediate);
+    closeSearchToolbar(true, true);
+    showSearch("");
+  }
+
+  @Override
+  public void onAddStopPickOnMap()
+  {
+    showPositionChooser(ChoosePositionMode.Routing, false, false);
+  }
+
+  @Override
+  public void onStopPickFinished(@Nullable MapObject addedStop)
+  {
+    if (!RoutingController.get().isPlanning())
+      return;
+
+    if (!mIsTabletLayout)
+      mRoutingPlanInplaceController.show(true);
+    updateMenu();
+    showManageRoute(addedStop);
   }
 
   @Override

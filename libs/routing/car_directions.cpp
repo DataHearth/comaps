@@ -142,7 +142,12 @@ size_t CarDirectionsEngine::GetTurnDirection(IRoutingResult const & result, size
   if (outgoingSegmentIndex == 2)  // The same as turnItem.m_index == 2.
     return 0;
 
-  size_t skipTurnSegments = CheckUTurnOnRoute(result, outgoingSegmentIndex, numMwmIds, vehicleSettings, turnItem);
+  // The jump from a route point to the road is not a road. It has no name and no class, so it would match any other
+  // jump and be taken for the same road turning back.
+  bool const isLeavingRoutePoint =
+      !result.GetSegments()[outgoingSegmentIndex - 1].m_segmentRange.GetFeature().IsValid();
+  size_t skipTurnSegments =
+      isLeavingRoutePoint ? 0 : CheckUTurnOnRoute(result, outgoingSegmentIndex, numMwmIds, vehicleSettings, turnItem);
 
   // Defensive: clamp skipTurnSegments if it would overshoot the segment list (e.g. U-turn detected at end of route).
   if (outgoingSegmentIndex + skipTurnSegments >= result.GetSegments().size())

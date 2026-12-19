@@ -664,6 +664,12 @@
     <string name="button_plan">Plan</string>
     <string name="placepage_remove_stop">Remove Stop</string>
     <string name="placepage_add_stop">Add Stop</string>
+    <!-- Menu item in the route editor to add a stop using search -->
+    <string name="routing_add_stop_search">Search</string>
+    <!-- Menu item in the route editor to add a stop by choosing it on the map -->
+    <string name="routing_add_stop_pick_on_map">Pick on map</string>
+    <!-- Hint shown while choosing the location of a route stop on the map -->
+    <string name="routing_add_stop_pick_on_map_hint">Drag the map to place the cross at the location of the stop.</string>
     <string name="saved">Saved</string>
     <string name="dialog_error_storage_title">Storage access problem</string>
     <string name="dialog_error_storage_message">External storage is not accessible. The SD card may have been removed, damaged, or the file system is read-only. Please, check your SD card or contact us at support@comaps.app</string>

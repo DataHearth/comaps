@@ -51,6 +51,7 @@ public class RoutingController
     default void onPlanningCancelled() {}
     default void onPlanningStarted() {}
     default void onAddedStop() {}
+    default void onStopPickFinished(@Nullable MapObject addedStop) {}
     default void onRemovedStop() {}
     default void onResetToPlanningState() {}
     default void onBuiltRoute() {}
@@ -79,6 +80,9 @@ public class RoutingController
   private int mPreviewedTurnSegmentIndex = -1;
   @Nullable
   private RouteMarkType mWaitingPoiPickType = null;
+  private boolean mStopPickPending;
+  @Nullable
+  private MapObject mPendingPickedStop;
   private int mLastBuildProgress;
   private Router mLastRouterType;
 
@@ -340,6 +344,14 @@ public class RoutingController
       mContainer.updateMenu();
     }
     processRoutingEvent();
+
+    if (mStopPickPending)
+    {
+      mStopPickPending = false;
+      final MapObject stop = mPendingPickedStop;
+      mPendingPickedStop = null;
+      finishStopPick(stop);
+    }
   }
 
   public void onSaveState()
@@ -439,9 +451,15 @@ public class RoutingController
     updateCachedRoutingInfo(Framework.nativeGetRouteFollowingInfo());
   }
 
+  /**
+   * Adds the point as the new destination of the route. The previous destination becomes the last stop.
+   */
   public void addStop(@NonNull MapObject mapObject)
   {
-    addRoutePoint(RouteMarkType.Intermediate, mapObject);
+    Pair<String, String> description = getDescriptionForPoint(mapObject);
+    if (!Framework.nativeContinueRouteToPoint(description.first /* title */, description.second /* subtitle */,
+                                              mapObject.isMyPosition(), mapObject.getLat(), mapObject.getLon()))
+      return;
     build();
     if (mContainer != null)
       mContainer.onAddedStop();
@@ -460,6 +478,14 @@ public class RoutingController
     if (mContainer != null)
       mContainer.onRemovedStop();
     resetToPlanningStateIfNavigating();
+  }
+
+  public void rebuildPlan()
+  {
+    if (isPlanning())
+      build();
+    else
+      launchPlanning();
   }
 
   public void launchPlanning()
@@ -662,6 +688,11 @@ public class RoutingController
   public boolean isWaitingPoiPick()
   {
     return mWaitingPoiPickType != null;
+  }
+
+  public boolean isWaitingStopPick()
+  {
+    return mWaitingPoiPickType == RouteMarkType.Intermediate;
   }
 
   public BuildState getBuildState()
@@ -943,8 +974,20 @@ public class RoutingController
     if (!isWaitingPoiPick())
       return;
 
-    if (mWaitingPoiPickType != RouteMarkType.Start && mWaitingPoiPickType != RouteMarkType.Finish)
-      throw new AssertionError("Only start and finish points can be added through search!");
+    if (mWaitingPoiPickType == RouteMarkType.Intermediate)
+    {
+      mWaitingPoiPickType = null;
+      // On phones search is a separate activity, and the container is detached while it is open. The stop is added
+      // once the container is back, so the map shows the new route and the route editor can reopen.
+      if (mContainer == null)
+      {
+        mStopPickPending = true;
+        mPendingPickedStop = point;
+      }
+      else
+        finishStopPick(point);
+      return;
+    }
 
     if (point != null)
     {
@@ -961,6 +1004,14 @@ public class RoutingController
     }
 
     mWaitingPoiPickType = null;
+  }
+
+  private void finishStopPick(@Nullable MapObject point)
+  {
+    if (point != null)
+      addStop(point);
+    if (mContainer != null)
+      mContainer.onStopPickFinished(point);
   }
 
   public void updateCachedRoutingInfo(@Nullable RoutingInfo info)
