@@ -71,18 +71,13 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@v6
         with:
-          fetch-depth: 200 # enough to get all commits for the current day
+          # The depth also applies to every submodule, so the history comes in the next step.
+          fetch-depth: 1
+          submodules: recursive
 
-      - name: Parallel submodules checkout
+      - name: Fetch the history used for the version number
         shell: bash
-        # github.com stalls some of the connections when a runner opens them by the dozen,
-        # and one stalled clone out of ~200 fails the whole update.
-        run: |
-          for attempt in 1 2 3; do
-            git submodule update --depth 1 --init --recursive --jobs=8 && exit 0
-            echo "::warning::Submodule update failed (attempt $attempt)"
-          done
-          exit 1
+        run: git fetch --depth=200 origin "$GITHUB_SHA" # enough to get all commits for the current day
 
       - name: Restore signing key
         shell: bash
