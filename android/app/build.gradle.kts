@@ -49,7 +49,7 @@ kotlin {
 }
 
 val appName = "CoMaps"
-val appId = "app.comaps"
+val appId = providers.gradleProperty("appId").orNull ?: "app.comaps"
 // These are properly set in the 'secure.properties.*' files but must be declared here for build sync to succeed.
 project.ext["secretTestStoreFile"] = "comaps-test.keystore"
 project.ext["secretTestStorePassword"] = ""

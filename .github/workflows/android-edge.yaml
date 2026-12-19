@@ -1,0 +1,139 @@
+name: Android Edge
+on:
+  workflow_dispatch: # Manual trigger
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - .gitignore
+      - .forgejo/**
+      - .github/**
+      - '!.github/workflows/android-edge.yaml'  # Run on self change
+      - '**/*_tests/**'
+      - CONTRIBUTORS
+      - LICENSE
+      - NOTICE
+      - README.md
+      - android/app/src/fdroid/**
+      - android/app/src/google/**
+      - iphone/**
+      - docs/**
+      - generator/**
+      - packaging/**
+      - libs/platform/*apple*
+      - libs/platform/*_ios*
+      - libs/platform/*_linux*
+      - libs/platform/*_mac*
+      - libs/platform/*qt*
+      - libs/platform/*_win*
+      - libs/pyhelpers/**
+      - qt*/**
+      - xcode/**
+
+env:
+  JAVA_HOME: /usr/lib/jvm/temurin-21-jdk-amd64  # Java 21 is required for Android Gradle 8 plugin
+  APP_ID: io.github.datahearth.comaps
+  EDGE_TAG: edge
+
+permissions:
+  contents: write
+
+# A newer commit supersedes a build that has not published yet.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  android-edge:
+    name: Android Edge
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install build tools and dependencies
+        shell: bash
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y ninja-build \
+          qt6-base-dev \
+          qt6-declarative-dev \
+          qt6-positioning-dev \
+          libqt6svg6-dev \
+          optipng \
+          libfreetype-dev \
+          libharfbuzz-dev \
+          libxrandr-dev \
+          libxinerama-dev \
+          libxcursor-dev \
+          libxi-dev \
+          python3-pip \
+          zlib1g-dev
+          pip install "protobuf<3.21" --break-system-packages
+
+      - name: Checkout sources
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 200 # enough to get all commits for the current day
+
+      - name: Parallel submodules checkout
+        shell: bash
+        run: git submodule update --depth 1 --init --recursive --jobs=$(($(nproc) * 20))
+
+      - name: Restore signing key
+        shell: bash
+        working-directory: android/app
+        env:
+          EDGE_KEYSTORE: ${{ secrets.EDGE_KEYSTORE }}
+          EDGE_KEYSTORE_PASSWORD: ${{ secrets.EDGE_KEYSTORE_PASSWORD }}
+          EDGE_KEY_ALIAS: ${{ secrets.EDGE_KEY_ALIAS }}
+          EDGE_KEY_PASSWORD: ${{ secrets.EDGE_KEY_PASSWORD }}
+        run: |
+          # Without secure.properties.release Gradle silently signs with the public debug key.
+          for name in EDGE_KEYSTORE EDGE_KEYSTORE_PASSWORD EDGE_KEY_ALIAS EDGE_KEY_PASSWORD; do
+            test -n "${!name}" || { echo "::error::Secret $name is not set"; exit 1; }
+          done
+          echo "$EDGE_KEYSTORE" | base64 -d > comaps-release.keystore
+          # The build applies this file as a Groovy script; reading the environment keeps the values unquoted.
+          cat > secure.properties.release <<'EOF'
+          ext.secretReleaseStoreFile = 'comaps-release.keystore'
+          ext.secretReleaseStorePassword = System.getenv('EDGE_KEYSTORE_PASSWORD')
+          ext.secretReleaseKeyAlias = System.getenv('EDGE_KEY_ALIAS')
+          ext.secretReleaseKeyPassword = System.getenv('EDGE_KEY_PASSWORD')
+          EOF
+
+      - name: Configure ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ github.workflow }}
+
+      - name: Compile
+        shell: bash
+        working-directory: android
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          EDGE_KEYSTORE_PASSWORD: ${{ secrets.EDGE_KEYSTORE_PASSWORD }}
+          EDGE_KEY_ALIAS: ${{ secrets.EDGE_KEY_ALIAS }}
+          EDGE_KEY_PASSWORD: ${{ secrets.EDGE_KEY_PASSWORD }}
+        run: ./gradlew -Parm64 -PappId="$APP_ID" assembleWebRelease
+
+      - name: Publish the edge release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd android/app/build/outputs/apk/web/release
+          apk=$(ls CoMaps-*.apk)
+          sha256sum "$apk" > "$apk.sha256sum"
+          {
+            echo "Built from ${GITHUB_SHA} ($(git log -1 --pretty=%s))."
+            echo
+            echo "Package \`$APP_ID\`, version $("$GITHUB_WORKSPACE"/tools/unix/version.sh android_name), arm64 only."
+            echo
+            echo '```'
+            cat "$apk.sha256sum"
+            echo '```'
+          } > "$RUNNER_TEMP/notes.md"
+          # Recreating the release drops the previous APK, whose name carries its version code.
+          gh release delete "$EDGE_TAG" --cleanup-tag --yes || true
+          gh release create "$EDGE_TAG" --target "$GITHUB_SHA" --prerelease --title "CoMaps edge" \
+            --notes-file "$RUNNER_TEMP/notes.md" "$apk" "$apk.sha256sum"
