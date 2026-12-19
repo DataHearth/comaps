@@ -300,21 +300,10 @@ ftypes::LocalityType GetLocalityIndex(feature::TypesHolder const & types)
   UNREACHABLE();
 }
 
-// TODO: Format street and house number according to local country's rules.
 string FormatStreetAndHouse(ReverseGeocoder::Address const & addr)
 {
-  return addr.GetStreetName() + ", " + feature::GetReadableAddress(addr.GetHouseNumber());
-}
-
-// TODO: Share common formatting code for search results and place page.
-string FormatFullAddress(ReverseGeocoder::Address const & addr, string const & region)
-{
-  /// @todo Print "near" for not exact addresses.
-  /// Add some threshold for addr:interpolation or refactor ReverseGeocoder?
-  if (addr.GetDistance() != 0)
-    return region;
-
-  return FormatStreetAndHouse(addr) + (region.empty() ? "" : ", ") + region;
+  return search::FormatStreetAndHouse(addr.GetStreetName(), feature::GetReadableAddress(addr.GetHouseNumber()),
+                                      addr.GetMwmName());
 }
 
 }  // namespace
@@ -501,7 +490,8 @@ private:
         {
           string streetName;
           m_ranker.GetBestMatchName(*streetFeature, streetName);
-          name = streetName + ", " + feature::GetReadableAddress(addr.GetHouseNumber());
+          name = search::FormatStreetAndHouse(streetName, feature::GetReadableAddress(addr.GetHouseNumber()),
+                                              addr.GetMwmName());
         }
       }
     }
@@ -728,9 +718,11 @@ Result Ranker::MakeResult(RankerResult const & rankerResult, bool needAddress, b
 {
   Result res(rankerResult.GetCenter(), rankerResult.m_str);
 
+  string streetAndHouse;
+  bool houseNumberFirst = false;
   if (needAddress)
   {
-    string address = GetLocalizedRegionInfoForResult(rankerResult);
+    res.SetAddress(GetLocalizedRegionInfoForResult(rankerResult));
 
     // Format full address only for suitable results.
     if (ftypes::IsAddressObjectChecker::Instance()(rankerResult.GetTypes()))
@@ -739,11 +731,17 @@ Result Ranker::MakeResult(RankerResult const & rankerResult, bool needAddress, b
       if (!(rankerResult.GetID().IsValid() && m_reverseGeocoder.GetExactAddress(rankerResult.GetID(), addr)))
         m_reverseGeocoder.GetNearbyAddress(rankerResult.GetCenter(), addr);
 
-      address = FormatFullAddress(addr, address);
+      /// @todo Print "near" for not exact addresses.
+      /// Add some threshold for addr:interpolation or refactor ReverseGeocoder?
+      if (addr.GetDistance() == 0)
+      {
+        streetAndHouse = FormatStreetAndHouse(addr);
+        houseNumberFirst = IsHouseNumberFirstCountry(addr.GetMwmName());
+      }
     }
-
-    res.SetAddress(std::move(address));
   }
+
+  string postcode;
 
   switch (rankerResult.GetResultType())
   {
@@ -760,6 +758,8 @@ Result Ranker::MakeResult(RankerResult const & rankerResult, bool needAddress, b
         auto const branch = ft.GetMetadata(feature::Metadata::FMD_BRANCH);
         if (!branch.empty())
           res.SetBranch(std::string(branch));
+        if (houseNumberFirst)
+          postcode = ft.GetMetadata(feature::Metadata::FMD_POSTCODE);
       }, rankerResult.GetID());
     }
     break;
@@ -773,10 +773,23 @@ Result Ranker::MakeResult(RankerResult const & rankerResult, bool needAddress, b
     m_localities.GetLocality(res.GetFeatureCenter(), [&](LocalityItem const & item)
     {
       std::string const city = item.GetReadableName();
-      if (!city.empty())
+      if (city.empty())
+        return;
+      // PrependCity() skips an empty address, which would leave a street without its city.
+      if (res.GetAddress().empty() && !streetAndHouse.empty())
+        res.SetAddress(std::string(city));
+      else
         res.PrependCity(city);
+      if (!postcode.empty() && res.GetAddress().starts_with(city))
+        res.SetAddress(postcode + " " + res.GetAddress());
     });
   }
+
+  // The street goes in front of the city here, because PrependCity() expects the region to come first.
+  if (houseNumberFirst && streetAndHouse == res.GetString())
+    streetAndHouse.clear();
+  if (!streetAndHouse.empty())
+    res.SetAddress(streetAndHouse + (res.GetAddress().empty() ? "" : ", ") + res.GetAddress());
 
   if (needHighlighting)
     HighlightResult(m_params.m_query.m_tokens, m_params.m_query.m_prefix, res);

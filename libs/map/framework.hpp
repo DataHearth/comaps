@@ -205,6 +205,9 @@ protected:
 
   std::unique_ptr<SearchAPI> m_searchAPI;
 
+  // Created on first use: loading localities is only needed once an address is shown.
+  mutable std::unique_ptr<search::CityFinder> m_cityFinder;
+
   ScreenBase m_currentModelView;
   m2::RectD m_visibleViewport;
 

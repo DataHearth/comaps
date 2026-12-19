@@ -66,6 +66,11 @@ string Join(string const & s, Args &&... args)
   return s + ", " + tail;
 }
 
+string JoinWithSpace(string const & a, string const & b)
+{
+  return a.empty() || b.empty() ? a + b : a + " " + b;
+}
+
 ReverseGeocoder::Building FromFeatureImpl(FeatureType & ft, std::string const & hn, double distMeters)
 {
   return {ft.GetID(), distMeters, hn, feature::GetCenter(ft)};
@@ -80,6 +85,23 @@ std::string const & GetHouseNumber(FeatureType & ft)
 }
 
 }  // namespace
+
+bool IsHouseNumberFirstCountry(string_view mwmName)
+{
+  return mwmName.substr(0, mwmName.find('_')) == "France";
+}
+
+string FormatStreetAndHouse(string const & street, string const & house, string_view mwmName)
+{
+  if (IsHouseNumberFirstCountry(mwmName))
+    return JoinWithSpace(house, street);
+  return Join(street, house);
+}
+
+string AppendPostcodeAndCity(string const & streetAndHouse, string const & postcode, string const & city)
+{
+  return Join(streetAndHouse, JoinWithSpace(postcode, city));
+}
 
 ReverseGeocoder::ReverseGeocoder(DataSource const & dataSource) : m_dataSource(dataSource) {}
 
@@ -374,7 +396,7 @@ string ReverseGeocoder::Address::FormatAddress() const
   if (m_building.m_distanceMeters > 200.0)
     return {};
 
-  return Join(m_street.m_name, m_building.m_name);
+  return FormatStreetAndHouse(m_street.m_name, m_building.m_name, GetMwmName());
 }
 
 bool ReverseGeocoder::RegionAddress::IsValid() const

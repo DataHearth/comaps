@@ -20,6 +20,7 @@
 
 #include "routing_common/num_mwm_id.hpp"
 
+#include "search/city_finder.hpp"
 #include "search/displayed_categories.hpp"
 #include "search/editor_delegate.hpp"
 #include "search/result.hpp"
@@ -780,7 +781,19 @@ void Framework::FillInfoFromFeatureType(FeatureType & ft, place_page::Info & inf
   info.SetFeatureStatus(featureStatus);
 
   if (ftypes::IsAddressObjectChecker::Instance()(ft))
-    info.SetAddress(GetAddressAtPoint(feature::GetCenter(ft)).FormatAddress());
+  {
+    auto const center = feature::GetCenter(ft);
+    auto const addr = GetAddressAtPoint(center);
+    auto address = addr.FormatAddress();
+    if (!address.empty() && search::IsHouseNumberFirstCountry(addr.GetMwmName()))
+    {
+      if (!m_cityFinder)
+        m_cityFinder = std::make_unique<search::CityFinder>(m_featuresFetcher.GetDataSource());
+      address = search::AppendPostcodeAndCity(address, std::string(ft.GetMetadata(feature::Metadata::FMD_POSTCODE)),
+                                              m_cityFinder->GetCityReadableName(center));
+    }
+    info.SetAddress(std::move(address));
+  }
 
   // SetFromFeatureType() expects an address to be set already
   // TODO: move address setting inside of it?

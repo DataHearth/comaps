@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class FeatureType;
@@ -28,6 +29,16 @@ namespace search
 class MwmContext;
 class CityFinder;
 class RegionInfoGetter;
+
+bool IsHouseNumberFirstCountry(std::string_view mwmName);
+
+/// Orders the street and the house number the way the country of |mwmName| writes them,
+/// skipping empty parts: "2 Rue Arria Ly" in France, "Rue Arria Ly, 2" elsewhere.
+std::string FormatStreetAndHouse(std::string const & street, std::string const & house, std::string_view mwmName);
+
+/// "2 Rue Arria Ly, 31200 Toulouse". Empty parts are skipped.
+std::string AppendPostcodeAndCity(std::string const & streetAndHouse, std::string const & postcode,
+                                  std::string const & city);
 
 class ReverseGeocoder
 {
@@ -88,8 +99,8 @@ public:
     std::string const & GetStreetName() const { return m_street.m_name; }
     double GetDistance() const { return m_building.m_distanceMeters; }
     bool IsValid() const { return m_building.IsValid() && m_street.IsValid(); }
+    std::string GetMwmName() const { return m_building.m_id.GetMwmName(); }
 
-    // 7 vulica Frunze
     std::string FormatAddress() const;
   };
 
