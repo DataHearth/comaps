@@ -5,6 +5,7 @@ set(SRC
   date_tests.cpp
   departures_tests.cpp
   gtfs_importer_tests.cpp
+  local_time_tests.cpp
   name_match_tests.cpp
   network_directory_tests.cpp
   network_name_tests.cpp
