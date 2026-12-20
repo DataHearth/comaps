@@ -123,6 +123,23 @@ UNIT_TEST(StopBoard_Expired)
   TEST_EQUAL(board.m_expired.size(), 1, ());
 }
 
+UNIT_TEST(StopBoard_NotYetValid)
+{
+  auto const future = Line("F", {8 * 3600}, Days({2027, 1, 4}, {2027, 6, 30}));
+  auto const valid = Line("V", {8 * 3600});
+  int64_t const now = Utc({2026, 12, 20}, 6 * 3600);
+  auto board = BuildStopBoard({{"F", "Future", &future, {0}}}, now, ParisOffset);
+  TEST_EQUAL(board.m_status, StopBoard::Status::NoService, ());
+  TEST(board.m_rows.empty(), ());
+  TEST(board.m_expired.empty(), ());
+
+  board = BuildStopBoard({{"F", "Future", &future, {0}}, {"V", "Valid", &valid, {0}}}, now, ParisOffset);
+  TEST_EQUAL(board.m_status, StopBoard::Status::Ok, ());
+  TEST_EQUAL(board.m_rows.size(), 1, ());
+  TEST_EQUAL(board.m_rows[0].m_networkId, "V", ());
+  TEST(board.m_expired.empty(), ());
+}
+
 UNIT_TEST(StopBoard_NoSource)
 {
   int64_t const saturday = Utc({2026, 12, 19}, 9 * 3600);

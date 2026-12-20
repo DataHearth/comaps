@@ -75,6 +75,16 @@ public:
     return timetable::tests_support::ZipFeed(m_root, name, timetable::tests_support::MiniFeed(GtfsDate(validTo)));
   }
 
+  // The trip of Feed leaves A at 09:00 instead of 08:00.
+  std::string LaterFeed(std::string const & name, Date validTo) const
+  {
+    auto files = timetable::tests_support::MiniFeed(GtfsDate(validTo));
+    files["stop_times.txt"] =
+        "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+        "T1,09:00:00,09:00:00,A,1\nT1,09:05:00,09:05:00,B,2\n";
+    return timetable::tests_support::ZipFeed(m_root, name, files);
+  }
+
 private:
   std::string m_root, m_store;
 };
@@ -530,16 +540,23 @@ UNIT_TEST(TransitNetworksManager_BoardFollowsInstalledNetworks)
   Platform::ThreadRunner runner;
   TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
 
+  auto const firstDeparture = [](Board const & board)
+  { return board.m_board.m_rows.empty() ? 0 : board.m_board.m_rows[0].m_departures[0]; };
+
   manager.Install("tisseo");
   WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::Ok; });
-  auto const before = BoardAtA(manager);
+  TEST_EQUAL(firstDeparture(BoardAtA(manager)), TodayAt(7 * 3600), ());
 
+  // Usually within the second of the install, which m_installedAtSec cannot tell apart.
+  fetcher.m_remotes[kTisseoUrl] = {ws.LaterFeed("tisseo-later", Date::FromDays(Today().ToDays() + 60)), "etag:2"};
+  manager.Update("tisseo");
+  WaitForBoard(manager, [&](Board const & board) { return firstDeparture(board) == TodayAt(8 * 3600); });
+
+  // The gui thread keeps reading its snapshot while |m_thread| deletes the file and drops its own reference to the
+  // timetable; the new snapshot only arrives with the event loop.
   manager.Remove("tisseo");
+  TEST_EQUAL(firstDeparture(BoardAtA(manager)), TodayAt(8 * 3600), ());
   WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::NoNetwork; });
   TEST(BoardAtA(manager).m_board.m_rows.empty(), ());
-
-  TEST_EQUAL(before.m_board.m_rows.size(), 1, ());
-  TEST_EQUAL(before.m_board.m_rows[0].m_route.m_shortName, "1", ());
-  TEST_EQUAL(before.m_board.m_rows[0].m_departures[0], TodayAt(7 * 3600), ());
 }
 }  // namespace transit_networks_manager_tests

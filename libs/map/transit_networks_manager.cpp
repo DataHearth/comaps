@@ -172,7 +172,8 @@ void TransitNetworksManager::Install(std::string const & id)
     return;
   }
 
-  Run(id, [info = *info](timetable::NetworkStore & store, uint64_t nowSec) { return store.Install(info, nowSec); });
+  Run(id, true /* replacesTimetable */,
+      [info = *info](timetable::NetworkStore & store, uint64_t nowSec) { return store.Install(info, nowSec); });
 }
 
 void TransitNetworksManager::Update(std::string const & id)
@@ -186,7 +187,8 @@ void TransitNetworksManager::Update(std::string const & id)
     return;
   }
 
-  Run(id, [id](timetable::NetworkStore & store, uint64_t nowSec) { return store.Update(id, nowSec); });
+  Run(id, true /* replacesTimetable */,
+      [id](timetable::NetworkStore & store, uint64_t nowSec) { return store.Update(id, nowSec); });
 }
 
 void TransitNetworksManager::Remove(std::string const & id)
@@ -203,7 +205,7 @@ void TransitNetworksManager::Remove(std::string const & id)
     return;
   }
 
-  Run(id, [id](timetable::NetworkStore & store, uint64_t)
+  Run(id, false /* replacesTimetable */, [id](timetable::NetworkStore & store, uint64_t)
   {
     timetable::InstallResult result;
     result.m_id = id;
@@ -219,7 +221,7 @@ void TransitNetworksManager::Rename(std::string const & id, std::string const & 
   if (IsBusy(id) || !FindInstalled(id))
     return;
 
-  Run(id, [id, name](timetable::NetworkStore & store, uint64_t)
+  Run(id, false /* replacesTimetable */, [id, name](timetable::NetworkStore & store, uint64_t)
   {
     timetable::InstallResult result;
     result.m_id = id;
@@ -288,7 +290,8 @@ void TransitNetworksManager::AddCustom(std::string const & gtfsUrl)
     m_customRequests[id] = std::move(info);
   }
 
-  Run(id, [url](timetable::NetworkStore & store, uint64_t nowSec) { return store.AddCustom(url, nowSec); });
+  Run(id, true /* replacesTimetable */,
+      [url](timetable::NetworkStore & store, uint64_t nowSec) { return store.AddCustom(url, nowSec); });
 }
 
 size_t TransitNetworksManager::CheckUpdatesSync()
@@ -310,7 +313,10 @@ size_t TransitNetworksManager::CheckUpdatesSync()
     auto const result = m_worker->m_store.Update(id, base::SecondsSinceEpoch());
     LOG(LINFO, ("Transit network", id, "checked:", result.m_status));
     if (result.m_status == timetable::InstallStatus::Ok)
+    {
       ++reinstalled;
+      m_worker->m_replaced.insert(id);
+    }
     PostToGui([this, installed = m_worker->m_store.Installed()]() mutable
     {
       m_installed = std::move(installed);
@@ -341,12 +347,12 @@ timetable::InstalledNetwork const * TransitNetworksManager::FindInstalled(std::s
   return it == m_installed.end() ? nullptr : &*it;
 }
 
-void TransitNetworksManager::Run(std::string const & id, Operation operation)
+void TransitNetworksManager::Run(std::string const & id, bool replacesTimetable, Operation operation)
 {
   m_status[id].m_state = State::Queued;
   Notify();
 
-  m_thread.Push([this, worker = m_worker, id, operation = std::move(operation)]
+  m_thread.Push([this, worker = m_worker, id, replacesTimetable, operation = std::move(operation)]
   {
     std::lock_guard lock(worker->m_mutex);
     // While the flag holds under the lock, the destructor is blocked and |this| stays valid.
@@ -357,6 +363,8 @@ void TransitNetworksManager::Run(std::string const & id, Operation operation)
     auto const result = operation(worker->m_store, base::SecondsSinceEpoch());
     PostToGui([this, id, status = result.m_status, installed = worker->m_store.Installed()]() mutable
     { OnFinished(id, status, std::move(installed)); });
+    if (replacesTimetable && result.m_status == timetable::InstallStatus::Ok)
+      worker->m_replaced.insert(result.m_id);
     if (IsSuccess(result.m_status))
       LoadTimetables();
   });
@@ -382,7 +390,9 @@ void TransitNetworksManager::LoadTimetables()
   for (auto const & network : m_worker->m_store.Installed())
   {
     auto const & id = network.m_info.m_id;
-    auto const same = std::find_if(previous.begin(), previous.end(), [&](auto const & p)
+    auto const same = m_worker->m_replaced.contains(id)
+                        ? previous.end()
+                        : std::find_if(previous.begin(), previous.end(), [&](auto const & p)
     { return p.m_id == id && p.m_installedAtSec == network.m_installedAtSec; });
 
     std::shared_ptr<LoadedTimetable const> data;
@@ -408,6 +418,7 @@ void TransitNetworksManager::LoadTimetables()
               timer.ElapsedMilliseconds(), "ms"));
 
   m_worker->m_loaded = loaded;
+  m_worker->m_replaced.clear();
   PostToGui([this, loaded = std::shared_ptr<Loaded const>(std::move(loaded))]() mutable
   {
     m_loaded = std::move(loaded);

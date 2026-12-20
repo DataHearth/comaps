@@ -33,9 +33,12 @@ StopBoard BuildStopBoard(std::vector<BoardSource> const & sources, int64_t nowUt
     Timetable const & tt = *source.m_timetable;
     auto const now = ToLocal(nowUtc, tt.Timezone(), offset);
     Departures const departures = GetDepartures(tt, source.m_stops, now.m_date, now.m_secOfDay, maxPerRow);
+    // GetDepartures also says Expired before ValidFrom; a feed published ahead of its start has no hours yet, it is not
+    // out of date.
     if (departures.m_status == Departures::Status::Expired)
     {
-      board.m_expired.push_back({source.m_networkId, source.m_networkName, tt.ValidTo()});
+      if (tt.ValidTo() < now.m_date)
+        board.m_expired.push_back({source.m_networkId, source.m_networkName, tt.ValidTo()});
       continue;
     }
 

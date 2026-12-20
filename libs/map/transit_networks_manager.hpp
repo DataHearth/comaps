@@ -22,6 +22,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -141,6 +142,9 @@ private:
     timetable::NetworkStore m_store;
     // The last snapshot built, whose timetables the next one reuses.
     std::shared_ptr<Loaded const> m_loaded = std::make_shared<Loaded const>();
+    // Networks whose timetable file was replaced since the last snapshot. m_installedAtSec alone misses an update
+    // made within the second of the previous install.
+    std::set<std::string, std::less<>> m_replaced;
     // Cleared by the destructor so that tasks still queued on either thread do nothing.
     std::atomic<bool> m_alive = true;
   };
@@ -155,7 +159,7 @@ private:
 
   bool IsBusy(std::string const & id) const;
   timetable::InstalledNetwork const * FindInstalled(std::string const & id) const;
-  void Run(std::string const & id, Operation operation);
+  void Run(std::string const & id, bool replacesTimetable, Operation operation);
   void ScheduleLoad();
   // On |m_thread|, with |Worker::m_mutex| held.
   void LoadTimetables();
