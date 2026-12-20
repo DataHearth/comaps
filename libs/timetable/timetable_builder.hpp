@@ -27,7 +27,8 @@ public:
   // |stopTimes| is in visiting order and holds at least two stops.
   void AddTrip(std::string id, std::string headsign, RouteIdx route, ServiceIdx service,
                std::vector<StopTime> const & stopTimes);
-  // Sorts and indexes, and sets ValidFrom/ValidTo to the extreme dates of the services in use.
+  // Sorts and indexes, and sets ValidFrom/ValidTo to the first and last days that run at least 10 % of the median
+  // number of trips of the days with service. Service calendars are clipped to that period.
   Timetable Build();
 
 private:

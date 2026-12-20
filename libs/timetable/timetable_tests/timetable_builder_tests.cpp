@@ -1,5 +1,6 @@
 #include "testing/testing.hpp"
 
+#include "timetable/departures.hpp"
 #include "timetable/timetable_builder.hpp"
 
 #include <string>
@@ -81,5 +82,27 @@ UNIT_TEST(TimetableBuilder_ServiceDatesInAnyOrder)
   TEST(!tt.IsActive(removedOnly, Date{2026, 12, 15}), ());
   TEST_EQUAL(tt.ValidFrom(), (Date{2026, 12, 10}), ());
   TEST_EQUAL(tt.ValidTo(), (Date{2026, 12, 25}), ());
+}
+
+UNIT_TEST(TimetableBuilder_ValidityEndsWithRegularService)
+{
+  auto b = MakeTwoLineNetwork();
+  auto const main = b.AddService("MAIN");
+  auto const tail = b.AddService("TAIL");
+  int32_t const first = Date{2026, 12, 14}.ToDays();
+  for (int32_t day = first; day < first + 14; ++day)
+    b.AddServiceDate(main, Date::FromDays(day));
+  for (int32_t day = first + 14; day < first + 21; ++day)
+    b.AddServiceDate(tail, Date::FromDays(day));
+  for (uint32_t i = 0; i < 20; ++i)
+  {
+    uint32_t const start = 28800 + i * 600;
+    b.AddTrip("m" + std::to_string(i), "S3", 0, main, {{0, start, start, false}, {3, start + 400, start + 400, false}});
+  }
+  b.AddTrip("t", "S3", 0, tail, {{0, 28800, 28800, false}, {3, 29200, 29200, false}});
+  Timetable const tt = b.Build();
+  TEST_EQUAL(tt.ValidFrom(), (Date{2026, 12, 14}), ());
+  TEST_EQUAL(tt.ValidTo(), (Date{2026, 12, 27}), ());
+  TEST_EQUAL(GetDepartures(tt, {0}, Date{2026, 12, 30}, 8 * 3600).m_status, Departures::Status::Expired, ());
 }
 }  // namespace timetable_builder_tests

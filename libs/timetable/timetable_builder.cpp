@@ -3,10 +3,17 @@
 #include "base/assert.hpp"
 
 #include <algorithm>
+#include <iterator>
+#include <limits>
 #include <tuple>
 
 namespace timetable
 {
+namespace
+{
+uint64_t constexpr kRegularDayPercent = 10;
+}  // namespace
+
 void TimetableBuilder::SetAgency(std::string name, std::string timezone)
 {
   m_tt.m_agencyName = std::move(name);
@@ -95,31 +102,47 @@ Timetable TimetableBuilder::Build()
 
   tt.BuildIndexes();
 
-  std::vector<bool> used(m_services.size(), false);
+  std::vector<uint64_t> tripCount(m_services.size(), 0);
   for (auto const & trip : tt.m_trips)
-    used[trip.m_service] = true;
+    ++tripCount[trip.m_service];
 
-  bool any = false;
-  int32_t first = 0, last = 0;
+  int32_t lo = std::numeric_limits<int32_t>::max(), hi = std::numeric_limits<int32_t>::min();
   for (ServiceIdx s = 0; s < m_services.size(); ++s)
   {
-    if (!used[s])
+    if (tripCount[s] == 0 || m_services[s].m_active.empty())
       continue;
-    auto const & days = m_services[s].m_active;
-    auto const firstActive = std::find(days.begin(), days.end(), true);
-    if (firstActive == days.end())
-      continue;
-    auto const lastActive = std::find(days.rbegin(), days.rend(), true);
-    int32_t const lo = m_services[s].m_first + static_cast<int32_t>(firstActive - days.begin());
-    int32_t const hi = m_services[s].m_first + static_cast<int32_t>(days.rend() - lastActive) - 1;
-    first = any ? std::min(first, lo) : lo;
-    last = any ? std::max(last, hi) : hi;
-    any = true;
+    lo = std::min(lo, m_services[s].m_first);
+    hi = std::max(hi, m_services[s].m_first + static_cast<int32_t>(m_services[s].m_active.size()) - 1);
   }
 
-  tt.m_calendars.assign(m_services.size(), {});
-  if (any)
+  std::vector<uint64_t> tripsPerDay(lo <= hi ? hi - lo + 1 : 0, 0);
+  for (ServiceIdx s = 0; s < m_services.size(); ++s)
   {
+    if (tripCount[s] == 0)
+      continue;
+    auto const & days = m_services[s];
+    for (size_t i = 0; i < days.m_active.size(); ++i)
+      if (days.m_active[i])
+        tripsPerDay[days.m_first + static_cast<int32_t>(i) - lo] += tripCount[s];
+  }
+
+  std::vector<uint64_t> activeDays;
+  std::copy_if(tripsPerDay.begin(), tripsPerDay.end(), std::back_inserter(activeDays),
+               [](uint64_t n) { return n > 0; });
+
+  tt.m_calendars.assign(m_services.size(), {});
+  if (!activeDays.empty())
+  {
+    auto const mid = activeDays.begin() + activeDays.size() / 2;
+    std::nth_element(activeDays.begin(), mid, activeDays.end());
+    // A service that outlives the others by a few trips a day would otherwise stretch the validity, and queries
+    // past the regular service would report NoService instead of Expired.
+    auto const isRegular = [median = *mid](uint64_t n) { return n * 100 >= median * kRegularDayPercent; };
+    int32_t const first = lo + static_cast<int32_t>(std::find_if(tripsPerDay.begin(), tripsPerDay.end(), isRegular) -
+                                                    tripsPerDay.begin());
+    int32_t const last = hi - static_cast<int32_t>(std::find_if(tripsPerDay.rbegin(), tripsPerDay.rend(), isRegular) -
+                                                   tripsPerDay.rbegin());
+
     tt.m_validFrom = Date::FromDays(first);
     tt.m_validTo = Date::FromDays(last);
     for (ServiceIdx s = 0; s < m_services.size(); ++s)
