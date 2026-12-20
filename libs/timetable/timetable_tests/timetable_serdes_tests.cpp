@@ -7,12 +7,18 @@
 
 #include "coding/internal/file_data.hpp"
 #include "coding/reader.hpp"
+#include "coding/varint.hpp"
+#include "coding/write_to_sink.hpp"
 #include "coding/writer.hpp"
 
 #include "base/scope_guard.hpp"
 
+#include <bit>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include <zlib.h>
 
 namespace timetable_serdes_tests
 {
@@ -74,6 +80,132 @@ UNIT_TEST(TimetableSerdes_RejectsBadInput)
   auto newer = bytes;
   newer[4] = 99;
   TEST_EQUAL(Deserialize(MemReader(newer.data(), newer.size()), out), LoadStatus::UnsupportedVersion, ());
+}
+
+// The fields of a file with two stops, one route, one pattern and its profile, one service and one trip, as
+// Serialize lays them out.
+struct RawFile
+{
+  uint64_t m_agencyLength = 3;
+  Date m_validFrom{2026, 12, 14};
+  Date m_validTo{2026, 12, 20};
+  uint64_t m_stopCount = 2;
+  uint32_t m_secondStopParentPlusOne = 0;
+  uint32_t m_secondPatternStop = 1;
+  uint64_t m_profileLength = 2;
+  uint64_t m_calendarDays = 7;
+  uint32_t m_tripProfile = 0;
+  uint32_t m_tripService = 0;
+  uint32_t m_tripRoute = 0;
+};
+
+std::vector<uint8_t> Encode(RawFile const & f)
+{
+  std::vector<uint8_t> bytes;
+  MemWriter<std::vector<uint8_t>> w(bytes);
+  auto const writeString = [&w](std::string const & s)
+  {
+    WriteVarUint(w, s.size());
+    w.Write(s.data(), s.size());
+  };
+  auto const writeDate = [&w](Date d)
+  {
+    WriteVarUint(w, d.m_year);
+    WriteVarUint(w, d.m_month);
+    WriteVarUint(w, d.m_day);
+  };
+
+  w.Write("CMTT", 4);
+  WriteToSink(w, kTimetableFormatVersion);
+  WriteVarUint(w, f.m_agencyLength);
+  w.Write("Raw", 3);
+  writeString("Europe/Paris");
+  writeDate(f.m_validFrom);
+  writeDate(f.m_validTo);
+
+  WriteVarUint(w, f.m_stopCount);
+  for (uint32_t const parentPlusOne : {0u, f.m_secondStopParentPlusOne})
+  {
+    writeString("S");
+    writeString("Stop");
+    WriteToSink(w, std::bit_cast<uint64_t>(43.6));
+    WriteToSink(w, std::bit_cast<uint64_t>(1.44));
+    WriteVarUint(w, parentPlusOne);
+  }
+
+  WriteVarUint(w, 1u);
+  writeString("R");
+  writeString("1");
+  writeString("Line 1");
+  for (uint32_t const v : {0xFFFFFFu, 0u, 3u})
+    WriteVarUint(w, v);
+
+  WriteVarUint(w, 1u);
+  for (uint32_t const v : {2u, 0u, 0u, f.m_secondPatternStop, 0u})
+    WriteVarUint(w, v);
+
+  WriteVarUint(w, 1u);
+  WriteVarUint(w, f.m_profileLength);
+  for (uint64_t i = 0; i < f.m_profileLength; ++i)
+  {
+    WriteVarUint(w, 60u);
+    WriteVarUint(w, 0u);
+  }
+
+  WriteVarUint(w, 1u);
+  WriteVarUint(w, f.m_calendarDays);
+  for (uint64_t i = 0; i < f.m_calendarDays; i += 8)
+    WriteToSink(w, uint8_t{0xFF});
+
+  WriteVarUint(w, 1u);
+  writeString("T1");
+  writeString("B");
+  for (uint32_t const v : {f.m_tripProfile, f.m_tripService, f.m_tripRoute, 28800u})
+    WriteVarUint(w, v);
+
+  WriteToSink(w, static_cast<uint32_t>(::crc32(0, bytes.data(), static_cast<uInt>(bytes.size()))));
+  return bytes;
+}
+
+LoadStatus Load(RawFile const & f)
+{
+  auto const bytes = Encode(f);
+  Timetable out;
+  return Deserialize(MemReader(bytes.data(), bytes.size()), out);
+}
+
+UNIT_TEST(TimetableSerdes_RejectsInconsistentContents)
+{
+  TEST_EQUAL(Load(RawFile{}), LoadStatus::Ok, ());
+
+  std::pair<char const *, RawFile> const cases[] = {
+      {"stop parent", {.m_secondStopParentPlusOne = 3}},
+      {"pattern stop", {.m_secondPatternStop = 2}},
+      {"profile length", {.m_profileLength = 3}},
+      {"calendar size", {.m_calendarDays = 6}},
+      {"validity order", {.m_validFrom = {2026, 12, 20}, .m_validTo = {2026, 12, 14}}},
+      {"invalid date", {.m_validFrom = {2026, 13, 14}}},
+      {"trip profile", {.m_tripProfile = 1}},
+      {"trip service", {.m_tripService = 1}},
+      {"trip route", {.m_tripRoute = 1}},
+      {"string length", {.m_agencyLength = uint64_t{1} << 40}},
+      {"stop count", {.m_stopCount = uint64_t{1} << 40}},
+  };
+  for (auto const & [name, file] : cases)
+    TEST_EQUAL(Load(file), LoadStatus::Corrupted, (name));
+}
+
+UNIT_TEST(TimetableSerdes_RoundTripWithoutServiceDays)
+{
+  TimetableBuilder b;
+  b.AddStop({"A", "A", {}, kInvalidIdx});
+  b.AddStop({"B", "B", {}, kInvalidIdx});
+  b.AddRoute({"R1", "1", "Line 1"});
+  auto const never = b.AddService("NEVER");
+  b.AddTrip("T1", "B", 0, never, {{0, 28800, 28800, false}, {1, 29100, 29100, false}});
+  auto const bytes = Bytes(b.Build());
+  Timetable loaded;
+  TEST_EQUAL(Deserialize(MemReader(bytes.data(), bytes.size()), loaded), LoadStatus::Ok, ());
 }
 
 UNIT_TEST(TimetableSerdes_SaveAtomically)

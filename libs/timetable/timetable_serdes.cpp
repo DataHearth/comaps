@@ -25,6 +25,24 @@ char constexpr kMagic[4] = {'C', 'M', 'T', 'T'};
 size_t constexpr kHeaderSize = sizeof(kMagic) + sizeof(uint32_t);
 size_t constexpr kCrcSize = sizeof(uint32_t);
 
+DECLARE_EXCEPTION(InconsistentException, RootException);
+
+void Check(bool consistent, char const * what)
+{
+  if (!consistent)
+    MYTHROW(InconsistentException, (what));
+}
+
+// Every counted item takes at least one byte, so a larger count can only come from corruption, and must not reach
+// an allocation.
+template <typename Source>
+uint64_t ReadCount(Source & src)
+{
+  auto const count = ReadVarUint<uint64_t>(src);
+  Check(count <= src.Size(), "count beyond the end of the file");
+  return count;
+}
+
 void WriteString(Writer & w, std::string const & s)
 {
   WriteVarUint(w, s.size());
@@ -46,7 +64,7 @@ void WriteDouble(Writer & w, double v)
 template <typename Source>
 std::string ReadString(Source & src)
 {
-  std::string s(ReadVarUint<uint64_t>(src), '\0');
+  std::string s(ReadCount(src), '\0');
   src.Read(s.data(), s.size());
   return s;
 }
@@ -65,6 +83,11 @@ template <typename Source>
 double ReadDouble(Source & src)
 {
   return std::bit_cast<double>(ReadPrimitiveFromSource<uint64_t>(src));
+}
+
+bool IsRealDate(Date d)
+{
+  return Date::FromDays(d.ToDays()) == d;
 }
 
 uint32_t Crc(std::vector<uint8_t> const & bytes, size_t size)
@@ -214,8 +237,13 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
     tt.m_timezone = ReadString(src);
     tt.m_validFrom = ReadDate(src);
     tt.m_validTo = ReadDate(src);
+    // Build() leaves both dates unset when no trip has a service day.
+    bool const noServiceDay = tt.m_validFrom == Date{} && tt.m_validTo == Date{};
+    Check(noServiceDay || (IsRealDate(tt.m_validFrom) && IsRealDate(tt.m_validTo) && tt.m_validFrom <= tt.m_validTo),
+          "validity period");
+    uint64_t const validDays = noServiceDay ? 0 : tt.m_validTo.ToDays() - tt.m_validFrom.ToDays() + 1;
 
-    for (auto n = ReadVarUint<uint64_t>(src); n > 0; --n)
+    for (auto n = ReadCount(src); n > 0; --n)
     {
       Stop stop;
       stop.m_id = ReadString(src);
@@ -225,8 +253,10 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
       stop.m_parent = ReadVarUint<uint32_t>(src) - 1;
       tt.m_stops.push_back(std::move(stop));
     }
+    for (auto const & stop : tt.m_stops)
+      Check(stop.m_parent == kInvalidIdx || stop.m_parent < tt.m_stops.size(), "stop parent");
 
-    for (auto n = ReadVarUint<uint64_t>(src); n > 0; --n)
+    for (auto n = ReadCount(src); n > 0; --n)
     {
       Route route;
       route.m_id = ReadString(src);
@@ -238,22 +268,23 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
       tt.m_routes.push_back(std::move(route));
     }
 
-    for (auto n = ReadVarUint<uint64_t>(src); n > 0; --n)
+    for (auto n = ReadCount(src); n > 0; --n)
     {
       auto & pattern = tt.m_patterns.emplace_back();
-      for (auto m = ReadVarUint<uint64_t>(src); m > 0; --m)
+      for (auto m = ReadCount(src); m > 0; --m)
       {
         PatternStop ps;
         ps.m_stop = ReadVarUint<uint32_t>(src);
+        Check(ps.m_stop < tt.m_stops.size(), "pattern stop");
         ps.m_noPickup = ReadVarUint<uint32_t>(src) != 0;
         pattern.push_back(ps);
       }
     }
 
-    for (auto n = ReadVarUint<uint64_t>(src); n > 0; --n)
+    for (auto n = ReadCount(src); n > 0; --n)
     {
       auto & profile = tt.m_profiles.emplace_back();
-      for (auto m = ReadVarUint<uint64_t>(src); m > 0; --m)
+      for (auto m = ReadCount(src); m > 0; --m)
       {
         ProfileStep step;
         step.m_travelSec = ReadVarUint<uint32_t>(src);
@@ -262,10 +293,11 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
       }
     }
 
-    for (auto n = ReadVarUint<uint64_t>(src); n > 0; --n)
+    for (auto n = ReadCount(src); n > 0; --n)
     {
       auto & days = tt.m_calendars.emplace_back();
       uint64_t const count = ReadVarUint<uint64_t>(src);
+      Check(count == validDays, "calendar size");
       for (uint64_t i = 0; i < count; i += 8)
       {
         auto const byte = ReadPrimitiveFromSource<uint8_t>(src);
@@ -277,7 +309,7 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
     for (PatternIdx p = 0; p < tt.m_patterns.size(); ++p)
     {
       uint32_t start = 0;
-      for (auto n = ReadVarUint<uint64_t>(src); n > 0; --n)
+      for (auto n = ReadCount(src); n > 0; --n)
       {
         Trip trip;
         trip.m_id = ReadString(src);
@@ -286,6 +318,10 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
         trip.m_profile = ReadVarUint<uint32_t>(src);
         trip.m_service = ReadVarUint<uint32_t>(src);
         trip.m_route = ReadVarUint<uint32_t>(src);
+        Check(trip.m_profile < tt.m_profiles.size(), "trip profile");
+        Check(trip.m_service < tt.m_calendars.size(), "trip service");
+        Check(trip.m_route < tt.m_routes.size(), "trip route");
+        Check(tt.m_profiles[trip.m_profile].size() == tt.m_patterns[p].size(), "profile length");
         start += ReadVarUint<uint32_t>(src);
         trip.m_startSec = start;
         tt.m_trips.push_back(std::move(trip));
