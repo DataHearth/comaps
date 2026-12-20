@@ -17,7 +17,7 @@ théoriques. Le temps réel s'ajoute par-dessus quand le réseau est disponible.
 ## Objectifs
 
 - Un utilisateur sans compétence technique ni infrastructure obtient les
-  horaires de sa ville, pour toute ville qui publie un GTFS.
+  horaires de sa ville, pour toute ville qui publie un GTFS ou un NeTEx.
 - Les horaires théoriques sont consultables sans réseau.
 - Le temps réel corrige les horaires théoriques quand l'opérateur en publie
   et que le téléphone a du réseau.
@@ -149,6 +149,13 @@ régénéré par quelqu'un, soit la dépendance qui a fait écarter l'approche B
 Un réseau absent ou dont l'adresse a changé s'ajoute par l'adresse de son
 GTFS (voir plus bas).
 
+Chaque réseau de l'annuaire porte son format, `gtfs` ou `netex`. L'app ne
+propose que les formats qu'elle sait lire.
+
+Le catalogue est la seule source de l'annuaire : il n'y a ni liste d'ajouts,
+ni liste de retraits, ni nom forcé tenus à la main. Un réseau absent du
+catalogue s'ajoute par son adresse dans l'app.
+
 Le script est générique, mais la première livraison ne l'exécute que sur le
 catalogue France. Les autres pays s'ajoutent en relançant le script sur leur
 fichier de catalogue.
@@ -178,6 +185,49 @@ guillemets, marque d'ordre d'octets en tête de fichier. Un flux illisible
 
 Le remplacement est atomique : le nouveau fichier est écrit à côté de
 l'ancien, puis substitué.
+
+### Import NeTEx
+
+NeTEx est la norme européenne (CEN/TS 16614) que le règlement (UE) 2017/1926
+désigne pour les portails nationaux. Des réseaux peuvent donc n'être publiés
+correctement que dans ce format ; c'est déjà le choix de Transitous pour le
+réseau national SNCF. L'app lit le NeTEx en plus du GTFS.
+
+Un second import, à côté de l'import GTFS, produit le même fichier
+d'horaires : tout ce qui suit (stockage, rattachement, fiche, temps réel) ne
+sait pas de quel format viennent les données.
+
+Deux fichiers réels ont été examinés le 20 décembre 2026 :
+
+| | SNCF (profil France, export HaCon) | Finnmark, Norvège (profil nordique) |
+|---|---|---|
+| Archive | 25,7 Mo, un seul XML de 593 Mo | 6 Mo, 104 XML, 44 Mo au total |
+| Courses | 48 418 `ServiceJourney` | 1 896 `ServiceJourney` |
+| Séquences | `ServiceJourneyPattern` | `JourneyPattern` |
+| Calendriers | `UicOperatingPeriod` + `ValidDayBits` | `DaysOfWeek`, `Date`, `OperatingPeriod` |
+| Arrêts | dans le fichier (`StopPlace`, `Centroid`) | absents : `QuayRef` vers le registre national, publié à part |
+
+Lire et analyser les 593 Mo en flux, sans rien garder, prend 3,1 s et 24 Mo
+sur le poste de développement (expat, déjà dans `3party/`).
+
+L'import s'appuie sur le tronc commun aux deux : `ServiceJourney`,
+`TimetabledPassingTime` avec ses décalages de jour, `ScheduledStopPoint`,
+`PassengerStopAssignment`, `Line`, `DestinationDisplay`, `DayType`,
+`DayTypeAssignment`. Il accepte les deux formes de séquence et les deux
+formes de calendrier relevées ci-dessus. Il lit l'archive en flux, un ou
+plusieurs XML, sans l'extraire ni charger un fichier en mémoire.
+
+Limite de cette livraison : l'archive doit contenir ses arrêts avec leurs
+positions. Un NeTEx dont les arrêts sont publiés à part, comme en Norvège,
+échoue avec un message qui le dit. Le fichier norvégien sert tout de même de
+jeu d'essai pour les courses et les calendriers.
+
+La norme est large et chaque pays en utilise un sous-ensemble. Un NeTEx
+d'un pays non examiné peut donc ne pas s'importer ; il échoue alors
+proprement, comme un GTFS illisible.
+
+Le script de l'annuaire lit aussi les arrêts d'un NeTEx pour rattacher le
+réseau aux cartes.
 
 ### Le fichier d'horaires
 
@@ -298,6 +348,10 @@ de Transitous et nomme l'opérateur et la licence de chaque réseau installé.
   afficher les arrêts GTFS eux-mêmes comme objets touchables, n'est pas
   planifié ici ; s'il est retenu, il fait l'objet d'une conception à part.
 - **Qualité des flux.** Seul Tisséo a été examiné, et il est propre.
+- **Variété du NeTEx.** Deux profils examinés seulement. L'import est calé
+  sur eux ; un troisième profil peut demander du travail.
+- **Poids du NeTEx sur téléphone.** 593 Mo de XML pour la SNCF ; seul le
+  temps d'analyse brut sur un poste de bureau est mesuré.
 - **Temps réel partiel.** D'après la fiche du jeu de données, le flux Tisséo
   ne couvre que les bus et trams, pas le métro. Non vérifié par décodage.
 - **Identifiants de course instables.** Si un opérateur change ses
@@ -315,6 +369,8 @@ de Transitous et nomme l'opérateur et la licence de chaque réseau installé.
 - Annuaire tiré de Transitous, rattachement des réseaux aux cartes par leurs
   contours, calculé à la construction de l'app.
 - Fiche d'arrêt : une rangée par ligne et direction.
+- Lecture du NeTEx en plus du GTFS, parce que c'est la norme européenne.
+- Pas de liste d'exceptions tenue à la main dans l'annuaire.
 - Android d'abord ; format binaire maison ; mises à jour automatiques en
   Wi-Fi ; avertissement sur les horaires périmés ; rattachement par
   proximité ; temps réel rafraîchi pendant que la fiche est ouverte ; réglage
