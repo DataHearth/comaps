@@ -5,6 +5,10 @@ set(SRC
   csv_stream.hpp
   date.cpp
   date.hpp
+  timetable.cpp
+  timetable.hpp
+  timetable_builder.cpp
+  timetable_builder.hpp
 )
 
 omim_add_library(${PROJECT_NAME} ${SRC})

@@ -1,0 +1,40 @@
+#pragma once
+
+#include "timetable/timetable.hpp"
+
+#include <map>
+#include <string>
+#include <vector>
+
+namespace timetable
+{
+struct StopTime
+{
+  StopIdx m_stop;
+  uint32_t m_arrivalSec, m_departureSec;
+  bool m_noPickup;
+};
+
+class TimetableBuilder
+{
+public:
+  void SetAgency(std::string name, std::string timezone);
+  StopIdx AddStop(Stop stop);
+  RouteIdx AddRoute(Route route);
+  ServiceIdx AddService(std::string const & id);
+  void AddServiceDate(ServiceIdx service, Date date);
+  void RemoveServiceDate(ServiceIdx service, Date date);
+  // |stopTimes| is in visiting order and holds at least two stops.
+  void AddTrip(std::string id, std::string headsign, RouteIdx route, ServiceIdx service,
+               std::vector<StopTime> const & stopTimes);
+  // Sorts and indexes, and sets ValidFrom/ValidTo to the extreme dates of the services in use.
+  Timetable Build();
+
+private:
+  Timetable m_tt;
+  std::map<std::vector<PatternStop>, PatternIdx> m_patternIdx;
+  std::map<std::vector<ProfileStep>, ProfileIdx> m_profileIdx;
+  // Service -> day (since 1970-01-01) -> active. The last call for a day wins.
+  std::vector<std::map<int32_t, bool>> m_services;
+};
+}  // namespace timetable
