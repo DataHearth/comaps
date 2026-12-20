@@ -6,6 +6,7 @@ set(SRC
   departures_tests.cpp
   gtfs_importer_tests.cpp
   name_match_tests.cpp
+  network_directory_tests.cpp
   stop_locator_tests.cpp
   timetable_builder_tests.cpp
   timetable_serdes_tests.cpp

@@ -11,6 +11,8 @@ set(SRC
   gtfs_importer.hpp
   name_match.cpp
   name_match.hpp
+  network_directory.cpp
+  network_directory.hpp
   stop_locator.cpp
   stop_locator.hpp
   timetable.cpp
@@ -28,6 +30,8 @@ target_link_libraries(${PROJECT_NAME}
     base
     coding
     geometry
+  PRIVATE
+    cppjansson
 )
 
 omim_add_test_subdirectory(timetable_tests)
