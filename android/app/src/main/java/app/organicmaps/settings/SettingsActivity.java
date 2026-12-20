@@ -2,6 +2,7 @@ package app.organicmaps.settings;
 
 import android.os.Bundle;
 import android.text.TextUtils;
+import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
@@ -13,6 +14,16 @@ public class SettingsActivity
     extends BaseToolbarActivity implements PreferenceFragmentCompat.OnPreferenceStartFragmentCallback,
                                            PreferenceFragmentCompat.OnPreferenceStartScreenCallback
 {
+  public static final String EXTRA_OPEN_TRANSIT_NETWORKS = "open_transit_networks";
+
+  @Override
+  protected void onSafeCreate(@Nullable Bundle savedInstanceState)
+  {
+    super.onSafeCreate(savedInstanceState);
+    if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_OPEN_TRANSIT_NETWORKS, false))
+      stackFragment(TransitNetworksFragment.class, getString(R.string.transit_networks), null);
+  }
+
   @Override
   protected int getToolbarTitle()
   {

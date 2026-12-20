@@ -1040,4 +1040,8 @@
     <string name="transit_network_add_custom_hint">Adresse du fichier GTFS</string>
     <string name="transit_network_add">Ajouter</string>
     <string name="transit_networks_catalogue">Catalogue des réseaux : Transitous</string>
+    <string name="transit_networks_available">Des horaires de transport existent pour cette carte</string>
+    <string name="transit_networks_view">Voir</string>
+    <string name="transit_update_mobile">Mettre à jour les horaires en données mobiles</string>
+    <string name="transit_update_mobile_summary">Par défaut, les horaires ne se mettent à jour qu\'en Wi-Fi</string>
 </resources>

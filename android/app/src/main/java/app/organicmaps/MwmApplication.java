@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleOwner;
 import androidx.lifecycle.ProcessLifecycleOwner;
 import androidx.preference.PreferenceManager;
 import app.organicmaps.background.OsmUploadWork;
+import app.organicmaps.background.TransitUpdateWork;
 import app.organicmaps.crashhandler.CrashHandlerUtils;
 import app.organicmaps.downloader.DownloaderNotifier;
 import app.organicmaps.location.LocationProviderFactoryImpl;
@@ -155,6 +156,8 @@ public class MwmApplication extends Application implements Application.ActivityL
     DownloaderNotifier.createNotificationChannel(this);
     NavigationService.createNotificationChannel(this);
     TrackRecordingService.createNotificationChannel(this);
+
+    TransitUpdateWork.schedule(this);
 
     registerActivityLifecycleCallbacks(this);
     mDisplayManager = new DisplayManager();

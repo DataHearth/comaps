@@ -1111,4 +1111,8 @@
     <string name="transit_network_add_custom_hint">Address of the GTFS file</string>
     <string name="transit_network_add">Add</string>
     <string name="transit_networks_catalogue">Network catalogue: Transitous</string>
+    <string name="transit_networks_available">Transit timetables exist for this map</string>
+    <string name="transit_networks_view">View</string>
+    <string name="transit_update_mobile">Update timetables on mobile data</string>
+    <string name="transit_update_mobile_summary">By default, timetables are updated on Wi-Fi only</string>
 </resources>

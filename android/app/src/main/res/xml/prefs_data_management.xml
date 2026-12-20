@@ -21,5 +21,13 @@
     android:widgetLayout="@layout/preference_switch"
     app:icon="@drawable/ic_download_st"
     app:singleLineTitle="false" />
+  <SwitchPreferenceCompat
+    android:defaultValue="false"
+    android:key="@string/pref_transit_update_mobile"
+    android:summary="@string/transit_update_mobile_summary"
+    android:title="@string/transit_update_mobile"
+    android:widgetLayout="@layout/preference_switch"
+    app:icon="@drawable/ic_layers_subway"
+    app:singleLineTitle="false" />
 
 </androidx.preference.PreferenceScreen>

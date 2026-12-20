@@ -8,6 +8,7 @@ import androidx.annotation.Nullable;
 import androidx.preference.Preference;
 import androidx.preference.TwoStatePreference;
 import app.organicmaps.R;
+import app.organicmaps.background.TransitUpdateWork;
 import app.organicmaps.downloader.OnmapDownloader;
 import app.organicmaps.sdk.util.Config;
 
@@ -28,6 +29,7 @@ public class DataManagementSettingsFragment extends BaseXmlSettingsFragment
     initStoragePrefCallbacks();
     initBackupPrefCallback();
     initAutoDownloadPrefsCallbacks();
+    initTransitUpdatePrefCallback();
   }
 
   private void initStoragePrefCallbacks()
@@ -68,6 +70,15 @@ public class DataManagementSettingsFragment extends BaseXmlSettingsFragment
       Config.setAutodownloadEnabled(value);
       if (value)
         OnmapDownloader.setAutodownloadLocked(false);
+      return true;
+    });
+  }
+
+  private void initTransitUpdatePrefCallback()
+  {
+    final TwoStatePreference pref = getPreference(getString(R.string.pref_transit_update_mobile));
+    pref.setOnPreferenceChangeListener((preference, newValue) -> {
+      TransitUpdateWork.schedule(requireContext(), (boolean) newValue);
       return true;
     });
   }
