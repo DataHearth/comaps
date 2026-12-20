@@ -1090,4 +1090,25 @@
     <string name="send_report">Send bug report</string>
     <string name="crash_explainer"><![CDATA[An error occurred in CoMaps. Please consider sending a bug report to our developers to help resolve the issue. All bug reports contain your current location and recent search history. Your emailed log file will be handled according to our <a href="https://www.comaps.app/privacy/">privacy policy</a>.]]></string>
     <string name="crash_enable_logging">You can also enable logging so that more information is available next time a crash occurs. Logs will remain on your device until you choose to send them. Logging can be turned back off in CoMaps Settings.</string>
+    <string name="transit_networks">Transit networks</string>
+    <string name="transit_networks_summary">Timetables for metro, tram, bus and train</string>
+    <string name="transit_networks_installed">Installed</string>
+    <string name="transit_networks_suggested">Suggested for your maps</string>
+    <string name="transit_networks_empty">No network is known for your maps. Download a map, or add a network by its address.</string>
+    <string name="transit_network_install">Install</string>
+    <string name="transit_network_update">Update</string>
+    <string name="transit_network_remove">Remove</string>
+    <string name="transit_network_remove_confirm">Remove the timetables of %s?</string>
+    <string name="transit_network_retry">Retry</string>
+    <string name="transit_network_valid_until">Timetables valid until %s</string>
+    <string name="transit_network_expired_since">Timetables expired since %s</string>
+    <string name="transit_network_working">Downloading and importing…</string>
+    <string name="transit_network_error_download">Download failed. Check your connection.</string>
+    <string name="transit_network_error_import">This file is not a usable GTFS feed.</string>
+    <string name="transit_network_error_save">Not enough storage to save the timetables.</string>
+    <string name="transit_network_error_url">Enter an address starting with http:// or https://</string>
+    <string name="transit_network_add_custom">Add a network by its address…</string>
+    <string name="transit_network_add_custom_hint">Address of the GTFS file</string>
+    <string name="transit_network_add">Add</string>
+    <string name="transit_networks_catalogue">Network catalogue: Transitous</string>
 </resources>
