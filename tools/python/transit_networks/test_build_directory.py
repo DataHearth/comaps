@@ -74,6 +74,24 @@ class BuildDirectoryTest(unittest.TestCase):
         self.assertEqual(display_name("x", ["Palm à la demande", "Palmbus"], "Palmbus"), "Palmbus")
         self.assertEqual(display_name("agregat-oura", ["Ondéa", "TAC", "Rubis", "STAS"], "OURA"), "OURA")
 
+    def test_display_name_follows_the_agencies_running_most_routes(self):
+        agencies = ["Transvilles", "Arc-en-Ciel 2", "Arc-en-Ciel 3", "Arc-en-Ciel 4"]
+        self.assertEqual(display_name("x", agencies, None), "Arc-en-Ciel")
+        routes = {"Transvilles": 95, "Arc-en-Ciel 2": 8, "Arc-en-Ciel 3": 8, "Arc-en-Ciel 4": 7}
+        self.assertEqual(display_name("x", agencies, None, routes), "Transvilles")
+        self.assertEqual(display_name("x", ["Bibus", "TAD Bibus"], "RD Brest", {"Bibus": 50, "TAD Bibus": 17}), "Bibus")
+
+    def test_display_name_prefers_a_publisher_named_in_the_id(self):
+        routes = {"Région Auvergne-Rhône-Alpes": 1336, "TAC": 15, "Rubis": 10}
+        self.assertEqual(display_name("agregat-oura", list(routes), "OURA", routes), "OURA")
+        self.assertEqual(display_name("agregat-tour", list(routes), "OURA", routes), "Région Auvergne-Rhône-Alpes")
+        lio = [".liO 09", ".liO 11", "Herault Transport"]
+        self.assertEqual(display_name("reseau-lio-occitanie", lio, "Occitanie"), "liO")
+
+    def test_display_name_keeps_a_lone_majority_name_whole(self):
+        routes = {"VITALIS (Grand Poitiers)": 205, "FLEX'E-BUS (Grand Poitiers)": 31}
+        self.assertEqual(display_name("x", list(routes), None, routes), "VITALIS (Grand Poitiers)")
+
     def test_display_name_prefix_stops_at_a_word_boundary(self):
         self.assertEqual(display_name("x", ["SNCF VOYAGEURS", "SNCF Voyageurs EA"], "SNCF"), "SNCF VOYAGEURS")
         self.assertEqual(display_name("x", ["Linéotim (Morlaix)", "LinéotimL30 (Morlaix)"], "CITYWAY"), "Linéotim")
@@ -100,7 +118,21 @@ class BuildDirectoryTest(unittest.TestCase):
             "agency.txt": "agency_id,agency_name\n1,A\n2,B\n",
             "feed_info.txt": "feed_publisher_name,feed_lang\nPub,fr\n",
         })
-        self.assertEqual(read_names(data), (["A", "B"], "Pub"))
+        self.assertEqual(read_names(data), (["A", "B"], "Pub", {}))
+
+    def test_names_reader_counts_routes_per_agency_name(self):
+        data = make_zip({
+            "agency.txt": "agency_id,agency_name\n1,A\n2,B\n3,B\n",
+            "routes.txt": "route_id,agency_id\nr1,1\nr2,2\nr3,3\nr4,unknown\n",
+        })
+        self.assertEqual(read_names(data), (["A", "B"], None, {"A": 1, "B": 2}))
+
+    def test_names_reader_ignores_routes_without_an_agency(self):
+        data = make_zip({
+            "agency.txt": "agency_name\nA\nB\n",
+            "routes.txt": "route_id\nr1\nr2\n",
+        })
+        self.assertEqual(read_names(data), (["A", "B"], None, {}))
 
 
 if __name__ == "__main__":

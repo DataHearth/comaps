@@ -189,16 +189,29 @@ def read_stops(zip_source):
 
 
 def read_names(zip_source):
+    """Agency names, the feed publisher, and how many routes each agency name runs."""
     with _open_zip(zip_source) as z:
         agencies = _read_table(z, "agency.txt") or []
         info = _read_table(z, "feed_info.txt") or []
+        routes = _read_table(z, "routes.txt") or []
     names = []
+    name_by_id = {}
     for row in agencies:
         name = (row.get("agency_name") or "").strip()
-        if name and name not in names:
+        if not name:
+            continue
+        name_by_id[(row.get("agency_id") or "").strip()] = name
+        if name not in names:
             names.append(name)
+    routes_by_name = {}
+    for row in routes:
+        agency_id = (row.get("agency_id") or "").strip()
+        name = name_by_id.get(agency_id)
+        # Without an id the route belongs to the only agency; when there are several, to none we can tell.
+        if agency_id and name:
+            routes_by_name[name] = routes_by_name.get(name, 0) + 1
     publisher = (info[0].get("feed_publisher_name") or "").strip() if info else ""
-    return names, publisher or None
+    return names, publisher or None, routes_by_name
 
 
 def _is_word_boundary(text, i):
@@ -225,26 +238,40 @@ def _first_word(name):
     return match.group(0).casefold() if match else ""
 
 
-def _majority_prefix(names):
-    """What more than half of the names start with: a feed often adds an operator or two to its own agencies."""
+def _majority_prefix(names, routes_by_name):
+    """What the agencies running more than half of the routes start with: a feed often adds an operator or two,
+    sometimes more of them than it has agencies of its own. Without route counts every agency weighs the same."""
+    weight = (lambda name: routes_by_name.get(name, 0)) if any(routes_by_name.get(n) for n in names) else (lambda name: 1)
     groups = {}
     for name in names:
         groups.setdefault(_first_word(name), []).append(name)
-    key, group = max(groups.items(), key=lambda item: len(item[1]))
-    if not key or 2 * len(group) <= len(names):
+    key, group = max(groups.items(), key=lambda item: sum(weight(n) for n in item[1]))
+    if not key or 2 * sum(weight(n) for n in group) <= sum(weight(n) for n in names):
         group = names
+    if len(group) == 1:
+        return group[0]
     return re.sub(r"^\W+|\W+$", "", _common_word_prefix(group))
 
 
-def display_name(network_id, agency_names, publisher):
+def _words(text):
+    return " ".join(re.findall(r"[^\W_]+", text.casefold()))
+
+
+def display_name(network_id, agency_names, publisher, routes_by_name=None):
     if len(agency_names) == 1:
         return agency_names[0]
     if len(agency_names) > 1:
-        prefix = _majority_prefix(agency_names)
-        if len(prefix) >= 3:
+        prefix = _majority_prefix(agency_names, routes_by_name or {})
+        if len(prefix) < 3:
+            prefix = ""
+        # The catalogue id comes from the dataset title: whichever of the two it names is the network. A publisher
+        # it does not name is often the software vendor.
+        named = lambda text: f" {_words(text)} " in f" {_words(network_id)} "
+        if prefix and (named(prefix) or not (publisher and named(publisher))):
             return prefix
-        # A publisher is often the software vendor; it is the network only when an agency or the id carries its name.
-        if publisher and any(publisher.casefold() in text.casefold() for text in agency_names + [network_id]):
+        if publisher and named(publisher):
+            return publisher
+        if publisher and any(publisher.casefold() in name.casefold() for name in agency_names):
             return publisher
         if len(agency_names) <= 3:
             return ", ".join(agency_names)
