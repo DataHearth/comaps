@@ -26,4 +26,24 @@ UNIT_TEST(StopLocator_RadiusAndParentExpansion)
   TEST(!base::IsExist(found, other), ());
   TEST(locator.FindNear({43.7000, 1.4400}, 100.0).empty(), ());
 }
+
+UNIT_TEST(StopLocator_FindForMapObject)
+{
+  TimetableBuilder b;
+  // Au sud du point : quai « Pastel » à ~120 m, sa station à ~200 m, l'autre quai à ~400 m.
+  StopIdx const mairie = b.AddStop({"M", "Mairie", {43.60009, 1.4400}, kInvalidIdx});
+  StopIdx const italiens = b.AddStop({"I", "Italiens", {43.60036, 1.4400}, kInvalidIdx});
+  StopIdx const station = b.AddStop({"PS", "Pastel", {43.59820, 1.4400}, kInvalidIdx});
+  StopIdx const pastel = b.AddStop({"P1", "Pastel", {43.59892, 1.4400}, station});
+  StopIdx const quai2 = b.AddStop({"P2", "Quai 2", {43.59640, 1.4400}, station});
+  Timetable const tt = b.Build();
+  StopLocator const locator(tt);
+  ms::LatLon const point{43.6000, 1.4400};
+
+  auto const found = locator.FindForMapObject(point, "Pastel", 30.0, 150.0);
+  TEST_EQUAL(found, (std::vector<StopIdx>{mairie, pastel, station, quai2}), ());
+  TEST(!base::IsExist(found, italiens), ());
+
+  TEST_EQUAL(locator.FindForMapObject(point, "", 30.0, 150.0), (std::vector<StopIdx>{mairie}), ());
+}
 }  // namespace stop_locator_tests

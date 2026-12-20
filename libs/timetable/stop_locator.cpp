@@ -1,5 +1,7 @@
 #include "timetable/stop_locator.hpp"
 
+#include "timetable/name_match.hpp"
+
 #include "geometry/distance_on_sphere.hpp"
 
 #include <algorithm>
@@ -37,6 +39,22 @@ StopLocator::StopLocator(Timetable const & tt) : m_tt(tt)
 
 std::vector<StopIdx> StopLocator::FindNear(ms::LatLon const & point, double radiusM) const
 {
+  return Find(point, radiusM, [](StopIdx, double) { return true; });
+}
+
+std::vector<StopIdx> StopLocator::FindForMapObject(ms::LatLon const & point, std::string_view name,
+                                                   double anyNameRadiusM, double sameNameRadiusM) const
+{
+  return Find(point, std::max(anyNameRadiusM, sameNameRadiusM), [&](StopIdx stop, double distanceM)
+  {
+    return distanceM <= anyNameRadiusM ||
+           (distanceM <= sameNameRadiusM && AreNamesCompatible(name, m_tt.Stops()[stop].m_name));
+  });
+}
+
+std::vector<StopIdx> StopLocator::Find(ms::LatLon const & point, double radiusM,
+                                       std::function<bool(StopIdx, double)> const & accept) const
+{
   auto const & stops = m_tt.Stops();
   double const latSpan = radiusM / kMetersPerDegree;
   double const lonSpan = latSpan / std::max(std::cos(point.m_lat * M_PI / 180), 1e-6);
@@ -51,7 +69,8 @@ std::vector<StopIdx> StopLocator::FindNear(ms::LatLon const & point, double radi
         continue;
       for (StopIdx const stop : it->second)
       {
-        if (ms::DistanceOnEarth(point, stops[stop].m_pos) > radiusM)
+        double const distanceM = ms::DistanceOnEarth(point, stops[stop].m_pos);
+        if (distanceM > radiusM || !accept(stop, distanceM))
           continue;
         StopIdx const group = stops[stop].m_parent == kInvalidIdx ? stop : stops[stop].m_parent;
         result.insert(group);

@@ -172,7 +172,8 @@ double Percent(size_t part, size_t whole)
 int Match(std::string const & mwmDir, std::string const & mapName, std::string const & ttPath,
           std::string const & csvPath)
 {
-  double constexpr kStopRadiusM = 50.0;
+  double constexpr kAnyNameRadiusM = 30.0;
+  double constexpr kSameNameRadiusM = 150.0;
   double constexpr kStationRadiusM = 150.0;
   double constexpr kCoverageRadiusM = 1000.0;
 
@@ -227,12 +228,12 @@ int Match(std::string const & mwmDir, std::string const & mapName, std::string c
       if (stationType == 0 && stopType == 0)
         return;
 
-      double const radiusM = stationType != 0 ? kStationRadiusM : kStopRadiusM;
       std::string const type = classif().GetReadableObjectName(stationType != 0 ? stationType : stopType);
       std::string const name(f.GetName(localisation::kDefaultNameIndex));
       ms::LatLon const pos = mercator::ToLatLon(feature::GetCenter(f));
 
-      auto const found = locator.FindNear(pos, radiusM);
+      auto const found = stationType != 0 ? locator.FindNear(pos, kStationRadiusM)
+                                          : locator.FindForMapObject(pos, name, kAnyNameRadiusM, kSameNameRadiusM);
       auto & stats = statsByType[type];
       ++stats.m_objects;
       bool const inCoverage = !locator.FindNear(pos, kCoverageRadiusM).empty();

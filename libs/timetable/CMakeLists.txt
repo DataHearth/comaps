@@ -9,6 +9,8 @@ set(SRC
   departures.hpp
   gtfs_importer.cpp
   gtfs_importer.hpp
+  name_match.cpp
+  name_match.hpp
   stop_locator.cpp
   stop_locator.hpp
   timetable.cpp
