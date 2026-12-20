@@ -14,7 +14,8 @@ public final class TransitNetworks
   }
 
   private static final CopyOnWriteArrayList<Listener> sListeners = new CopyOnWriteArrayList<>();
-  private static final Listener sNativeListener = () -> {
+  private static final Listener sNativeListener = () ->
+  {
     for (Listener listener : sListeners)
       listener.onNetworksChanged();
   };

@@ -490,7 +490,7 @@ public class PlacePageView extends Fragment
   private void updateTransitView()
   {
     updateViewFragment(PlacePageTransitFragment.class, TRANSIT_FRAGMENT_TAG, R.id.place_page_transit_fragment,
-                       PlacePageTransitFragment.hasContent(TransitDepartures.nativeGetForSelection()));
+                       PlacePageTransitFragment.hasSection(TransitDepartures.nativeGetForSelection()));
   }
 
   private void updateChargeSocketsView()

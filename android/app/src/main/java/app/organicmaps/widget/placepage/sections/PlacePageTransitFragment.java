@@ -42,6 +42,13 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
   private LinearLayout mMessages;
   private LinearLayout mRows;
 
+  /// Every stop or station gets the section, even with nothing to show yet: the installed timetables load in the
+  /// background after start, and only the section listens for the networks to change.
+  public static boolean hasSection(@Nullable StopBoard board)
+  {
+    return board != null;
+  }
+
   /// The section shows for a stop that an installed network serves, or for which the directory lists one to install.
   public static boolean hasContent(@Nullable StopBoard board)
   {
@@ -63,6 +70,7 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
     super.onViewCreated(view, savedInstanceState);
     mMessages = view.findViewById(R.id.transit_messages);
     mRows = view.findViewById(R.id.transit_rows);
+    UiUtils.hide(view);
   }
 
   @Override
@@ -105,7 +113,6 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
     final StopBoard board = TransitDepartures.nativeGetForSelection();
     mMessages.removeAllViews();
     mRows.removeAllViews();
-    // The networks can change while the place page is open, after PlacePageView chose to show the section.
     if (!hasContent(board))
     {
       UiUtils.hide(requireView());

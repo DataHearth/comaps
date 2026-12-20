@@ -1,0 +1,37 @@
+package app.organicmaps.widget.placepage.sections;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import app.organicmaps.sdk.transit.StopBoard;
+import org.junit.Test;
+
+public class PlacePageTransitFragmentTest
+{
+  private static StopBoard board(int status, boolean suggestInstall)
+  {
+    return new StopBoard(status, new StopBoard.Row[0], new StopBoard.Expired[0], suggestInstall);
+  }
+
+  @Test
+  public void stopWhileTimetablesLoad_hasSectionWithoutContent()
+  {
+    final StopBoard loading = board(StopBoard.STATUS_NO_NETWORK, false);
+    assertTrue(PlacePageTransitFragment.hasSection(loading));
+    assertFalse(PlacePageTransitFragment.hasContent(loading));
+  }
+
+  @Test
+  public void notAStop_hasNoSection()
+  {
+    assertFalse(PlacePageTransitFragment.hasSection(null));
+    assertFalse(PlacePageTransitFragment.hasContent(null));
+  }
+
+  @Test
+  public void suggestedNetwork_hasContent()
+  {
+    assertTrue(PlacePageTransitFragment.hasContent(board(StopBoard.STATUS_NO_NETWORK, true)));
+    assertTrue(PlacePageTransitFragment.hasContent(board(StopBoard.STATUS_OK, false)));
+  }
+}
