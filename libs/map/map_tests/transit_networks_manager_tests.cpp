@@ -131,7 +131,12 @@ UNIT_TEST(TransitNetworksManager_ListsSuggestionsForLocalMaps)
     TEST(!item.m_custom, (item.m_info.m_id));
     TEST_EQUAL(item.m_state, State::NotInstalled, (item.m_info.m_id));
     TEST_EQUAL(item.m_validTo, Date{}, (item.m_info.m_id));
+    TEST_EQUAL(item.m_localMaps, Maps{"HG"}, (item.m_info.m_id));
   }
+
+  maps = {"HG", "Tarn"};
+  TEST_EQUAL(manager.GetItems()[0].m_localMaps, Maps({"HG", "Tarn"}), ());
+  TEST_EQUAL(manager.GetItems()[1].m_localMaps, Maps{"HG"}, ());
 
   maps = {};
   TEST(manager.GetItems().empty(), ());

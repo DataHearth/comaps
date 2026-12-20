@@ -44,6 +44,8 @@ public:
     // Unset until the network is installed.
     timetable::Date m_validFrom, m_validTo;
     bool m_expired = false;
+    // Those of m_info.m_maps that are on the device, to group the list by map.
+    std::vector<std::string> m_localMaps;
     // Status of the last operation, for the error message.
     timetable::InstallStatus m_lastStatus = timetable::InstallStatus::Ok;
   };

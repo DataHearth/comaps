@@ -49,7 +49,14 @@ std::vector<TransitNetworksManager::Item> TransitNetworksManager::GetItems() con
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
 
   auto const today = timetable::Date::FromDays(static_cast<int32_t>(base::SecondsSinceEpoch() / kTransitSecondsPerDay));
-  auto const suggestions = m_directory.ForMaps(m_localMaps());
+  auto const localMaps = m_localMaps();
+  auto const suggestions = m_directory.ForMaps(localMaps);
+  auto const setLocalMaps = [&localMaps](Item & item)
+  {
+    for (auto const & map : item.m_info.m_maps)
+      if (std::find(localMaps.begin(), localMaps.end(), map) != localMaps.end())
+        item.m_localMaps.push_back(map);
+  };
   auto const isSuggested = [&suggestions](std::string const & id)
   {
     return std::any_of(suggestions.begin(), suggestions.end(), [&id](auto const * info) { return info->m_id == id; });
@@ -75,6 +82,7 @@ std::vector<TransitNetworksManager::Item> TransitNetworksManager::GetItems() con
     item.m_validFrom = network.m_validFrom;
     item.m_validTo = network.m_validTo;
     item.m_expired = network.m_validTo != timetable::Date{} && network.m_validTo < today;
+    setLocalMaps(item);
     applyStatus(item);
     installed.push_back(std::move(item));
   }
@@ -88,6 +96,7 @@ std::vector<TransitNetworksManager::Item> TransitNetworksManager::GetItems() con
     item.m_info = info;
     item.m_custom = custom;
     item.m_suggested = suggested;
+    setLocalMaps(item);
     applyStatus(item);
     others.push_back(std::move(item));
   };
