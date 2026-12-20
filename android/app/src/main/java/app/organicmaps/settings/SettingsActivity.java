@@ -15,13 +15,19 @@ public class SettingsActivity
                                            PreferenceFragmentCompat.OnPreferenceStartScreenCallback
 {
   public static final String EXTRA_OPEN_TRANSIT_NETWORKS = "open_transit_networks";
+  /// With EXTRA_OPEN_TRANSIT_NETWORKS: country id of the map whose networks the list opens on.
+  public static final String EXTRA_TRANSIT_MAP = "transit_map";
 
   @Override
   protected void onSafeCreate(@Nullable Bundle savedInstanceState)
   {
     super.onSafeCreate(savedInstanceState);
     if (savedInstanceState == null && getIntent().getBooleanExtra(EXTRA_OPEN_TRANSIT_NETWORKS, false))
-      stackFragment(TransitNetworksFragment.class, getString(R.string.transit_networks), null);
+    {
+      final Bundle args = new Bundle();
+      args.putString(TransitNetworksFragment.ARG_MAP, getIntent().getStringExtra(EXTRA_TRANSIT_MAP));
+      stackFragment(TransitNetworksFragment.class, getString(R.string.transit_networks), args);
+    }
   }
 
   @Override

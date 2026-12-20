@@ -1109,6 +1109,9 @@
     <string name="transit_network_error_import">This file is not a usable GTFS feed.</string>
     <string name="transit_network_error_save">Not enough storage to save the timetables.</string>
     <string name="transit_network_error_url">Enter an address starting with http:// or https://</string>
+    <string name="transit_network_rename">Rename</string>
+    <string name="transit_network_rename_hint">Leave empty to restore the original name</string>
+    <string name="transit_network_error_unavailable">The server has no timetable file at this address.</string>
     <string name="transit_network_add_custom">Add a network by its address…</string>
     <string name="transit_network_add_custom_hint">Address of the GTFS file</string>
     <string name="transit_network_add">Add</string>

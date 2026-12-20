@@ -20,6 +20,8 @@ public final class TransitNetworks
   public static native void nativeInstall(@NonNull String id);
   public static native void nativeUpdate(@NonNull String id);
   public static native void nativeRemove(@NonNull String id);
+  /// An empty name gives the network back the name of its feed.
+  public static native void nativeRename(@NonNull String id, @NonNull String name);
   public static native void nativeAddCustom(@NonNull String gtfsUrl);
   public static native int nativeCheckUpdatesSync();
   public static native void nativeSetListener(@Nullable Listener listener);

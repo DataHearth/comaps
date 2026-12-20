@@ -75,6 +75,12 @@ JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nativeRe
   Manager().Remove(jni::ToNativeString(env, id));
 }
 
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nativeRename(JNIEnv * env, jclass, jstring id,
+                                                                                     jstring name)
+{
+  Manager().Rename(jni::ToNativeString(env, id), jni::ToNativeString(env, name));
+}
+
 JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nativeAddCustom(JNIEnv * env, jclass,
                                                                                         jstring gtfsUrl)
 {

@@ -1038,6 +1038,9 @@
     <string name="transit_network_error_import">Ce fichier n\'est pas un GTFS utilisable.</string>
     <string name="transit_network_error_save">Espace insuffisant pour enregistrer les horaires.</string>
     <string name="transit_network_error_url">Saisissez une adresse commençant par http:// ou https://</string>
+    <string name="transit_network_rename">Renommer</string>
+    <string name="transit_network_rename_hint">Laisser vide pour reprendre le nom d\'origine</string>
+    <string name="transit_network_error_unavailable">Le serveur ne fournit pas de fichier d\'horaires à cette adresse.</string>
     <string name="transit_network_add_custom">Ajouter un réseau par son adresse…</string>
     <string name="transit_network_add_custom_hint">Adresse du fichier GTFS</string>
     <string name="transit_network_add">Ajouter</string>

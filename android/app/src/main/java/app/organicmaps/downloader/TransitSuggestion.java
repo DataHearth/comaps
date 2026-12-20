@@ -33,18 +33,22 @@ final class TransitSuggestion
         sPending.add(item.countryId);
       else if (item.newStatus == CountryItem.STATUS_DONE && sPending.remove(item.countryId)
                && TransitNetworks.nativeHasSuggestionsFor(item.countryId))
-        show(activity, anchor);
+        show(activity, anchor, item.countryId);
     }
   }
 
-  private static void show(@NonNull Activity activity, @NonNull View anchor)
+  private static void show(@NonNull Activity activity, @NonNull View anchor, @NonNull String countryId)
   {
-    final Snackbar snackbar = Snackbar.make(anchor, R.string.transit_networks_available, Snackbar.LENGTH_LONG);
+    // A download ends while the user looks elsewhere: the message waits for them instead of timing out.
+    final Snackbar snackbar = Snackbar.make(anchor, R.string.transit_networks_available, Snackbar.LENGTH_INDEFINITE);
     snackbar.setAction(R.string.transit_networks_view, v -> {
       final Intent intent = new Intent(activity, SettingsActivity.class);
       intent.putExtra(SettingsActivity.EXTRA_OPEN_TRANSIT_NETWORKS, true);
+      intent.putExtra(SettingsActivity.EXTRA_TRANSIT_MAP, countryId);
       activity.startActivity(intent);
     });
+    // Swiping it away only works inside a CoordinatorLayout, which the downloads screen is not.
+    snackbar.getView().setOnClickListener(v -> snackbar.dismiss());
     snackbar.show();
   }
 }

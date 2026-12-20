@@ -20,8 +20,13 @@ import com.google.android.material.textfield.TextInputEditText;
 public class TransitNetworksFragment extends BaseSettingsFragment implements TransitNetworks.Listener
 {
   private static final String SOURCES_URL = "https://transitous.org/sources/";
+  /// Country id of the map whose networks the list opens on.
+  static final String ARG_MAP = "map";
 
   private TransitNetworksAdapter mAdapter;
+  private LinearLayoutManager mLayoutManager;
+  @Nullable
+  private String mMapToShow;
 
   @Override
   protected int getLayoutRes()
@@ -53,6 +58,12 @@ public class TransitNetworksFragment extends BaseSettingsFragment implements Tra
       }
 
       @Override
+      public void onRename(@NonNull TransitNetwork network)
+      {
+        showRenameDialog(network);
+      }
+
+      @Override
       public void onOpenLicense(@NonNull TransitNetwork network)
       {
         Utils.openUrl(requireContext(), network.licenseUrl);
@@ -71,7 +82,10 @@ public class TransitNetworksFragment extends BaseSettingsFragment implements Tra
       }
     });
     final RecyclerView recycler = view.findViewById(R.id.recycler);
-    recycler.setLayoutManager(new LinearLayoutManager(requireContext()));
+    mLayoutManager = new LinearLayoutManager(requireContext());
+    recycler.setLayoutManager(mLayoutManager);
+    if (savedInstanceState == null && getArguments() != null)
+      mMapToShow = getArguments().getString(ARG_MAP);
     recycler.setAdapter(mAdapter);
   }
 
@@ -98,8 +112,15 @@ public class TransitNetworksFragment extends BaseSettingsFragment implements Tra
 
   private void reload()
   {
-    if (mAdapter != null && isAdded())
-      mAdapter.setNetworks(TransitNetworks.nativeGetNetworks());
+    if (mAdapter == null || !isAdded())
+      return;
+    mAdapter.setNetworks(TransitNetworks.nativeGetNetworks());
+    if (mMapToShow == null)
+      return;
+    final int position = mAdapter.positionOfMap(mMapToShow);
+    mMapToShow = null;
+    if (position != RecyclerView.NO_POSITION)
+      mLayoutManager.scrollToPositionWithOffset(position, 0);
   }
 
   private void confirmRemove(@NonNull TransitNetwork network)
@@ -108,6 +129,23 @@ public class TransitNetworksFragment extends BaseSettingsFragment implements Tra
         .setMessage(getString(R.string.transit_network_remove_confirm, network.name))
         .setNegativeButton(R.string.cancel, null)
         .setPositiveButton(R.string.transit_network_remove, (dialog, which) -> TransitNetworks.nativeRemove(network.id))
+        .show();
+  }
+
+  private void showRenameDialog(@NonNull TransitNetwork network)
+  {
+    final View root = requireActivity().getLayoutInflater().inflate(R.layout.dialog_edit_text, null);
+    final TextInputEditText input = root.findViewById(R.id.et__input);
+    input.setInputType(EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_FLAG_CAP_SENTENCES);
+    input.setText(network.name);
+    input.setHint(R.string.transit_network_rename_hint);
+    new MaterialAlertDialogBuilder(requireActivity())
+        .setTitle(R.string.transit_network_rename)
+        .setView(root)
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(
+            R.string.ok,
+            (dialog, which) -> TransitNetworks.nativeRename(network.id, String.valueOf(input.getText()).trim()))
         .show();
   }
 

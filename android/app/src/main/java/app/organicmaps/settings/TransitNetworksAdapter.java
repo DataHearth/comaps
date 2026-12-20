@@ -18,7 +18,9 @@ import app.organicmaps.sdk.transit.TransitNetwork;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.TreeMap;
@@ -31,6 +33,7 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
     void onInstall(@NonNull TransitNetwork network);
     void onUpdate(@NonNull TransitNetwork network);
     void onRemove(@NonNull TransitNetwork network);
+    void onRename(@NonNull TransitNetwork network);
     void onOpenLicense(@NonNull TransitNetwork network);
     void onAddCustom();
     void onOpenCatalogue();
@@ -40,6 +43,7 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
   private static final int STATUS_INVALID_URL = 2;
   private static final int STATUS_IMPORT_FAILED = 4;
   private static final int STATUS_SAVE_FAILED = 5;
+  private static final int STATUS_FEED_UNAVAILABLE = 7;
 
   private static final int TYPE_HEADER = 0;
   private static final int TYPE_NETWORK = 1;
@@ -119,6 +123,20 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
       mRows.add(new Row(TYPE_TEXT, R.string.transit_networks_empty, null, null));
     mRows.add(new Row(TYPE_BUTTON, R.string.transit_network_add_custom, null, null));
     mRows.add(new Row(TYPE_BUTTON, R.string.transit_networks_catalogue, null, null));
+  }
+
+  /// Where the networks of the map |countryId| start: their header when they have one, else the first of them.
+  int positionOfMap(@NonNull String countryId)
+  {
+    for (int i = 0; i < mRows.size(); i++)
+    {
+      final TransitNetwork network = mRows.get(i).network;
+      if (network == null || network.installed || !Arrays.asList(network.localMaps).contains(countryId))
+        continue;
+      final boolean ownHeader = network.localMaps.length == 1 && i > 0 && mRows.get(i - 1).type == TYPE_HEADER;
+      return ownHeader ? i - 1 : i;
+    }
+    return RecyclerView.NO_POSITION;
   }
 
   private void addSection(@StringRes int titleRes, @Nullable String title, @NonNull List<TransitNetwork> networks)
@@ -238,7 +256,7 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
       mName.setText(network.name);
       // The catalogue id is the title of the published dataset: it says where the network runs when the name
       // is only an operator, and tells apart several feeds of one operator.
-      final String detail = network.custom ? network.url : network.id.replace('-', ' ');
+      final String detail = network.custom ? network.url : datasetTitle(network.id);
       mDetail.setText(detail);
       mDetail.setVisibility(detail.equalsIgnoreCase(network.name) ? View.GONE : View.VISIBLE);
 
@@ -285,18 +303,23 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
 
       final boolean showMenu = !busy && (installed || network.custom);
       mMenu.setVisibility(showMenu ? View.VISIBLE : View.GONE);
-      mMenu.setOnClickListener(v -> showMenu(v, network, installed && !failed));
+      mMenu.setOnClickListener(v -> showMenu(v, network, installed, installed && !failed));
     }
 
-    private void showMenu(@NonNull View anchor, @NonNull TransitNetwork network, boolean canUpdate)
+    private void showMenu(@NonNull View anchor, @NonNull TransitNetwork network, boolean canRename,
+                          boolean canUpdate)
     {
       final PopupMenu menu = new PopupMenu(anchor.getContext(), anchor);
       if (canUpdate)
         menu.getMenu().add(0, R.string.transit_network_update, 0, R.string.transit_network_update);
-      menu.getMenu().add(0, R.string.transit_network_remove, 1, R.string.transit_network_remove);
+      if (canRename)
+        menu.getMenu().add(0, R.string.transit_network_rename, 1, R.string.transit_network_rename);
+      menu.getMenu().add(0, R.string.transit_network_remove, 2, R.string.transit_network_remove);
       menu.setOnMenuItemClickListener(item -> {
         if (item.getItemId() == R.string.transit_network_update)
           mCallbacks.onUpdate(network);
+        else if (item.getItemId() == R.string.transit_network_rename)
+          mCallbacks.onRename(network);
         else
           mCallbacks.onRemove(network);
         return true;
@@ -313,8 +336,17 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
     case STATUS_INVALID_URL: return R.string.transit_network_error_url;
     case STATUS_IMPORT_FAILED: return R.string.transit_network_error_import;
     case STATUS_SAVE_FAILED: return R.string.transit_network_error_save;
+    case STATUS_FEED_UNAVAILABLE: return R.string.transit_network_error_unavailable;
     default: return R.string.transit_network_error_download;
     }
+  }
+
+  /// The catalogue id as a sentence, without the resource number some ids end with.
+  @NonNull
+  private static String datasetTitle(@NonNull String id)
+  {
+    final String title = id.replaceAll("(-+\\d{5,})+$", "").replace('-', ' ').trim();
+    return title.isEmpty() ? id : title.substring(0, 1).toUpperCase(Locale.ROOT) + title.substring(1);
   }
 
   @NonNull
