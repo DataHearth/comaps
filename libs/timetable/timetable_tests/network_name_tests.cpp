@@ -31,4 +31,17 @@ UNIT_TEST(NetworkName_NoCommonStart)
   TEST_EQUAL(NetworkDisplayName({"Bibus", "TAD Bibus"}), "Bibus, TAD Bibus", ());
   TEST_EQUAL(NetworkDisplayName({"A1", "B1", "C1", "D1", "E1"}), "A1, B1 +3", ());
 }
+
+UNIT_TEST(NetworkName_FollowsTheAgenciesRunningMostRoutes)
+{
+  std::vector<std::string> const names = {"Transvilles", "Arc-en-Ciel 2", "Arc-en-Ciel 3", "Arc-en-Ciel 4"};
+  TEST_EQUAL(NetworkDisplayName(names), "Arc-en-Ciel", ());
+  TEST_EQUAL(NetworkDisplayName(names, {0, 0, 0, 0}), "Arc-en-Ciel", ());
+  TEST_EQUAL(NetworkDisplayName(names, {95, 8, 8, 7}), "Transvilles", ());
+  TEST_EQUAL(NetworkDisplayName({"Bibus", "TAD Bibus"}, {50, 17}), "Bibus", ());
+  TEST_EQUAL(NetworkDisplayName({"VITALIS (Grand Poitiers)", "FLEX (Grand Poitiers)"}, {205, 31}),
+             "VITALIS (Grand Poitiers)", ());
+  // Same name twice: the route counts add up.
+  TEST_EQUAL(NetworkDisplayName({"A net", "B net", "A net"}, {2, 3, 2}), "A net", ());
+}
 }  // namespace network_name_tests

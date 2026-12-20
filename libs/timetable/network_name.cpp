@@ -55,32 +55,58 @@ std::string CommonWordPrefix(std::vector<strings::UniString> const & names,
 }
 }  // namespace
 
-std::string NetworkDisplayName(std::vector<std::string> const & agencyNames)
+std::string NetworkDisplayName(std::vector<std::string> const & agencyNames, std::vector<size_t> const & routeCounts)
 {
   std::vector<std::string> unique;
-  for (auto const & name : agencyNames)
-    if (!name.empty() && std::find(unique.begin(), unique.end(), name) == unique.end())
-      unique.push_back(name);
+  std::vector<size_t> routes;
+  for (size_t i = 0; i < agencyNames.size(); ++i)
+  {
+    auto const & name = agencyNames[i];
+    if (name.empty())
+      continue;
+    size_t const count = i < routeCounts.size() ? routeCounts[i] : 0;
+    if (auto const it = std::find(unique.begin(), unique.end(), name); it != unique.end())
+    {
+      routes[it - unique.begin()] += count;
+      continue;
+    }
+    unique.push_back(name);
+    routes.push_back(count);
+  }
   if (unique.empty())
     return {};
   if (unique.size() == 1)
     return unique.front();
+  if (std::all_of(routes.begin(), routes.end(), [](size_t n) { return n == 0; }))
+    routes.assign(routes.size(), 1);
 
+  struct Group
+  {
+    std::vector<size_t> m_members;
+    size_t m_weight = 0;
+  };
   std::vector<strings::UniString> names, lowered;
-  std::map<strings::UniString, std::vector<size_t>> byFirstWord;
+  std::map<strings::UniString, Group> byFirstWord;
+  size_t total = 0;
   for (size_t i = 0; i < unique.size(); ++i)
   {
     names.push_back(strings::MakeUniString(unique[i]));
     lowered.push_back(strings::MakeLowerCase(names.back()));
-    byFirstWord[FirstWord(lowered.back())].push_back(i);
+    auto & group = byFirstWord[FirstWord(lowered.back())];
+    group.m_members.push_back(i);
+    group.m_weight += routes[i];
+    total += routes[i];
   }
 
   auto const largest = std::max_element(byFirstWord.begin(), byFirstWord.end(), [](auto const & a, auto const & b)
-  { return a.second.size() < b.second.size(); });
-  if (!largest->first.empty() && 2 * largest->second.size() > unique.size())
+  { return a.second.m_weight < b.second.m_weight; });
+  if (!largest->first.empty() && 2 * largest->second.m_weight > total)
   {
+    auto const & members = largest->second.m_members;
+    if (members.size() == 1)
+      return unique[members.front()];
     std::vector<strings::UniString> groupNames, groupLowered;
-    for (size_t const i : largest->second)
+    for (size_t const i : members)
     {
       groupNames.push_back(names[i]);
       groupLowered.push_back(lowered[i]);

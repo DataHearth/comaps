@@ -101,6 +101,22 @@ UNIT_TEST(GtfsImporter_NamesTheFeedAfterMostAgencies)
   TEST_EQUAL(tt.Timezone(), "Europe/Zurich", ());
 }
 
+UNIT_TEST(GtfsImporter_NamesTheFeedAfterTheAgencyRunningMostRoutes)
+{
+  auto files = MiniFeed();
+  files["agency.txt"] =
+      "agency_id,agency_name,agency_url,agency_timezone\n"
+      "op1,Arc-en-Ciel 2,https://example.org,Europe/Paris\n"
+      "op2,Arc-en-Ciel 3,https://example.org,Europe/Paris\n"
+      "net,Transvilles,https://example.org,Europe/Paris\n";
+  files["routes.txt"] = "route_id,route_short_name,route_long_name,route_type,agency_id\nR1,1,Line 1,3,net\n";
+  MemoryGtfsSource src(files);
+  Timetable tt;
+  auto const report = ImportGtfs(src, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+  TEST_EQUAL(tt.AgencyName(), "Transvilles", ());
+}
+
 UNIT_TEST(GtfsImporter_SpaceAfterSeparator)
 {
   Files files = MiniFeed();

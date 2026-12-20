@@ -174,6 +174,7 @@ public:
     if (!ReadStops() || !ReadRoutes() || !ReadCalendars() || !ReadTrips() || !ReadFrequencies() || !ReadStopTimes())
       return m_report;
 
+    NameNetwork();
     Timetable tt = m_builder.Build();
     if (tt.PatternCount() == 0)
       m_report.m_status = ImportReport::Status::NoTrips;
@@ -196,17 +197,22 @@ private:
 
   void ReadAgency()
   {
-    std::vector<std::string> names;
-    std::string timezone;
     // Optional file: its absence is not an error.
-    ReadTable(m_source, "agency.txt", {"agency_name", "agency_timezone"}, 0, [&](Row const & row)
+    ReadTable(m_source, "agency.txt", {"agency_name", "agency_timezone", "agency_id"}, 0, [&](Row const & row)
     {
-      if (names.empty())
-        timezone = std::string(row[1]);
-      names.emplace_back(row[0]);
+      if (m_agencyNames.empty())
+        m_timezone = std::string(row[1]);
+      m_agencyIdx.emplace(row[2], m_agencyNames.size());
+      m_agencyNames.emplace_back(row[0]);
     }, m_report);
-    if (!names.empty())
-      m_builder.SetAgency(NetworkDisplayName(names), std::move(timezone));
+    m_agencyRoutes.assign(m_agencyNames.size(), 0);
+  }
+
+  // After the routes, which tell how much of the feed each agency runs.
+  void NameNetwork()
+  {
+    if (!m_agencyNames.empty())
+      m_builder.SetAgency(NetworkDisplayName(m_agencyNames, m_agencyRoutes), std::move(m_timezone));
   }
 
   bool ReadStops()
@@ -237,9 +243,13 @@ private:
   bool ReadRoutes()
   {
     return Read("routes.txt",
-                {"route_id", "route_short_name", "route_long_name", "route_type", "route_color", "route_text_color"}, 1,
-                [&](Row const & row)
+                {"route_id", "route_short_name", "route_long_name", "route_type", "route_color", "route_text_color",
+                 "agency_id"},
+                1, [&](Row const & row)
     {
+      // Without an id the route belongs to the only agency; when there are several, to none we can tell.
+      if (auto const it = m_agencyIdx.find(row[6]); !row[6].empty() && it != m_agencyIdx.end())
+        ++m_agencyRoutes[it->second];
       Route route;
       route.m_id = row[0];
       route.m_shortName = row[1];
@@ -478,6 +488,10 @@ private:
   std::vector<Stop> m_stops;
   IdMap<StopIdx> m_stopIdx;
   IdMap<RouteIdx> m_routeIdx;
+  IdMap<size_t> m_agencyIdx;
+  std::vector<std::string> m_agencyNames;
+  std::vector<size_t> m_agencyRoutes;
+  std::string m_timezone;
   IdMap<ServiceIdx> m_serviceIdx;
   std::vector<TripInfo> m_trips;
   IdMap<uint32_t> m_tripIdx;
