@@ -3,6 +3,8 @@ project(timetable)
 set(SRC
   csv_stream.cpp
   csv_stream.hpp
+  date.cpp
+  date.hpp
 )
 
 omim_add_library(${PROJECT_NAME} ${SRC})

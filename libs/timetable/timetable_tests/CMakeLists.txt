@@ -2,6 +2,7 @@ project(timetable_tests)
 
 set(SRC
   csv_stream_tests.cpp
+  date_tests.cpp
 )
 
 omim_add_test(${PROJECT_NAME} ${SRC})
