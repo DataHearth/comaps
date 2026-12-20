@@ -42,7 +42,7 @@
     android:key="pref_screen_transit_networks"
     android:title="@string/transit_networks"
     app:fragment="app.organicmaps.settings.TransitNetworksFragment"
-    app:icon="@drawable/ic_layers_subway"
+    app:icon="@drawable/ic_transit_networks"
     android:summary="@string/transit_networks_summary" />
 
   <PreferenceScreen

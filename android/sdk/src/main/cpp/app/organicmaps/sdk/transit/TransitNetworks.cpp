@@ -22,16 +22,19 @@ jobject ToJavaTransitNetwork(JNIEnv * env, TransitNetworksManager::Item const & 
   static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/TransitNetwork");
   static jmethodID const ctor = jni::GetConstructorID(env, clazz,
                                                       "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;"
-                                                      "Ljava/lang/String;IZZZII)V");
+                                                      "Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;"
+                                                      "IZZZZII)V");
 
   jni::TScopedLocalRef const id(env, jni::ToJavaString(env, item.m_info.m_id));
   jni::TScopedLocalRef const name(env, jni::ToJavaString(env, item.m_info.m_name));
   jni::TScopedLocalRef const license(env, jni::ToJavaString(env, item.m_info.m_license));
   jni::TScopedLocalRef const licenseUrl(env, jni::ToJavaString(env, item.m_info.m_licenseUrl));
-  return env->NewObject(clazz, ctor, id.get(), name.get(), license.get(), licenseUrl.get(),
-                        static_cast<jint>(item.m_state), static_cast<jboolean>(item.m_custom),
-                        static_cast<jboolean>(item.m_suggested), static_cast<jboolean>(item.m_expired),
-                        static_cast<jint>(item.m_installed ? item.m_validTo.ToDays() : -1),
+  jni::TScopedLocalRef const url(env, jni::ToJavaString(env, item.m_info.m_url));
+  jni::TScopedLocalObjectArrayRef const localMaps(env, jni::ToJavaStringArray(env, item.m_localMaps));
+  return env->NewObject(clazz, ctor, id.get(), name.get(), license.get(), licenseUrl.get(), url.get(), localMaps.get(),
+                        static_cast<jint>(item.m_state), static_cast<jboolean>(item.m_installed),
+                        static_cast<jboolean>(item.m_custom), static_cast<jboolean>(item.m_suggested),
+                        static_cast<jboolean>(item.m_expired), static_cast<jint>(item.m_validTo.ToDays()),
                         static_cast<jint>(item.m_lastStatus));
 }
 

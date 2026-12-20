@@ -1093,10 +1093,12 @@
     <string name="transit_networks">Transit networks</string>
     <string name="transit_networks_summary">Timetables for metro, tram, bus and train</string>
     <string name="transit_networks_installed">Installed</string>
-    <string name="transit_networks_suggested">Suggested for your maps</string>
+    <string name="transit_networks_several_maps">On several of your maps</string>
+    <string name="transit_networks_other">Other networks</string>
     <string name="transit_networks_empty">No network is known for your maps. Download a map, or add a network by its address.</string>
     <string name="transit_network_install">Install</string>
     <string name="transit_network_update">Update</string>
+    <string name="transit_network_more">More actions</string>
     <string name="transit_network_remove">Remove</string>
     <string name="transit_network_remove_confirm">Remove the timetables of %s?</string>
     <string name="transit_network_retry">Retry</string>

@@ -1,6 +1,5 @@
 package app.organicmaps.downloader;
 
-import android.content.Intent;
 import android.location.Location;
 import android.text.TextUtils;
 import android.view.View;
@@ -13,8 +12,6 @@ import app.organicmaps.R;
 import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.routing.RoutingController;
-import app.organicmaps.sdk.transit.TransitNetworks;
-import app.organicmaps.settings.SettingsActivity;
 import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.ConnectionState;
 import app.organicmaps.sdk.util.StringUtils;
@@ -22,17 +19,12 @@ import app.organicmaps.util.UiUtils;
 import app.organicmaps.util.WindowInsetUtils.PaddingInsetsListener;
 import app.organicmaps.widget.WheelProgressView;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textview.MaterialTextView;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 public class OnmapDownloader implements MwmActivity.LeftAnimationTrackListener
 {
   private static boolean sAutodownloadLocked;
-  // Maps seen downloading: the transit suggestion is made once, when the download completes.
-  private static final Set<String> sTransitPending = new HashSet<>();
 
   private static final int HIDE_THRESHOLD = 2;
   // Default bundles (e.g., world/coasts). Used to approximate “user-downloaded” count.
@@ -56,11 +48,7 @@ public class OnmapDownloader implements MwmActivity.LeftAnimationTrackListener
     @Override
     public void onStatusChanged(List<MapManager.StorageCallbackData> data)
     {
-      for (MapManager.StorageCallbackData item : data)
-      {
-        if (item.isLeafNode)
-          trackTransitSuggestion(item);
-      }
+      TransitSuggestion.onStatusChanged(mActivity, mActivity.findViewById(R.id.coordinator), data);
 
       if (mCurrentCountry == null)
       {
@@ -106,27 +94,6 @@ public class OnmapDownloader implements MwmActivity.LeftAnimationTrackListener
           updateState(true);
         }
       };
-
-  private void trackTransitSuggestion(MapManager.StorageCallbackData item)
-  {
-    if (item.newStatus == CountryItem.STATUS_ENQUEUED || item.newStatus == CountryItem.STATUS_PROGRESS)
-    {
-      sTransitPending.add(item.countryId);
-      return;
-    }
-    if (item.newStatus != CountryItem.STATUS_DONE || !sTransitPending.remove(item.countryId)
-        || !TransitNetworks.nativeHasSuggestionsFor(item.countryId))
-      return;
-
-    final Snackbar snackbar = Snackbar.make(mActivity.findViewById(R.id.coordinator),
-                                            R.string.transit_networks_available, Snackbar.LENGTH_LONG);
-    snackbar.setAction(R.string.transit_networks_view, v -> {
-      final Intent intent = new Intent(mActivity, SettingsActivity.class);
-      intent.putExtra(SettingsActivity.EXTRA_OPEN_TRANSIT_NETWORKS, true);
-      mActivity.startActivity(intent);
-    });
-    snackbar.show();
-  }
 
   public void updateState(boolean shouldAutoDownload)
   {

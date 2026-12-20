@@ -1022,10 +1022,12 @@
     <string name="transit_networks">Réseaux de transport</string>
     <string name="transit_networks_summary">Horaires de métro, tram, bus et train</string>
     <string name="transit_networks_installed">Installés</string>
-    <string name="transit_networks_suggested">Proposés pour vos cartes</string>
+    <string name="transit_networks_several_maps">Sur plusieurs de vos cartes</string>
+    <string name="transit_networks_other">Autres réseaux</string>
     <string name="transit_networks_empty">Aucun réseau connu pour vos cartes. Téléchargez une carte, ou ajoutez un réseau par son adresse.</string>
     <string name="transit_network_install">Installer</string>
     <string name="transit_network_update">Mettre à jour</string>
+    <string name="transit_network_more">Autres actions</string>
     <string name="transit_network_remove">Supprimer</string>
     <string name="transit_network_remove_confirm">Supprimer les horaires de %s ?</string>
     <string name="transit_network_retry">Réessayer</string>

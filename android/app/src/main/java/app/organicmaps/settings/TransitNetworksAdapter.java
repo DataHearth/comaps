@@ -8,16 +8,20 @@ import android.view.ViewGroup;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
 import androidx.core.widget.TextViewCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import app.organicmaps.R;
+import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.transit.TransitNetwork;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
+import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 
 class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
@@ -47,12 +51,16 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
     final int type;
     @StringRes
     final int textRes;
+    // A map name, for the headers that have no string resource.
+    @Nullable
+    final String text;
     final TransitNetwork network;
 
-    Row(int type, @StringRes int textRes, TransitNetwork network)
+    Row(int type, @StringRes int textRes, @Nullable String text, TransitNetwork network)
     {
       this.type = type;
       this.textRes = textRes;
+      this.text = text;
       this.network = network;
     }
   }
@@ -76,32 +84,50 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
   private void setRows(@NonNull TransitNetwork[] networks)
   {
     final List<TransitNetwork> installed = new ArrayList<>();
-    final List<TransitNetwork> suggested = new ArrayList<>();
+    // By map name, so that the sections come in the order the user reads them.
+    final Map<String, List<TransitNetwork>> byMap = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    final List<TransitNetwork> severalMaps = new ArrayList<>();
+    final List<TransitNetwork> others = new ArrayList<>();
     for (TransitNetwork network : networks)
     {
-      if (network.validToDays >= 0)
+      if (network.installed)
         installed.add(network);
-      else if (network.suggested || network.custom || network.state != TransitNetwork.STATE_NOT_INSTALLED)
-        suggested.add(network);
+      else if (network.localMaps.length == 1)
+      {
+        final String map = MapManager.nativeGetName(network.localMaps[0]);
+        List<TransitNetwork> list = byMap.get(map);
+        if (list == null)
+        {
+          list = new ArrayList<>();
+          byMap.put(map, list);
+        }
+        list.add(network);
+      }
+      else if (network.localMaps.length > 1)
+        severalMaps.add(network);
+      else if (network.custom || network.state != TransitNetwork.STATE_NOT_INSTALLED)
+        others.add(network);
     }
 
     mRows.clear();
-    if (!installed.isEmpty())
-    {
-      mRows.add(new Row(TYPE_HEADER, R.string.transit_networks_installed, null));
-      for (TransitNetwork network : installed)
-        mRows.add(new Row(TYPE_NETWORK, 0, network));
-    }
-    if (!suggested.isEmpty())
-    {
-      mRows.add(new Row(TYPE_HEADER, R.string.transit_networks_suggested, null));
-      for (TransitNetwork network : suggested)
-        mRows.add(new Row(TYPE_NETWORK, 0, network));
-    }
-    if (installed.isEmpty() && suggested.isEmpty())
-      mRows.add(new Row(TYPE_TEXT, R.string.transit_networks_empty, null));
-    mRows.add(new Row(TYPE_BUTTON, R.string.transit_network_add_custom, null));
-    mRows.add(new Row(TYPE_BUTTON, R.string.transit_networks_catalogue, null));
+    addSection(R.string.transit_networks_installed, null, installed);
+    for (Map.Entry<String, List<TransitNetwork>> entry : byMap.entrySet())
+      addSection(0, entry.getKey(), entry.getValue());
+    addSection(R.string.transit_networks_several_maps, null, severalMaps);
+    addSection(R.string.transit_networks_other, null, others);
+    if (mRows.isEmpty())
+      mRows.add(new Row(TYPE_TEXT, R.string.transit_networks_empty, null, null));
+    mRows.add(new Row(TYPE_BUTTON, R.string.transit_network_add_custom, null, null));
+    mRows.add(new Row(TYPE_BUTTON, R.string.transit_networks_catalogue, null, null));
+  }
+
+  private void addSection(@StringRes int titleRes, @Nullable String title, @NonNull List<TransitNetwork> networks)
+  {
+    if (networks.isEmpty())
+      return;
+    mRows.add(new Row(TYPE_HEADER, titleRes, title, null));
+    for (TransitNetwork network : networks)
+      mRows.add(new Row(TYPE_NETWORK, 0, null, network));
   }
 
   @Override
@@ -155,7 +181,10 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
     }
 
     final TextView text = ((TextHolder) holder).mText;
-    text.setText(row.textRes);
+    if (row.text != null)
+      text.setText(row.text);
+    else
+      text.setText(row.textRes);
     if (row.type != TYPE_BUTTON)
       return;
     if (row.textRes == R.string.transit_network_add_custom)
@@ -178,6 +207,7 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
   private final class NetworkHolder extends RecyclerView.ViewHolder
   {
     private final TextView mName;
+    private final TextView mDetail;
     private final TextView mStatus;
     private final TextView mLicense;
     private final CircularProgressIndicator mProgress;
@@ -188,6 +218,7 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
     {
       super(itemView);
       mName = itemView.findViewById(R.id.name);
+      mDetail = itemView.findViewById(R.id.detail);
       mStatus = itemView.findViewById(R.id.status);
       mLicense = itemView.findViewById(R.id.license);
       mProgress = itemView.findViewById(R.id.progress);
@@ -198,13 +229,18 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
     void bind(@NonNull TransitNetwork network)
     {
       final Context context = itemView.getContext();
-      final boolean installed = network.validToDays >= 0;
+      final boolean installed = network.installed;
       final boolean busy = network.state == TransitNetwork.STATE_QUEUED || network.state == TransitNetwork.STATE_WORKING;
       final boolean failed = network.state == TransitNetwork.STATE_FAILED;
       final int normalColor = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOnSurfaceVariant);
       final int errorColor = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorError);
 
       mName.setText(network.name);
+      // The catalogue id is the title of the published dataset: it says where the network runs when the name
+      // is only an operator, and tells apart several feeds of one operator.
+      final String detail = network.custom ? network.url : network.id.replace('-', ' ');
+      mDetail.setText(detail);
+      mDetail.setVisibility(detail.equalsIgnoreCase(network.name) ? View.GONE : View.VISIBLE);
 
       if (busy)
       {

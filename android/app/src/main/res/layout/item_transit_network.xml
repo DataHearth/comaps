@@ -27,6 +27,13 @@
         android:textAppearance="@style/MwmTextAppearance.Body1" />
 
     <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/detail"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.Body3" />
+
+    <com.google.android.material.textview.MaterialTextView
         android:id="@+id/status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -60,7 +67,7 @@
       android:layout_width="48dp"
       android:layout_height="48dp"
       android:background="?selectableItemBackgroundBorderless"
-      android:contentDescription="@string/transit_networks"
+      android:contentDescription="@string/transit_network_more"
       android:src="@drawable/ic_more"
       android:tint="?android:attr/textColorSecondary" />
 </LinearLayout>
