@@ -2893,7 +2893,7 @@
   },
   {
    "id": "horaires-theoriques-de-loffre-du-reseau-ferre-regional-de-transport",
-   "name": "SNCF V",
+   "name": "SNCF VOYAGEURS",
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/83620/download",
    "realtime": [],
@@ -3307,7 +3307,7 @@
   },
   {
    "id": "horaires-theoriques-et-temps-reel-gtfs-gtfs-rt-du-reseau-palmbus-cannes-pays-de-lerins",
-   "name": "Palm",
+   "name": "Palmbus",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/47bc8088-6c72-43ad-a959-a5bbdd1aa14f",
    "realtime": [

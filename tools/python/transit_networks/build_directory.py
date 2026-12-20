@@ -201,11 +201,30 @@ def read_names(zip_source):
     return names, publisher or None
 
 
+def _is_word_boundary(text, i):
+    if i == 0 or i == len(text):
+        return True
+    before, after = text[i - 1], text[i]
+    if not (before.isalnum() and after.isalnum()):
+        return True
+    return (before.islower() and after.isupper()) or before.isdigit() != after.isdigit()
+
+
+def _common_word_prefix(names):
+    """Compares letters case-insensitively and cuts only between words, camelCase humps or letters and digits."""
+    end = 0
+    while all(end < len(n) for n in names) and len({n[end].casefold() for n in names}) == 1:
+        end += 1
+    while end > 0 and not all(_is_word_boundary(n, end) for n in names):
+        end -= 1
+    return names[0][:end]
+
+
 def display_name(network_id, agency_names, publisher):
     if len(agency_names) == 1:
         return agency_names[0]
     if len(agency_names) > 1:
-        prefix = re.sub(r"^\W+|\W+$", "", os.path.commonprefix(agency_names))
+        prefix = re.sub(r"^\W+|\W+$", "", _common_word_prefix(agency_names))
         if len(prefix) >= 3:
             return prefix
     if publisher:

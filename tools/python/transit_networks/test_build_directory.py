@@ -60,6 +60,12 @@ class BuildDirectoryTest(unittest.TestCase):
         self.assertEqual(display_name("x", ["CFF", "SNCF VOYAGEURS"], "SNCF"), "SNCF")
         self.assertEqual(display_name("mon-reseau", ["A", "B"], None), "mon reseau")
 
+    def test_display_name_prefix_stops_at_a_word_boundary(self):
+        self.assertEqual(display_name("x", ["SNCF VOYAGEURS", "SNCF Voyageurs EA"], "SNCF"), "SNCF VOYAGEURS")
+        self.assertEqual(display_name("x", ["Palm à la demande", "Palmbus"], "Palmbus"), "Palmbus")
+        self.assertEqual(display_name("x", ["Linéotim (Morlaix)", "LinéotimL30 (Morlaix)"], "CITYWAY"), "Linéotim")
+        self.assertEqual(display_name("x", ["Ligne12", "Ligne13"], "Pub"), "Ligne")
+
     def test_attachment_threshold(self):
         self.assertEqual(attach(STOPS_12_3, {"A": POLY_A, "B": POLY_B}, min_stops=10), ["A"])
         self.assertEqual(attach(STOPS_1_3, {"A": POLY_A, "B": POLY_B}, min_stops=10), ["B"])
