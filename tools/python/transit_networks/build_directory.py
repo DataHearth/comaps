@@ -220,14 +220,35 @@ def _common_word_prefix(names):
     return names[0][:end]
 
 
+def _first_word(name):
+    match = re.search(r"[^\W_]+", name)
+    return match.group(0).casefold() if match else ""
+
+
+def _majority_prefix(names):
+    """What more than half of the names start with: a feed often adds an operator or two to its own agencies."""
+    groups = {}
+    for name in names:
+        groups.setdefault(_first_word(name), []).append(name)
+    key, group = max(groups.items(), key=lambda item: len(item[1]))
+    if not key or 2 * len(group) <= len(names):
+        group = names
+    return re.sub(r"^\W+|\W+$", "", _common_word_prefix(group))
+
+
 def display_name(network_id, agency_names, publisher):
     if len(agency_names) == 1:
         return agency_names[0]
     if len(agency_names) > 1:
-        prefix = re.sub(r"^\W+|\W+$", "", _common_word_prefix(agency_names))
+        prefix = _majority_prefix(agency_names)
         if len(prefix) >= 3:
             return prefix
-    if publisher:
+        # A publisher is often the software vendor; it is the network only when an agency or the id carries its name.
+        if publisher and any(publisher.casefold() in text.casefold() for text in agency_names + [network_id]):
+            return publisher
+        if len(agency_names) <= 3:
+            return ", ".join(agency_names)
+    elif publisher:
         return publisher
     return network_id.replace("-", " ")
 

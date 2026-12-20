@@ -334,7 +334,7 @@
   },
   {
    "id": "arrets-horaires-et-parcours-theoriques-des-reseaux-naq-cma-nva-m-1",
-   "name": "arrets horaires et parcours theoriques des reseaux naq cma nva m 1",
+   "name": "Cars Régionaux 17 - Charente Maritime, keolis_Fouras_Aix",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/161ac8dd-bdd4-40dd-bce7-d9edef4af632",
    "realtime": [],
@@ -892,7 +892,7 @@
   },
   {
    "id": "base-de-donnees-multimodale-des-reseaux-de-transport-public-normands",
-   "name": "CITYWAY",
+   "name": "base de donnees multimodale des reseaux de transport public normands",
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/81942/download",
    "realtime": [
@@ -913,7 +913,7 @@
   },
   {
    "id": "base-de-donnees-multimodale-transports-publics-en-bretagne-korrigo-gtfs",
-   "name": "CITYWAY",
+   "name": "base de donnees multimodale transports publics en bretagne korrigo gtfs",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/8c7b32d0-6481-4bb8-b903-c50a04c72fec",
    "realtime": [],
@@ -1475,7 +1475,7 @@
   },
   {
    "id": "donnees-tcat-troyes-champagne-metropole-1",
-   "name": "donnees tcat troyes champagne metropole 1",
+   "name": "TCAT, MASQUE",
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/79847/download",
    "realtime": [
@@ -2836,7 +2836,7 @@
   },
   {
    "id": "horaires-montelibus-2025-2026",
-   "name": "horaires montelibus 2025 2026",
+   "name": "REGION Auvergne Rhone Alpes, MONTELIBUS",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/974cede8-3a14-4c7b-b94d-b2655c31932e",
    "realtime": [
@@ -3008,7 +3008,7 @@
   },
   {
    "id": "horaires-theoriques-du-reseau-tgl",
-   "name": "horaires theoriques du reseau tgl",
+   "name": "TGL, TGE",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/4f11e16d-e326-44fe-b18a-d83e7d041806",
    "realtime": [
@@ -3127,7 +3127,7 @@
   },
   {
    "id": "horaires-theoriques-et-temps-reel-des-bus-et-tramways-circulant-sur-le-territoire-de-brest-metropole",
-   "name": "RD Brest",
+   "name": "Bibus, TAD Bibus",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/583d1419-058b-481b-b378-449cab744c82",
    "realtime": [
@@ -3611,7 +3611,7 @@
   },
   {
    "id": "mobilite-offre-de-transport-du-reseau-bus-gtfs-gtfs-rt",
-   "name": "mobilite offre de transport du reseau bus gtfs gtfs rt",
+   "name": "VITALIS (Grand Poitiers), FLEX'E-BUS (Grand Poitiers)",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/82146378-f019-4048-aa16-7328081b0369",
    "realtime": [
@@ -4232,7 +4232,7 @@
   },
   {
    "id": "offre-de-transports-jybus-a-rumilly",
-   "name": "offre de transports jybus a rumilly",
+   "name": "JYBUS, SIBRA",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/9ba40024-aa3c-4e5c-b065-47eef0edf4e6",
    "realtime": [
@@ -4702,7 +4702,7 @@
   },
   {
    "id": "reseau-de-transport-urbain-de-la-metropole-toulon-provence-mediterranee",
-   "name": "RATP Dev",
+   "name": "Réseau Mistral, Téléphérique Faron",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/b0789d9e-5077-4124-b6b2-773353ada8cf",
    "realtime": [
@@ -4999,7 +4999,7 @@
   },
   {
    "id": "reseau-lio-occitanie",
-   "name": "Occitanie",
+   "name": "liO",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/d747fe79-2915-4cdd-8cc5-51a810baaca5",
    "realtime": [
@@ -5104,7 +5104,7 @@
   },
   {
    "id": "reseau-taneo-1",
-   "name": "reseau taneo 1",
+   "name": "Néobus, Carsud, TAD",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/c1cd3c14-f18e-471d-9184-85ab668b8910",
    "realtime": [],
@@ -5861,7 +5861,7 @@
   },
   {
    "id": "simouv-horaires-theoriques-format-gtfs-et-temps-reel-format-siri-transvilles-valenciennes",
-   "name": "simouv horaires theoriques format gtfs et temps reel format siri transvilles valenciennes",
+   "name": "Arc-en-Ciel",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/982e0826-4118-42d9-9b73-c3d3b455cd4f",
    "realtime": [
@@ -5875,7 +5875,7 @@
   },
   {
    "id": "slam-scolaire-lignes-de-transports-scolaires-gtfs-saint-lo-agglo-rentree-2026-2027",
-   "name": "slam scolaire lignes de transports scolaires gtfs saint lo agglo rentree 2026 2027",
+   "name": "Autocars DELCOURT, Transdev Normandie Manche, HOMMET Voyages",
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/84189/download",
    "realtime": [],
@@ -6430,7 +6430,7 @@
   },
   {
    "id": "yceo-arrets-horaires-et-lignes-urbaines-et-scolaires-gtfs-1",
-   "name": "Mecatran",
+   "name": "yceo arrets horaires et lignes urbaines et scolaires gtfs 1",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/a1867718-7921-42a6-b672-c53b8c583aa3",
    "realtime": [],

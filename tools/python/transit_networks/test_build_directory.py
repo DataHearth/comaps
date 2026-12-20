@@ -57,12 +57,25 @@ class BuildDirectoryTest(unittest.TestCase):
     def test_display_name_rules(self):
         self.assertEqual(display_name("x", ["Tisséo"], None), "Tisséo")
         self.assertEqual(display_name("x", [".liO 09", ".liO 11"], "Occitanie"), "liO")
-        self.assertEqual(display_name("x", ["CFF", "SNCF VOYAGEURS"], "SNCF"), "SNCF")
-        self.assertEqual(display_name("mon-reseau", ["A", "B"], None), "mon reseau")
+        self.assertEqual(display_name("x", [], "Pub"), "Pub")
+        self.assertEqual(display_name("mon-reseau", [], None), "mon reseau")
+        self.assertEqual(display_name("mon-reseau", ["A", "B", "C", "D"], "Vendor"), "mon reseau")
+
+    def test_display_name_follows_the_majority_of_agencies(self):
+        self.assertEqual(display_name("x", [".liO 09", ".liO 11", ".liO 12", "Herault Transport"], "Occitanie"), "liO")
+        self.assertEqual(
+            display_name("x", ["CFF", "SNCF VOYAGEURS", "SNCF Voyageurs SA", "SNCF Voyageurs EA", "TMR SA"], None),
+            "SNCF VOYAGEURS")
+        self.assertEqual(display_name("x", ["A1", "A2", "B1", "B2"], None), "x")
+
+    def test_display_name_prefers_agencies_to_a_vendor(self):
+        self.assertEqual(display_name("x", ["Bibus", "TAD Bibus"], "RD Brest"), "Bibus, TAD Bibus")
+        self.assertEqual(display_name("x", ["EVEOLE", "TAD EVEOLE"], "EVEOLE"), "EVEOLE")
+        self.assertEqual(display_name("x", ["Palm à la demande", "Palmbus"], "Palmbus"), "Palmbus")
+        self.assertEqual(display_name("agregat-oura", ["Ondéa", "TAC", "Rubis", "STAS"], "OURA"), "OURA")
 
     def test_display_name_prefix_stops_at_a_word_boundary(self):
         self.assertEqual(display_name("x", ["SNCF VOYAGEURS", "SNCF Voyageurs EA"], "SNCF"), "SNCF VOYAGEURS")
-        self.assertEqual(display_name("x", ["Palm à la demande", "Palmbus"], "Palmbus"), "Palmbus")
         self.assertEqual(display_name("x", ["Linéotim (Morlaix)", "LinéotimL30 (Morlaix)"], "CITYWAY"), "Linéotim")
         self.assertEqual(display_name("x", ["Ligne12", "Ligne13"], "Pub"), "Ligne")
 
