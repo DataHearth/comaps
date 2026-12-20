@@ -25,8 +25,13 @@ FetchResult Run(platform::HttpClient & request)
   request.LoadHeaders(true);
 
   FetchResult result;
-  if (!request.RunHttpRequest() || request.ErrorCode() != 200)
+  if (!request.RunHttpRequest())
     return result;
+  if (request.ErrorCode() != 200)
+  {
+    result.m_refused = true;
+    return result;
+  }
 
   result.m_ok = true;
   result.m_signature = MakeSignature(HeaderValue(request, "etag"), HeaderValue(request, "last-modified"),

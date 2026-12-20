@@ -16,6 +16,8 @@ struct FetchResult
   bool m_ok = false;
   // Change quand le fichier distant change ; vide si le serveur ne donne aucun indice.
   std::string m_signature;
+  // The server answered, but not with the file: the address is wrong or the feed was withdrawn.
+  bool m_refused = false;
 };
 
 class Fetcher
@@ -42,6 +44,10 @@ struct InstalledNetwork
   Date m_validFrom, m_validTo;
   uint64_t m_installedAtSec = 0;
   uint64_t m_lastCheckSec = 0;
+  // Given by the user; survives updates. Empty when the network keeps the name of its feed.
+  std::string m_userName;
+
+  std::string const & DisplayName() const { return m_userName.empty() ? m_info.m_name : m_userName; }
 };
 
 enum class InstallStatus
@@ -52,7 +58,8 @@ enum class InstallStatus
   DownloadFailed,
   ImportFailed,
   SaveFailed,
-  NotInstalled
+  NotInstalled,
+  FeedUnavailable
 };
 
 std::string DebugPrint(InstallStatus status);
@@ -86,6 +93,8 @@ public:
   // Probes; UpToDate when the signature is known and unchanged; reinstalls otherwise.
   InstallResult Update(std::string_view id, uint64_t nowSec);
   bool Remove(std::string_view id);
+  // An empty or blank |name| gives the network back the name of its feed.
+  bool Rename(std::string_view id, std::string name);
 
   // True when the last check is more than 7 days old, or more than 1 day old when the validity
   // ends within 7 days (or is already over).

@@ -70,6 +70,8 @@ public:
   void Install(std::string const & id);
   void Update(std::string const & id);
   void Remove(std::string const & id);
+  // For an installed network. An empty |name| gives it back the name of its feed.
+  void Rename(std::string const & id, std::string const & name);
   // The address may be invalid: the network then shows as a failed custom item until it is removed.
   void AddCustom(std::string const & gtfsUrl);
   // Blocking, for the background job: updates every network whose check is due.

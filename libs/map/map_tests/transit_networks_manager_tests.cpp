@@ -228,6 +228,34 @@ UNIT_TEST(TransitNetworksManager_FailureKeepsItemAndStatus)
   TEST_EQUAL(fetcher.m_downloads, 2, ());
 }
 
+UNIT_TEST(TransitNetworksManager_Rename)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  {
+    TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+    // Not installed: nothing to rename.
+    manager.Rename("tisseo", "Métro");
+    TEST_EQUAL(FindItem(manager.GetItems(), "tisseo")->m_state, State::NotInstalled, ());
+
+    manager.Install("tisseo");
+    WaitForIdle(manager, "tisseo");
+    manager.Rename("tisseo", "Métro");
+    WaitForIdle(manager, "tisseo");
+    auto const * item = FindItem(manager.GetItems(), "tisseo");
+    TEST_EQUAL(item->m_info.m_name, "Métro", ());
+    TEST_EQUAL(item->m_state, State::Installed, ());
+  }
+  TransitNetworksManager reloaded(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TEST_EQUAL(FindItem(reloaded.GetItems(), "tisseo")->m_info.m_name, "Métro", ());
+  reloaded.Rename("tisseo", "");
+  WaitForIdle(reloaded, "tisseo");
+  TEST_EQUAL(FindItem(reloaded.GetItems(), "tisseo")->m_info.m_name, "Tisséo", ());
+}
+
 UNIT_TEST(TransitNetworksManager_FailedUpdateKeepsInstalledNetwork)
 {
   Workspace ws;

@@ -75,6 +75,7 @@ std::vector<TransitNetworksManager::Item> TransitNetworksManager::GetItems() con
   {
     Item item;
     item.m_info = network.m_info;
+    item.m_info.m_name = network.DisplayName();
     item.m_state = State::Installed;
     item.m_installed = true;
     item.m_custom = network.m_custom;
@@ -180,6 +181,22 @@ void TransitNetworksManager::Remove(std::string const & id)
     timetable::InstallResult result;
     result.m_id = id;
     if (store.Find(id) && !store.Remove(id))
+      result.m_status = timetable::InstallStatus::SaveFailed;
+    return result;
+  });
+}
+
+void TransitNetworksManager::Rename(std::string const & id, std::string const & name)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  if (IsBusy(id) || !FindInstalled(id))
+    return;
+
+  Run(id, [id, name](timetable::NetworkStore & store, uint64_t)
+  {
+    timetable::InstallResult result;
+    result.m_id = id;
+    if (!store.Rename(id, name))
       result.m_status = timetable::InstallStatus::SaveFailed;
     return result;
   });

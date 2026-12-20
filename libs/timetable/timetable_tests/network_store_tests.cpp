@@ -350,6 +350,46 @@ UNIT_TEST(NetworkStore_UpdateUsesSignature)
   TEST_EQUAL(store.Update("absent", 600).m_status, InstallStatus::NotInstalled, ());
 }
 
+UNIT_TEST(NetworkStore_MissingRemoteFileIsNotAConnectionFailure)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  NetworkStore store(ws.Dir(), fetcher);
+  TEST_EQUAL(store.Install(Info("a", kUrl), 100).m_status, InstallStatus::FeedUnavailable, ());
+
+  fetcher.m_remotes[kUrl] = {ws.Zip("v1", Feed("20261225")), "etag:1"};
+  TEST_EQUAL(store.Install(Info("a", kUrl), 100).m_status, InstallStatus::Ok, ());
+  fetcher.m_remotes.clear();
+  TEST_EQUAL(store.Update("a", 200).m_status, InstallStatus::FeedUnavailable, ());
+  TEST(store.Find("a"), ());
+}
+
+UNIT_TEST(NetworkStore_RenameSurvivesUpdateAndReload)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kUrl] = {ws.Zip("v1", Feed("20261225")), "etag:1"};
+  NetworkStore store(ws.Dir(), fetcher);
+  TEST_EQUAL(store.Install(Info("a", kUrl), 100).m_status, InstallStatus::Ok, ());
+  std::string const feedName = store.Find("a")->m_info.m_name;
+  TEST_EQUAL(store.Find("a")->DisplayName(), feedName, ());
+
+  TEST(store.Rename("a", "  Tempo  "), ());
+  TEST_EQUAL(store.Find("a")->DisplayName(), "Tempo", ());
+  TEST_EQUAL(store.Find("a")->m_info.m_name, feedName, ());
+
+  fetcher.m_remotes[kUrl] = {ws.Zip("v2", Feed("20270131")), "etag:2"};
+  TEST_EQUAL(store.Update("a", 200).m_status, InstallStatus::Ok, ());
+  TEST_EQUAL(store.Find("a")->m_validTo, (Date{2027, 1, 31}), ());
+  TEST_EQUAL(store.Find("a")->DisplayName(), "Tempo", ());
+  TEST_EQUAL(NetworkStore(ws.Dir(), fetcher).Find("a")->DisplayName(), "Tempo", ());
+
+  TEST(store.Rename("a", " "), ());
+  TEST_EQUAL(store.Find("a")->DisplayName(), feedName, ());
+  TEST_EQUAL(NetworkStore(ws.Dir(), fetcher).Find("a")->DisplayName(), feedName, ());
+  TEST(!store.Rename("absent", "x"), ());
+}
+
 UNIT_TEST(NetworkStore_SaveFailureLeavesInstalledVersion)
 {
   Workspace ws;

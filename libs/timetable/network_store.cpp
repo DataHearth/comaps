@@ -101,6 +101,8 @@ base::JSONPtr ToJson(InstalledNetwork const & network)
   ToJSONObject(*obj, "valid_to", FormatDate(network.m_validTo));
   ToJSONObject(*obj, "installed_at", network.m_installedAtSec);
   ToJSONObject(*obj, "last_check", network.m_lastCheckSec);
+  if (!network.m_userName.empty())
+    ToJSONObject(*obj, "user_name", network.m_userName);
   return obj;
 }
 
@@ -121,6 +123,7 @@ InstalledNetwork FromJsonObject(json_t const * obj)
   FromJSONObjectOptionalField(obj, "signature", network.m_signature);
   FromJSONObjectOptionalField(obj, "installed_at", network.m_installedAtSec);
   FromJSONObjectOptionalField(obj, "last_check", network.m_lastCheckSec);
+  FromJSONObjectOptionalField(obj, "user_name", network.m_userName);
 
   std::string date;
   FromJSONObjectOptionalField(obj, "valid_from", date);
@@ -177,6 +180,7 @@ std::string DebugPrint(InstallStatus status)
   case InstallStatus::ImportFailed: return "ImportFailed";
   case InstallStatus::SaveFailed: return "SaveFailed";
   case InstallStatus::NotInstalled: return "NotInstalled";
+  case InstallStatus::FeedUnavailable: return "FeedUnavailable";
   }
   UNREACHABLE();
 }
@@ -261,7 +265,7 @@ InstallResult NetworkStore::Update(std::string_view id, uint64_t nowSec)
   auto const probe = m_fetcher.Probe(network->m_info.m_url);
   if (!probe.m_ok)
   {
-    result.m_status = InstallStatus::DownloadFailed;
+    result.m_status = probe.m_refused ? InstallStatus::FeedUnavailable : InstallStatus::DownloadFailed;
     return result;
   }
 
@@ -295,6 +299,20 @@ bool NetworkStore::Remove(std::string_view id)
   return true;
 }
 
+bool NetworkStore::Rename(std::string_view id, std::string name)
+{
+  strings::Trim(name);
+  auto networks = m_installed;
+  auto const it = std::find_if(networks.begin(), networks.end(), [&](auto const & n) { return n.m_info.m_id == id; });
+  if (it == networks.end())
+    return false;
+  it->m_userName = name == it->m_info.m_name ? std::string() : std::move(name);
+  if (!SaveManifest(networks))
+    return false;
+  m_installed = std::move(networks);
+  return true;
+}
+
 bool NetworkStore::IsCheckDue(InstalledNetwork const & network, uint64_t nowSec)
 {
   if (nowSec < network.m_lastCheckSec)
@@ -320,7 +338,7 @@ InstallResult NetworkStore::Fetch(NetworkInfo info, bool custom, uint64_t nowSec
   auto const fetched = m_fetcher.Download(info.m_url, zipPath);
   if (!fetched.m_ok)
   {
-    result.m_status = InstallStatus::DownloadFailed;
+    result.m_status = fetched.m_refused ? InstallStatus::FeedUnavailable : InstallStatus::DownloadFailed;
     return result;
   }
 
@@ -339,7 +357,8 @@ InstallResult NetworkStore::Fetch(NetworkInfo info, bool custom, uint64_t nowSec
   bool const wasInstalled = it != networks.end();
   if (!wasInstalled)
     it = networks.insert(networks.end(), InstalledNetwork{});
-  *it = {std::move(info), custom, fetched.m_signature, tt.ValidFrom(), tt.ValidTo(), nowSec, nowSec};
+  *it = {std::move(info), custom, fetched.m_signature,      tt.ValidFrom(), tt.ValidTo(),
+         nowSec,          nowSec, std::move(it->m_userName)};
 
   // The timetable goes first so that the manifest never lists a missing timetable.
   std::string const ttPath = TimetablePath(result.m_id);
