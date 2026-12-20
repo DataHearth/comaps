@@ -6,7 +6,7 @@
 
 namespace timetable
 {
-// Bloquant ; à appeler hors du fil d'interface.
+// Blocking; call it off the gui thread.
 class HttpFetcher : public Fetcher
 {
 public:

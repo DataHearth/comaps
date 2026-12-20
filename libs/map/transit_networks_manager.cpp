@@ -256,7 +256,7 @@ void TransitNetworksManager::Run(std::string const & id, Operation operation)
   m_status[id].m_state = State::Queued;
   Notify();
 
-  GetPlatform().RunTask(Platform::Thread::Background, [this, worker = m_worker, id, operation = std::move(operation)]
+  m_thread.Push([this, worker = m_worker, id, operation = std::move(operation)]
   {
     std::lock_guard lock(worker->m_mutex);
     // While the flag holds under the lock, the destructor is blocked and |this| stays valid.

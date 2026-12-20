@@ -23,11 +23,11 @@ class Fetcher
 public:
   virtual ~Fetcher() = default;
   virtual FetchResult Download(std::string const & url, std::string const & toPath) = 0;
-  // Interroge sans télécharger le corps.
+  // Asks without downloading the body.
   virtual FetchResult Probe(std::string const & url) = 0;
 };
 
-// "etag:<v>" ; sinon "lm:<v>" ; sinon "url:<urlReçue>" si elle diffère de la demandée ; sinon "".
+// "etag:<v>"; else "lm:<v>"; else "url:<receivedUrl>" when it differs from the requested one; else "".
 std::string MakeSignature(std::string const & etag, std::string const & lastModified, std::string const & requestedUrl,
                           std::string const & receivedUrl);
 
@@ -60,19 +60,19 @@ std::string DebugPrint(InstallStatus status);
 struct InstallResult
 {
   InstallStatus m_status = InstallStatus::Ok;
-  // Renseigné pour Ok et ImportFailed. Quand le fichier reçu n'est pas un zip lisible, m_status y reste Ok et
-  // m_detail porte l'erreur de l'archive.
+  // Filled in for Ok and ImportFailed. When the received file is not a readable zip, its m_status stays Ok and
+  // m_detail holds the archive error.
   ImportReport m_report;
   std::string m_id;
 };
 
-// Un échec laisse le fichier d'horaires et le manifeste tels qu'avant l'appel, à une exception près : si le
-// manifeste ne peut être écrit après le remplacement d'un fichier d'horaires déjà installé, le nouveau fichier
-// reste en place sous l'ancienne entrée.
+// A failure leaves the timetable file and the manifest as they were before the call, with one exception: if the
+// manifest cannot be written after an installed timetable file was replaced, the new file stays in place under
+// the old entry.
 class NetworkStore
 {
 public:
-  // Crée |dir| au besoin, lit le manifeste, supprime les fichiers "*.tmp".
+  // Creates |dir| if needed, reads the manifest, deletes the "*.tmp" files.
   NetworkStore(std::string dir, Fetcher & fetcher);
 
   std::vector<InstalledNetwork> const & Installed() const;
@@ -81,14 +81,14 @@ public:
   std::string TimetablePath(std::string_view id) const;
 
   InstallResult Install(NetworkInfo const & info, uint64_t nowSec);
-  // Réseau hors annuaire : id "custom-" + CRC32 hexadécimal de l'adresse, nom = AgencyName() du flux.
+  // Network outside the directory: id "custom-" + hex CRC32 of the address, name = AgencyName() of the feed.
   InstallResult AddCustom(std::string const & gtfsUrl, uint64_t nowSec);
-  // Interroge ; UpToDate si la signature est connue et inchangée ; sinon réinstalle.
+  // Probes; UpToDate when the signature is known and unchanged; reinstalls otherwise.
   InstallResult Update(std::string_view id, uint64_t nowSec);
   bool Remove(std::string_view id);
 
-  // Vrai si la dernière vérification a plus de 7 jours, ou plus de 1 jour quand la validité
-  // s'achève dans 7 jours ou moins (ou est déjà passée).
+  // True when the last check is more than 7 days old, or more than 1 day old when the validity
+  // ends within 7 days (or is already over).
   static bool IsCheckDue(InstalledNetwork const & network, uint64_t nowSec);
 
 private:

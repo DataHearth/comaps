@@ -23,7 +23,7 @@ public:
   bool Load(std::string const & json);
   size_t Size() const;
   NetworkInfo const * Find(std::string_view id) const;
-  // Réseaux d'au moins une des cartes, chacun une fois, triés par nom.
+  // Networks of at least one of the maps, each once, sorted by name.
   std::vector<NetworkInfo const *> ForMaps(std::vector<std::string> const & mapNames) const;
 
 private:

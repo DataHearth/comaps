@@ -5,6 +5,7 @@
 #include "timetable/network_store.hpp"
 
 #include "base/thread_checker.hpp"
+#include "base/thread_pool_delayed.hpp"
 
 #include <atomic>
 #include <cstddef>
@@ -18,7 +19,7 @@
 
 // Installs, updates and removes transit networks without blocking the gui thread. Every public method except
 // CheckUpdatesSync belongs to the thread that built the manager, which must be the gui thread. The store is only
-// touched under |Worker::m_mutex|, from Platform::Thread::Background or from CheckUpdatesSync.
+// touched under |Worker::m_mutex|, from |m_thread| or from CheckUpdatesSync.
 class TransitNetworksManager
 {
 public:
@@ -38,19 +39,19 @@ public:
     // Stays true while an installed network is Queued, Working or Failed, unlike m_state.
     bool m_installed = false;
     bool m_custom = false;
-    // Vrai si l'annuaire le propose pour une carte présente.
+    // True when the directory lists it for a map on the device.
     bool m_suggested = false;
-    // Non renseignées tant que le réseau n'est pas installé.
+    // Unset until the network is installed.
     timetable::Date m_validFrom, m_validTo;
     bool m_expired = false;
-    // Statut de la dernière opération, pour le message d'erreur.
+    // Status of the last operation, for the error message.
     timetable::InstallStatus m_lastStatus = timetable::InstallStatus::Ok;
   };
 
   using Listener = std::function<void()>;
   using LocalMapsFn = std::function<std::vector<std::string>()>;
 
-  // |fetcher| vit plus longtemps que le gestionnaire.
+  // |fetcher| must outlive the manager.
   TransitNetworksManager(std::string storeDir, std::string const & directoryJson, timetable::Fetcher & fetcher,
                          LocalMapsFn localMaps);
   // Waits for the operation in progress, if any; the queued ones are dropped.
@@ -59,9 +60,9 @@ public:
   TransitNetworksManager(TransitNetworksManager const &) = delete;
   TransitNetworksManager & operator=(TransitNetworksManager const &) = delete;
 
-  // Installés d'abord, puis proposés, chacun trié par nom. Fil d'interface.
+  // Installed first, then suggested, each sorted by name. Gui thread.
   std::vector<Item> GetItems() const;
-  // Vrai si l'annuaire propose pour |mapName| un réseau qui n'est pas encore installé.
+  // True when the directory lists for |mapName| a network that is not installed yet.
   bool HasSuggestionsFor(std::string const & mapName) const;
 
   void Install(std::string const & id);
@@ -69,11 +70,11 @@ public:
   void Remove(std::string const & id);
   // The address may be invalid: the network then shows as a failed custom item until it is removed.
   void AddCustom(std::string const & gtfsUrl);
-  // Bloquant, pour la tâche de fond : met à jour chaque réseau dont la vérification est due.
-  // Renvoie le nombre de réseaux réinstallés. Callable from any thread; the manager must outlive the call.
+  // Blocking, for the background job: updates every network whose check is due.
+  // Returns the number of networks reinstalled. Callable from any thread; the manager must outlive the call.
   size_t CheckUpdatesSync();
 
-  // Appelé sur le fil d'interface après chaque changement d'état.
+  // Called on the gui thread after every state change.
   void SetListener(Listener listener);
 
 private:
@@ -117,6 +118,10 @@ private:
   Listener m_listener;
 
   ThreadChecker m_threadChecker;
+
+  // Not Platform::Thread::Background: that pool has one thread, shared with the GPS extrapolator, and a feed
+  // download can last minutes. Last member, so that it is joined before anything a running task uses goes away.
+  base::DelayedThreadPool m_thread;
 };
 
 std::string DebugPrint(TransitNetworksManager::State state);
