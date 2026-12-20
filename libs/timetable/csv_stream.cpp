@@ -6,11 +6,10 @@ namespace timetable
 {
 namespace
 {
+constexpr std::string_view kBom = "\xEF\xBB\xBF";
+
 std::string_view Trim(std::string_view s)
 {
-  constexpr std::string_view kBom = "\xEF\xBB\xBF";
-  if (s.starts_with(kBom))
-    s.remove_prefix(kBom.size());
   while (!s.empty() && (s.front() == ' ' || s.front() == '\t'))
     s.remove_prefix(1);
   while (!s.empty() && (s.back() == ' ' || s.back() == '\t'))
@@ -78,7 +77,12 @@ void CsvStream::OnChar(char c)
   case ',': EndField(); break;
   case '\n': EndRow(); break;
   case '\r': break;
-  default: m_field += c; break;
+  default:
+    m_field += c;
+    // Dropped here rather than when the header is trimmed: a quote only opens a field that is still empty.
+    if (!m_haveHeader && m_fields.empty() && m_field == kBom)
+      m_field.clear();
+    break;
   }
 }
 

@@ -62,4 +62,20 @@ UNIT_TEST(CsvStream_ColumnIndex)
   TEST_EQUAL(csv.ColumnIndex("stop_name"), 1, ());
   TEST_EQUAL(csv.ColumnIndex("absent"), -1, ());
 }
+
+UNIT_TEST(CsvStream_BomBeforeQuotedHeader)
+{
+  std::string const text =
+      "\xEF\xBB\xBF"
+      "\"stop_id\",\"stop_name\"\nx,y\n";
+  for (size_t chunk : {size_t{1}, text.size()})
+  {
+    CsvStream csv([](auto const &) {});
+    for (size_t i = 0; i < text.size(); i += chunk)
+      csv.Feed(text.data() + i, std::min(chunk, text.size() - i));
+    csv.Finish();
+    TEST_EQUAL(csv.ColumnIndex("stop_id"), 0, (chunk));
+    TEST_EQUAL(csv.ColumnIndex("stop_name"), 1, (chunk));
+  }
+}
 }  // namespace csv_stream_tests
