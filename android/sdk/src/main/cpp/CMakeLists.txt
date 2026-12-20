@@ -72,6 +72,7 @@ set(SRC
   app/organicmaps/sdk/sound/tts.cpp
   app/organicmaps/sdk/subway/SubwayManager.cpp
   app/organicmaps/sdk/TrackRecorder.cpp
+  app/organicmaps/sdk/transit/TransitDepartures.cpp
   app/organicmaps/sdk/transit/TransitNetworks.cpp
   app/organicmaps/sdk/TrafficState.cpp
   app/organicmaps/sdk/UserMarkHelper.cpp

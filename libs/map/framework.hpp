@@ -491,6 +491,8 @@ public:
   bool HasPlacePageInfo() const { return m_currentPlacePageInfo.has_value(); }
   place_page::Info const & GetCurrentPlacePageInfo() const;
   place_page::Info & GetCurrentPlacePageInfo();
+  // Empty without a place page, for an object that is not on the map, or when it is neither a stop nor a station.
+  std::optional<TransitNetworksManager::MapStop> GetPlacePageMapStop() const;
   void BuildAndSetPlacePageInfo(place_page::BuildInfo const & buildInfo) { OnTapEvent(buildInfo); }
 
   void InvalidateRendering();

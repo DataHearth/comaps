@@ -93,14 +93,14 @@ public class TransitNetworksFragment extends BaseSettingsFragment implements Tra
   public void onStart()
   {
     super.onStart();
-    TransitNetworks.nativeSetListener(this);
+    TransitNetworks.addListener(this);
     reload();
   }
 
   @Override
   public void onStop()
   {
-    TransitNetworks.nativeSetListener(null);
+    TransitNetworks.removeListener(this);
     super.onStop();
   }
 

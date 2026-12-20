@@ -2113,6 +2113,22 @@ place_page::Info & Framework::GetCurrentPlacePageInfo()
   return *m_currentPlacePageInfo;
 }
 
+std::optional<TransitNetworksManager::MapStop> Framework::GetPlacePageMapStop() const
+{
+  if (!HasPlacePageInfo())
+    return {};
+  auto const & info = *m_currentPlacePageInfo;
+  if (!info.IsFeature())
+    return {};
+
+  // IsRailwayStationChecker compares types truncated to two levels, so it also covers railway-station-subway.
+  bool const station = ftypes::IsRailwayStationChecker::Instance()(info.GetTypes());
+  if (!station && !ftypes::IsPublicTransportStopChecker::Instance()(info.GetTypes()))
+    return {};
+  return TransitNetworksManager::MapStop{info.GetLatLon(), std::string(info.GetDefaultName()), station,
+                                         info.GetCountryId()};
+}
+
 void Framework::UpdateBookmarkLabels()
 {
   m_bmManager->UpdateBookmarkLabels();

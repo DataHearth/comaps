@@ -3,6 +3,7 @@ package app.organicmaps.sdk.transit;
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public final class TransitNetworks
 {
@@ -12,7 +13,26 @@ public final class TransitNetworks
     void onNetworksChanged();
   }
 
+  private static final CopyOnWriteArrayList<Listener> sListeners = new CopyOnWriteArrayList<>();
+  private static final Listener sNativeListener = () -> {
+    for (Listener listener : sListeners)
+      listener.onNetworksChanged();
+  };
+
   private TransitNetworks() {}
+
+  public static synchronized void addListener(@NonNull Listener listener)
+  {
+    sListeners.add(listener);
+    if (sListeners.size() == 1)
+      nativeSetListener(sNativeListener);
+  }
+
+  public static synchronized void removeListener(@NonNull Listener listener)
+  {
+    if (sListeners.remove(listener) && sListeners.isEmpty())
+      nativeSetListener(null);
+  }
 
   @NonNull
   public static native TransitNetwork[] nativeGetNetworks();
@@ -27,5 +47,5 @@ public final class TransitNetworks
   public static native String[] nativeTakeRemovedWithMaps();
   public static native void nativeAddCustom(@NonNull String gtfsUrl);
   public static native int nativeCheckUpdatesSync();
-  public static native void nativeSetListener(@Nullable Listener listener);
+  private static native void nativeSetListener(@Nullable Listener listener);
 }
