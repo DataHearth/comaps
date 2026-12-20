@@ -67,6 +67,8 @@ set(SRC
   transit/transit_display.hpp
   transit/transit_reader.cpp
   transit/transit_reader.hpp
+  transit_networks_manager.cpp
+  transit_networks_manager.hpp
   user_mark_id_storage.cpp
   user_mark_id_storage.hpp
   user_mark_layer.cpp
@@ -102,6 +104,7 @@ target_link_libraries(${PROJECT_NAME}
     routing_common
     search
     storage
+    timetable
     traffic
     transit
   PRIVATE

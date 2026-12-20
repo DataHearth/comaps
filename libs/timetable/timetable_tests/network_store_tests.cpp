@@ -2,18 +2,17 @@
 
 #include "timetable/network_store.hpp"
 #include "timetable/timetable_serdes.hpp"
+#include "timetable/timetable_tests_support/fake_fetcher.hpp"
+#include "timetable/timetable_tests_support/gtfs_feed.hpp"
 
 #include "platform/platform.hpp"
 
 #include "coding/file_reader.hpp"
 #include "coding/file_writer.hpp"
-#include "coding/internal/file_data.hpp"
-#include "coding/zip_creator.hpp"
 
 #include "base/file_name_utils.hpp"
 
 #include <filesystem>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -23,26 +22,14 @@ namespace network_store_tests
 {
 using namespace timetable;
 
-using Files = std::map<std::string, std::string>;
+using Files = tests_support::GtfsFiles;
 
 std::string const kUrl = "https://example.org/a.zip";
 uint64_t constexpr kDaySec = 24 * 60 * 60;
 
 Files Feed(std::string const & endDate)
 {
-  return {
-      {"agency.txt", "agency_name,agency_url,agency_timezone\nMini,https://example.org,Europe/Paris\n"},
-      {"stops.txt", "stop_id,stop_name,stop_lat,stop_lon\nA,A,43.600,1.440\nB,B,43.605,1.445\n"},
-      {"routes.txt", "route_id,route_short_name,route_long_name,route_type\nR1,1,Line 1,3\n"},
-      {"calendar.txt",
-       "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
-       "WK,1,1,1,1,1,1,1,20261214," +
-           endDate + "\n"},
-      {"trips.txt", "route_id,service_id,trip_id,trip_headsign\nR1,WK,T1,\n"},
-      {"stop_times.txt",
-       "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
-       "T1,08:00:00,08:00:00,A,1\nT1,08:05:00,08:05:00,B,2\n"},
-  };
+  return tests_support::MiniFeed(endDate);
 }
 
 Files FeedWithoutTrips()
@@ -96,16 +83,7 @@ public:
 
   std::string Zip(std::string const & name, Files const & files) const
   {
-    std::vector<std::string> paths, namesInZip;
-    for (auto const & [file, contents] : files)
-    {
-      paths.push_back(base::JoinPath(m_root, name + "_" + file));
-      namesInZip.push_back(file);
-      WriteAll(paths.back(), contents);
-    }
-    std::string const zipPath = base::JoinPath(m_root, name + ".zip");
-    TEST(CreateZipFromFiles(paths, namesInZip, zipPath), ());
-    return zipPath;
+    return tests_support::ZipFeed(m_root, name, files);
   }
 
   std::string Raw(std::string const & name, std::string const & contents) const
@@ -134,39 +112,7 @@ private:
   std::string m_root, m_dir;
 };
 
-class FakeFetcher : public Fetcher
-{
-public:
-  struct Remote
-  {
-    std::string m_file;
-    std::string m_signature;
-  };
-
-  FetchResult Download(std::string const & url, std::string const & toPath) override
-  {
-    ++m_downloads;
-    auto const it = m_remotes.find(url);
-    if (m_downloadFails || it == m_remotes.end() || !base::CopyFileX(it->second.m_file, toPath))
-      return {};
-    return {true, it->second.m_signature};
-  }
-
-  FetchResult Probe(std::string const & url) override
-  {
-    ++m_probes;
-    auto const it = m_remotes.find(url);
-    if (m_probeFails || it == m_remotes.end())
-      return {};
-    return {true, it->second.m_signature};
-  }
-
-  std::map<std::string, Remote> m_remotes;
-  bool m_probeFails = false;
-  bool m_downloadFails = false;
-  int m_downloads = 0;
-  int m_probes = 0;
-};
+using tests_support::FakeFetcher;
 
 UNIT_TEST(NetworkStore_MakeSignature)
 {
@@ -334,6 +280,7 @@ UNIT_TEST(NetworkStore_CustomUrl)
   auto const result = store.AddCustom(customUrl, 100);
   TEST_EQUAL(result.m_status, InstallStatus::Ok, (result.m_report.m_detail));
   TEST(result.m_id.starts_with("custom-"), (result.m_id));
+  TEST_EQUAL(result.m_id, CustomNetworkId(" " + customUrl + "\n"), ());
   auto const * network = store.Find(result.m_id);
   TEST(network != nullptr, ());
   TEST(network->m_custom, ());

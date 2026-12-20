@@ -159,6 +159,13 @@ std::string MakeSignature(std::string const & etag, std::string const & lastModi
   return {};
 }
 
+std::string CustomNetworkId(std::string const & gtfsUrl)
+{
+  std::string url = gtfsUrl;
+  strings::Trim(url);
+  return CustomId(url);
+}
+
 std::string DebugPrint(InstallStatus status)
 {
   switch (status)

@@ -1,0 +1,330 @@
+#include "testing/testing.hpp"
+
+#include "map/transit_networks_manager.hpp"
+
+#include "timetable/date.hpp"
+#include "timetable/network_directory.hpp"
+#include "timetable/network_store.hpp"
+#include "timetable/timetable_tests_support/fake_fetcher.hpp"
+#include "timetable/timetable_tests_support/gtfs_feed.hpp"
+
+#include "platform/platform.hpp"
+
+#include "base/file_name_utils.hpp"
+#include "base/timer.hpp"
+
+#include <cstdio>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace transit_networks_manager_tests
+{
+using timetable::Date;
+using timetable::InstallStatus;
+using timetable::tests_support::FakeFetcher;
+using State = TransitNetworksManager::State;
+using Item = TransitNetworksManager::Item;
+using Maps = std::vector<std::string>;
+
+std::string const kTisseoUrl = "https://example.org/tisseo.zip";
+std::string const kLioUrl = "https://example.org/lio.zip";
+uint64_t constexpr kDaySec = 24 * 60 * 60;
+
+char const * const kDirectoryJson = R"({
+  "version": 1,
+  "networks": [
+    {"id": "tisseo", "name": "Tisséo", "format": "gtfs", "url": "https://example.org/tisseo.zip",
+     "realtime": [], "license": "ODbL-1.0", "license_url": "", "maps": ["HG"]},
+    {"id": "lio", "name": "liO", "format": "gtfs", "url": "https://example.org/lio.zip",
+     "realtime": [], "license": "etalab-2.0", "license_url": "", "maps": ["HG", "Tarn"]}
+  ]
+})";
+
+Date Today()
+{
+  return Date::FromDays(static_cast<int32_t>(base::SecondsSinceEpoch() / kDaySec));
+}
+
+std::string GtfsDate(Date date)
+{
+  char text[16];
+  std::snprintf(text, sizeof(text), "%04u%02u%02u", unsigned(date.m_year), unsigned(date.m_month),
+                unsigned(date.m_day));
+  return text;
+}
+
+class Workspace
+{
+public:
+  Workspace() : m_root(GetPlatform().TmpPathForFile("transit_networks_manager_tests/"))
+  {
+    std::filesystem::remove_all(m_root);
+    TEST(Platform::MkDirRecursively(m_root), (m_root));
+    m_store = base::JoinPath(m_root, "store");
+  }
+
+  ~Workspace() { std::filesystem::remove_all(m_root); }
+
+  std::string const & StoreDir() const { return m_store; }
+
+  std::string Feed(std::string const & name, Date validTo) const
+  {
+    return timetable::tests_support::ZipFeed(m_root, name, timetable::tests_support::MiniFeed(GtfsDate(validTo)));
+  }
+
+private:
+  std::string m_root, m_store;
+};
+
+Item const * FindItem(std::vector<Item> const & items, std::string const & id)
+{
+  for (auto const & item : items)
+    if (item.m_info.m_id == id)
+      return &item;
+  return nullptr;
+}
+
+bool IsBusy(State state)
+{
+  return state == State::Queued || state == State::Working;
+}
+
+// Runs the gui loop until |done| holds after a change.
+void WaitUntil(TransitNetworksManager & manager, std::function<bool(std::vector<Item> const &)> const & done)
+{
+  manager.SetListener([&manager, &done]
+  {
+    if (done(manager.GetItems()))
+      testing::StopEventLoop();
+  });
+  testing::RunEventLoop();
+  manager.SetListener({});
+}
+
+void WaitForIdle(TransitNetworksManager & manager, std::string const & id)
+{
+  WaitUntil(manager, [&id](std::vector<Item> const & items)
+  {
+    auto const * item = FindItem(items, id);
+    return item && !IsBusy(item->m_state);
+  });
+}
+
+UNIT_TEST(TransitNetworksManager_ListsSuggestionsForLocalMaps)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+
+  auto const items = manager.GetItems();
+  TEST_EQUAL(items.size(), 2, ());
+  TEST_EQUAL(items[0].m_info.m_id, "lio", ());
+  TEST_EQUAL(items[1].m_info.m_id, "tisseo", ());
+  for (auto const & item : items)
+  {
+    TEST(item.m_suggested, (item.m_info.m_id));
+    TEST(!item.m_custom, (item.m_info.m_id));
+    TEST_EQUAL(item.m_state, State::NotInstalled, (item.m_info.m_id));
+    TEST_EQUAL(item.m_validTo, Date{}, (item.m_info.m_id));
+  }
+
+  maps = {};
+  TEST(manager.GetItems().empty(), ());
+  TEST(manager.HasSuggestionsFor("HG"), ());
+  TEST(manager.HasSuggestionsFor("Tarn"), ());
+  TEST(!manager.HasSuggestionsFor("Ailleurs"), ());
+}
+
+UNIT_TEST(TransitNetworksManager_InstallReportsStates)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  Date const validTo = Date::FromDays(Today().ToDays() + 60);
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
+  Maps maps = {"HG"};
+  std::vector<State> seen;
+  std::vector<std::thread::id> listenerThreads;
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+
+  manager.SetListener([&]
+  {
+    listenerThreads.push_back(std::this_thread::get_id());
+    auto const items = manager.GetItems();
+    auto const * item = FindItem(items, "tisseo");
+    TEST(item, ());
+    seen.push_back(item->m_state);
+    if (!IsBusy(item->m_state))
+      testing::StopEventLoop();
+  });
+  manager.Install("tisseo");
+  manager.Install("tisseo");
+  manager.Update("tisseo");
+  manager.Remove("tisseo");
+  testing::RunEventLoop();
+  manager.SetListener({});
+
+  TEST_GREATER_OR_EQUAL(seen.size(), 2, (seen));
+  TEST(IsBusy(seen.front()), (seen));
+  TEST_EQUAL(seen.back(), State::Installed, (seen));
+  for (auto const & id : listenerThreads)
+    TEST_EQUAL(id, std::this_thread::get_id(), ());
+  TEST_EQUAL(fetcher.m_downloads, 1, ());
+  TEST_EQUAL(fetcher.m_probes, 0, ());
+
+  auto const items = manager.GetItems();
+  TEST_EQUAL(items.size(), 2, ());
+  TEST_EQUAL(items[0].m_info.m_id, "tisseo", ());
+  TEST_EQUAL(items[0].m_state, State::Installed, ());
+  TEST_EQUAL(items[0].m_lastStatus, InstallStatus::Ok, ());
+  TEST_EQUAL(items[0].m_validTo, validTo, ());
+  TEST(!(items[0].m_validFrom == Date{}), ());
+  TEST(!items[0].m_expired, ());
+  TEST(items[0].m_suggested, ());
+  TEST_EQUAL(items[1].m_info.m_id, "lio", ());
+  TEST_EQUAL(items[1].m_state, State::NotInstalled, ());
+}
+
+UNIT_TEST(TransitNetworksManager_FailureKeepsItemAndStatus)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
+  fetcher.m_downloadFails = true;
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+
+  manager.Install("tisseo");
+  WaitForIdle(manager, "tisseo");
+  {
+    auto const items = manager.GetItems();
+    TEST_EQUAL(items.size(), 2, ());
+    auto const * item = FindItem(items, "tisseo");
+    TEST(item, ());
+    TEST_EQUAL(item->m_state, State::Failed, ());
+    TEST_EQUAL(item->m_lastStatus, InstallStatus::DownloadFailed, ());
+    TEST(item->m_suggested, ());
+    TEST_EQUAL(item->m_validTo, Date{}, ());
+  }
+
+  fetcher.m_downloadFails = false;
+  manager.Install("tisseo");
+  WaitForIdle(manager, "tisseo");
+  auto const * item = FindItem(manager.GetItems(), "tisseo");
+  TEST(item, ());
+  TEST_EQUAL(item->m_state, State::Installed, ());
+  TEST_EQUAL(item->m_lastStatus, InstallStatus::Ok, ());
+  TEST_EQUAL(fetcher.m_downloads, 2, ());
+}
+
+UNIT_TEST(TransitNetworksManager_InstalledNetworkStaysWhenMapIsGone)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+
+  manager.Install("tisseo");
+  WaitForIdle(manager, "tisseo");
+
+  maps = {};
+  {
+    auto const items = manager.GetItems();
+    TEST_EQUAL(items.size(), 1, ());
+    TEST_EQUAL(items[0].m_info.m_id, "tisseo", ());
+    TEST_EQUAL(items[0].m_state, State::Installed, ());
+    TEST(!items[0].m_suggested, ());
+  }
+  TEST(!manager.HasSuggestionsFor("Ailleurs"), ());
+
+  manager.Remove("tisseo");
+  WaitUntil(manager, [](std::vector<Item> const & items) { return items.empty(); });
+  TEST(!Platform::IsFileExistsByFullPath(base::JoinPath(ws.StoreDir(), "tisseo.cmtt")), ());
+}
+
+UNIT_TEST(TransitNetworksManager_CheckUpdatesSync)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  Date const validTo = Date::FromDays(Today().ToDays() + 60);
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
+  fetcher.m_remotes[kLioUrl] = {ws.Feed("lio", validTo), "etag:1"};
+
+  uint64_t const now = base::SecondsSinceEpoch();
+  {
+    timetable::NetworkDirectory directory;
+    TEST(directory.Load(kDirectoryJson), ());
+    timetable::NetworkStore store(ws.StoreDir(), fetcher);
+    TEST_EQUAL(store.Install(*directory.Find("tisseo"), now - 8 * kDaySec).m_status, InstallStatus::Ok, ());
+    TEST_EQUAL(store.Install(*directory.Find("lio"), now - kDaySec / 2).m_status, InstallStatus::Ok, ());
+  }
+  fetcher.m_remotes[kTisseoUrl].m_signature = "etag:2";
+  fetcher.m_remotes[kLioUrl].m_signature = "etag:2";
+  int const downloadsBefore = fetcher.m_downloads;
+
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+
+  size_t updated = 0;
+  std::thread([&] { updated = manager.CheckUpdatesSync(); }).join();
+  TEST_EQUAL(updated, 1, ());
+  TEST_EQUAL(fetcher.m_downloads - downloadsBefore, 1, ());
+
+  WaitUntil(manager, [](std::vector<Item> const & items)
+  {
+    auto const * item = FindItem(items, "tisseo");
+    return item && item->m_state == State::Installed;
+  });
+  TEST_EQUAL(manager.GetItems().size(), 2, ());
+  TEST(!manager.HasSuggestionsFor("HG"), ("Every network of the map is installed"));
+
+  std::thread([&] { updated = manager.CheckUpdatesSync(); }).join();
+  TEST_EQUAL(updated, 0, ());
+  TEST_EQUAL(fetcher.m_downloads - downloadsBefore, 1, ());
+}
+
+UNIT_TEST(TransitNetworksManager_AddCustom)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  std::string const customUrl = "https://example.org/custom.zip";
+  fetcher.m_remotes[customUrl] = {ws.Feed("custom", Date{2026, 12, 15}), "etag:1"};
+  Maps maps;
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+
+  std::string const badId = timetable::CustomNetworkId("ftp://x");
+  manager.AddCustom("ftp://x");
+  WaitForIdle(manager, badId);
+  {
+    auto const items = manager.GetItems();
+    TEST_EQUAL(items.size(), 1, ());
+    TEST_EQUAL(items[0].m_state, State::Failed, ());
+    TEST_EQUAL(items[0].m_lastStatus, InstallStatus::InvalidUrl, ());
+    TEST(items[0].m_custom, ());
+  }
+  manager.Remove(badId);
+  TEST(manager.GetItems().empty(), ());
+
+  std::string const id = timetable::CustomNetworkId(customUrl);
+  manager.AddCustom(customUrl);
+  WaitForIdle(manager, id);
+  auto const items = manager.GetItems();
+  TEST_EQUAL(items.size(), 1, ());
+  TEST_EQUAL(items[0].m_info.m_id, id, ());
+  TEST_EQUAL(items[0].m_info.m_name, "Mini", ());
+  TEST_EQUAL(items[0].m_state, State::Installed, ());
+  TEST(items[0].m_custom, ());
+  TEST(!items[0].m_suggested, ());
+  TEST(items[0].m_expired, ());
+}
+}  // namespace transit_networks_manager_tests

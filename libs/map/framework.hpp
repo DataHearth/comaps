@@ -16,6 +16,7 @@
 #include "map/track_statistics.hpp"
 #include "map/traffic_manager.hpp"
 #include "map/transit/transit_reader.hpp"
+#include "map/transit_networks_manager.hpp"
 
 #include "drape_frontend/base_renderer.hpp"
 #include "drape_frontend/drape_api.hpp"
@@ -45,6 +46,8 @@
 #include "storage/downloading_policy.hpp"
 #include "storage/storage.hpp"
 #include "storage/storage_defines.hpp"
+
+#include "timetable/http_fetcher.hpp"
 
 #include "platform/location.hpp"
 #include "platform/platform.hpp"
@@ -241,6 +244,10 @@ protected:
 
   TrafficManager m_trafficManager;
 
+  // Declared after |m_storage| and |m_transitFetcher|, which the manager uses until it is destroyed.
+  timetable::HttpFetcher m_transitFetcher;
+  TransitNetworksManager m_transitNetworks;
+
   /// This function will be called by m_storage when latest local files
   /// is downloaded.
   void OnCountryFileDownloaded(storage::CountryId const & countryId, storage::LocalFilePtr const localFile);
@@ -391,6 +398,7 @@ public:
 
   storage::Storage & GetStorage() { return m_storage; }
   storage::Storage const & GetStorage() const { return m_storage; }
+  TransitNetworksManager & GetTransitNetworks() { return m_transitNetworks; }
   search::DisplayedCategories const & GetDisplayedCategories();
   storage::CountryInfoReader const & GetCountryInfoGetter() { return *m_infoGetter; }
   StorageDownloadingPolicy & GetDownloadingPolicy() { return m_storageDownloadingPolicy; }

@@ -1,0 +1,321 @@
+#include "map/transit_networks_manager.hpp"
+
+#include "platform/platform.hpp"
+
+#include "base/assert.hpp"
+#include "base/logging.hpp"
+#include "base/string_utils.hpp"
+#include "base/timer.hpp"
+
+#include <algorithm>
+#include <utility>
+
+namespace
+{
+uint64_t constexpr kTransitSecondsPerDay = 24 * 60 * 60;
+
+bool IsSuccess(timetable::InstallStatus status)
+{
+  return status == timetable::InstallStatus::Ok || status == timetable::InstallStatus::UpToDate;
+}
+
+void SortByName(std::vector<TransitNetworksManager::Item> & items)
+{
+  std::stable_sort(items.begin(), items.end(), [](auto const & a, auto const & b)
+  { return strings::MakeLowerCase(a.m_info.m_name) < strings::MakeLowerCase(b.m_info.m_name); });
+}
+}  // namespace
+
+TransitNetworksManager::TransitNetworksManager(std::string storeDir, std::string const & directoryJson,
+                                               timetable::Fetcher & fetcher, LocalMapsFn localMaps)
+  : m_localMaps(std::move(localMaps))
+  , m_worker(std::make_shared<Worker>(std::move(storeDir), fetcher))
+  , m_installed(m_worker->m_store.Installed())
+{
+  if (!m_directory.Load(directoryJson))
+    LOG(LWARNING, ("Unusable transit network directory; only networks added by address will work"));
+}
+
+TransitNetworksManager::~TransitNetworksManager()
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  // Cleared before taking the lock: a task that takes it afterwards sees the flag and returns.
+  m_worker->m_alive = false;
+  std::lock_guard lock(m_worker->m_mutex);
+}
+
+std::vector<TransitNetworksManager::Item> TransitNetworksManager::GetItems() const
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+
+  auto const today = timetable::Date::FromDays(static_cast<int32_t>(base::SecondsSinceEpoch() / kTransitSecondsPerDay));
+  auto const suggestions = m_directory.ForMaps(m_localMaps());
+  auto const isSuggested = [&suggestions](std::string const & id)
+  {
+    return std::any_of(suggestions.begin(), suggestions.end(), [&id](auto const * info) { return info->m_id == id; });
+  };
+  auto const applyStatus = [this](Item & item)
+  {
+    auto const it = m_status.find(item.m_info.m_id);
+    if (it == m_status.end())
+      return;
+    item.m_state = it->second.m_state;
+    item.m_lastStatus = it->second.m_lastStatus;
+  };
+
+  std::vector<Item> installed;
+  for (auto const & network : m_installed)
+  {
+    Item item;
+    item.m_info = network.m_info;
+    item.m_state = State::Installed;
+    item.m_custom = network.m_custom;
+    item.m_suggested = isSuggested(network.m_info.m_id);
+    item.m_validFrom = network.m_validFrom;
+    item.m_validTo = network.m_validTo;
+    item.m_expired = network.m_validTo != timetable::Date{} && network.m_validTo < today;
+    applyStatus(item);
+    installed.push_back(std::move(item));
+  }
+
+  std::vector<Item> others;
+  auto const addOther = [&](timetable::NetworkInfo const & info, bool custom, bool suggested)
+  {
+    if (FindInstalled(info.m_id))
+      return;
+    Item item;
+    item.m_info = info;
+    item.m_custom = custom;
+    item.m_suggested = suggested;
+    applyStatus(item);
+    others.push_back(std::move(item));
+  };
+  for (auto const * info : suggestions)
+    addOther(*info, false /* custom */, true /* suggested */);
+  // A network the user acted on stays visible even when no present map suggests it.
+  for (auto const & [id, status] : m_status)
+    if (auto const * info = m_directory.Find(id); info && !isSuggested(id))
+      addOther(*info, false /* custom */, false /* suggested */);
+  for (auto const & [id, info] : m_customRequests)
+    addOther(info, true /* custom */, false /* suggested */);
+
+  SortByName(installed);
+  SortByName(others);
+  installed.insert(installed.end(), std::make_move_iterator(others.begin()), std::make_move_iterator(others.end()));
+  return installed;
+}
+
+bool TransitNetworksManager::HasSuggestionsFor(std::string const & mapName) const
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  auto const suggestions = m_directory.ForMaps({mapName});
+  return std::any_of(suggestions.begin(), suggestions.end(),
+                     [this](auto const * info) { return !FindInstalled(info->m_id); });
+}
+
+void TransitNetworksManager::Install(std::string const & id)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  if (IsBusy(id))
+    return;
+
+  auto const * installed = FindInstalled(id);
+  if (auto const it = m_customRequests.find(id); it != m_customRequests.end())
+    return AddCustom(it->second.m_url);
+  if (installed && installed->m_custom)
+    return AddCustom(installed->m_info.m_url);
+
+  auto const * info = m_directory.Find(id);
+  if (!info && installed)
+    info = &installed->m_info;
+  if (!info)
+  {
+    LOG(LWARNING, ("Unknown transit network", id));
+    return;
+  }
+
+  Run(id, [info = *info](timetable::NetworkStore & store, uint64_t nowSec) { return store.Install(info, nowSec); });
+}
+
+void TransitNetworksManager::Update(std::string const & id)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  if (IsBusy(id))
+    return;
+  if (!FindInstalled(id))
+  {
+    LOG(LWARNING, ("Transit network", id, "is not installed"));
+    return;
+  }
+
+  Run(id, [id](timetable::NetworkStore & store, uint64_t nowSec) { return store.Update(id, nowSec); });
+}
+
+void TransitNetworksManager::Remove(std::string const & id)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  if (IsBusy(id))
+    return;
+
+  if (!FindInstalled(id))
+  {
+    bool const erased = m_status.erase(id) + m_customRequests.erase(id) > 0;
+    if (erased)
+      Notify();
+    return;
+  }
+
+  Run(id, [id](timetable::NetworkStore & store, uint64_t)
+  {
+    timetable::InstallResult result;
+    result.m_id = id;
+    if (store.Find(id) && !store.Remove(id))
+      result.m_status = timetable::InstallStatus::SaveFailed;
+    return result;
+  });
+}
+
+void TransitNetworksManager::AddCustom(std::string const & gtfsUrl)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  std::string url = gtfsUrl;
+  strings::Trim(url);
+
+  // The store turns an address that is already installed, from the directory or not, into an update of it.
+  auto const sameUrl = std::find_if(m_installed.begin(), m_installed.end(),
+                                    [&url](auto const & network) { return network.m_info.m_url == url; });
+  bool const installed = sameUrl != m_installed.end();
+  std::string const id = installed ? sameUrl->m_info.m_id : timetable::CustomNetworkId(url);
+  if (IsBusy(id))
+    return;
+
+  if (!installed)
+  {
+    timetable::NetworkInfo info;
+    info.m_id = id;
+    info.m_name = url;
+    info.m_format = "gtfs";
+    info.m_url = url;
+    m_customRequests[id] = std::move(info);
+  }
+
+  Run(id, [url](timetable::NetworkStore & store, uint64_t nowSec) { return store.AddCustom(url, nowSec); });
+}
+
+size_t TransitNetworksManager::CheckUpdatesSync()
+{
+  std::vector<std::string> due;
+  {
+    std::lock_guard lock(m_worker->m_mutex);
+    auto const nowSec = base::SecondsSinceEpoch();
+    for (auto const & network : m_worker->m_store.Installed())
+      if (timetable::NetworkStore::IsCheckDue(network, nowSec))
+        due.push_back(network.m_info.m_id);
+  }
+
+  size_t reinstalled = 0;
+  for (auto const & id : due)
+  {
+    // One lock per network lets the operations requested meanwhile from the gui run between two updates.
+    std::lock_guard lock(m_worker->m_mutex);
+    auto const result = m_worker->m_store.Update(id, base::SecondsSinceEpoch());
+    LOG(LINFO, ("Transit network", id, "checked:", result.m_status));
+    if (result.m_status == timetable::InstallStatus::Ok)
+      ++reinstalled;
+    PostToGui([this, installed = m_worker->m_store.Installed()]() mutable
+    {
+      m_installed = std::move(installed);
+      Notify();
+    });
+  }
+  return reinstalled;
+}
+
+void TransitNetworksManager::SetListener(Listener listener)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  m_listener = std::move(listener);
+}
+
+bool TransitNetworksManager::IsBusy(std::string const & id) const
+{
+  auto const it = m_status.find(id);
+  return it != m_status.end() && (it->second.m_state == State::Queued || it->second.m_state == State::Working);
+}
+
+timetable::InstalledNetwork const * TransitNetworksManager::FindInstalled(std::string const & id) const
+{
+  auto const it = std::find_if(m_installed.begin(), m_installed.end(),
+                               [&id](auto const & network) { return network.m_info.m_id == id; });
+  return it == m_installed.end() ? nullptr : &*it;
+}
+
+void TransitNetworksManager::Run(std::string const & id, Operation operation)
+{
+  m_status[id].m_state = State::Queued;
+  Notify();
+
+  GetPlatform().RunTask(Platform::Thread::Background, [this, worker = m_worker, id, operation = std::move(operation)]
+  {
+    std::lock_guard lock(worker->m_mutex);
+    // While the flag holds under the lock, the destructor is blocked and |this| stays valid.
+    if (!worker->m_alive)
+      return;
+
+    PostToGui([this, id] { OnStarted(id); });
+    auto const result = operation(worker->m_store, base::SecondsSinceEpoch());
+    PostToGui([this, id, status = result.m_status, installed = worker->m_store.Installed()]() mutable
+    { OnFinished(id, status, std::move(installed)); });
+  });
+}
+
+void TransitNetworksManager::PostToGui(std::function<void()> task)
+{
+  GetPlatform().RunTask(Platform::Thread::Gui, [worker = m_worker, task = std::move(task)]
+  {
+    if (worker->m_alive)
+      task();
+  });
+}
+
+void TransitNetworksManager::OnStarted(std::string const & id)
+{
+  m_status[id].m_state = State::Working;
+  Notify();
+}
+
+void TransitNetworksManager::OnFinished(std::string const & id, timetable::InstallStatus status,
+                                        std::vector<timetable::InstalledNetwork> installed)
+{
+  m_installed = std::move(installed);
+  bool const success = IsSuccess(status);
+  if (success)
+    m_customRequests.erase(id);
+
+  if (success && !FindInstalled(id))
+    m_status.erase(id);
+  else
+    m_status[id] = {success ? State::Installed : State::Failed, status};
+  Notify();
+}
+
+void TransitNetworksManager::Notify() const
+{
+  // A copy, since the listener may replace itself.
+  if (auto const listener = m_listener)
+    listener();
+}
+
+std::string DebugPrint(TransitNetworksManager::State state)
+{
+  using State = TransitNetworksManager::State;
+  switch (state)
+  {
+  case State::NotInstalled: return "NotInstalled";
+  case State::Queued: return "Queued";
+  case State::Working: return "Working";
+  case State::Installed: return "Installed";
+  case State::Failed: return "Failed";
+  }
+  UNREACHABLE();
+}

@@ -169,6 +169,32 @@ bool ParseSetGpsTrackMinAccuracyCommand(string const & query)
   GpsTrackFilter::StoreMinHorizontalAccuracy(value);
   return true;
 }
+
+vector<string> LocalMapNames(Storage const & storage)
+{
+  vector<LocalFilePtr> localMaps;
+  storage.GetLocalMaps(localMaps);
+  vector<string> names;
+  names.reserve(localMaps.size());
+  for (auto const & localMap : localMaps)
+    names.push_back(localMap->GetCountryName());
+  return names;
+}
+
+string ReadTransitNetworkDirectory()
+{
+  try
+  {
+    string json;
+    GetPlatform().GetReader("transit_networks.json")->ReadAsString(json);
+    return json;
+  }
+  catch (RootException const & e)
+  {
+    LOG(LWARNING, ("Cannot read the transit network directory:", e.Msg()));
+    return {};
+  }
+}
 }  // namespace
 
 pair<MwmSet::MwmId, MwmSet::RegResult> Framework::RegisterMap(LocalCountryFile const & file)
@@ -337,6 +363,8 @@ Framework::Framework(FrameworkParams const & params, bool loadMaps)
                      static_cast<RoutingManager::Delegate &>(*this))
   , m_trafficManager(bind(&Framework::GetMwmsByRect, this, _1, false /* rough */), kMaxTrafficCacheSizeBytes,
                      m_routingManager.RoutingSession())
+  , m_transitNetworks(GetPlatform().WritableDir() + "timetables/", ReadTransitNetworkDirectory(), m_transitFetcher,
+                      [this] { return LocalMapNames(m_storage); })
   , m_lastReportedCountry(kInvalidCountryId)
   , m_popularityLoader(m_featuresFetcher.GetDataSource(), POPULARITY_RANKS_FILE_TAG)
   , m_reviewsLoader(std::make_unique<reviews::Loader>(m_featuresFetcher.GetDataSource()))

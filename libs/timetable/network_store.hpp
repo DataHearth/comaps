@@ -31,6 +31,9 @@ public:
 std::string MakeSignature(std::string const & etag, std::string const & lastModified, std::string const & requestedUrl,
                           std::string const & receivedUrl);
 
+// Id under which AddCustom installs |gtfsUrl|.
+std::string CustomNetworkId(std::string const & gtfsUrl);
+
 struct InstalledNetwork
 {
   NetworkInfo m_info;
