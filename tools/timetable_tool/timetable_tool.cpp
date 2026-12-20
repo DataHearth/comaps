@@ -4,18 +4,39 @@
 #include "timetable/stop_locator.hpp"
 #include "timetable/timetable_serdes.hpp"
 
+#include "indexer/classificator.hpp"
+#include "indexer/classificator_loader.hpp"
+#include "indexer/feature.hpp"
+#include "indexer/feature_algo.hpp"
+#include "indexer/feature_processor.hpp"
+#include "indexer/ftypes_matcher.hpp"
+#include "indexer/search_string_utils.hpp"
+
 #include "coding/zip_reader.hpp"
 
+#include "geometry/distance_on_sphere.hpp"
+#include "geometry/mercator.hpp"
+
+#include "i18n/localisation.hpp"
+
 #include "base/exception.hpp"
+#include "base/file_name_utils.hpp"
+#include "base/string_utils.hpp"
+
+#include "defines.hpp"
 
 #include <sys/resource.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -25,7 +46,8 @@ int Usage()
 {
   std::cerr << "Usage:\n"
                "  timetable_tool import <gtfs.zip> <output.cmtt>\n"
-               "  timetable_tool departures <file.cmtt> <lat> <lon> <radius_m> <YYYYMMDD> <HH:MM>\n";
+               "  timetable_tool departures <file.cmtt> <lat> <lon> <radius_m> <YYYYMMDD> <HH:MM>\n"
+               "  timetable_tool match <mwm_dir> <map_name> <file.cmtt> <output.csv>\n";
   return 2;
 }
 
@@ -109,6 +131,167 @@ int PrintDepartures(std::string const & path, double lat, double lon, double rad
   }
   return 0;
 }
+
+std::string NormalizeName(std::string_view name)
+{
+  std::string result;
+  for (auto const & token : search::NormalizeAndTokenizeString(name))
+    result += strings::ToUtf8(token);
+  return result;
+}
+
+std::string CsvField(std::string const & value)
+{
+  if (value.find_first_of(",\"\n\r") == std::string::npos)
+    return value;
+  std::string quoted = "\"";
+  for (char const c : value)
+  {
+    if (c == '"')
+      quoted += '"';
+    quoted += c;
+  }
+  return quoted + '"';
+}
+
+struct MatchStats
+{
+  size_t m_objects = 0;
+  size_t m_matched = 0;
+  size_t m_nameDiffers = 0;
+  size_t m_inCoverage = 0;
+  size_t m_matchedInCoverage = 0;
+  std::vector<double> m_distances;
+};
+
+double Percent(size_t part, size_t whole)
+{
+  return whole == 0 ? 0.0 : 100.0 * part / whole;
+}
+
+int Match(std::string const & mwmDir, std::string const & mapName, std::string const & ttPath,
+          std::string const & csvPath)
+{
+  double constexpr kStopRadiusM = 50.0;
+  double constexpr kStationRadiusM = 150.0;
+  double constexpr kCoverageRadiusM = 1000.0;
+
+  Timetable tt;
+  auto const status = LoadFromFile(ttPath, tt);
+  if (status != LoadStatus::Ok)
+  {
+    std::cerr << "Cannot load " << ttPath << ": " << DebugPrint(status) << '\n';
+    return 1;
+  }
+
+  try
+  {
+    classificator::Load();
+  }
+  catch (RootException const & e)
+  {
+    std::cerr << "Cannot load the classificator from the resources directory: " << e.Msg() << '\n';
+    return 1;
+  }
+
+  std::ofstream csv(csvPath);
+  if (!csv)
+  {
+    std::cerr << "Cannot write " << csvPath << '\n';
+    return 1;
+  }
+  csv << "type,map_name,lat,lon,gtfs_stops,nearest_distance_m,nearest_name\n";
+
+  auto const & stops = tt.Stops();
+  StopLocator const locator(tt);
+  std::vector<bool> reached(stops.size(), false);
+  std::map<std::string, MatchStats> statsByType;
+
+  auto const & stopChecker = ftypes::IsPublicTransportStopChecker::Instance();
+  // IsRailwayStationChecker compares types truncated to two levels, so it also covers railway-station-subway.
+  auto const & stationChecker = ftypes::IsRailwayStationChecker::Instance();
+
+  std::string const mapPath = base::JoinPath(mwmDir, mapName + DATA_FILE_EXTENSION);
+  try
+  {
+    feature::ForEachFeature(mapPath, [&](FeatureType & f, uint32_t)
+    {
+      uint32_t stationType = 0, stopType = 0;
+      f.ForEachType([&](uint32_t type)
+      {
+        if (stationType == 0 && stationChecker(type))
+          stationType = type;
+        else if (stopType == 0 && stopChecker(type))
+          stopType = type;
+      });
+      if (stationType == 0 && stopType == 0)
+        return;
+
+      double const radiusM = stationType != 0 ? kStationRadiusM : kStopRadiusM;
+      std::string const type = classif().GetReadableObjectName(stationType != 0 ? stationType : stopType);
+      std::string const name(f.GetName(localisation::kDefaultNameIndex));
+      ms::LatLon const pos = mercator::ToLatLon(feature::GetCenter(f));
+
+      auto const found = locator.FindNear(pos, radiusM);
+      auto & stats = statsByType[type];
+      ++stats.m_objects;
+      bool const inCoverage = !locator.FindNear(pos, kCoverageRadiusM).empty();
+      if (inCoverage)
+        ++stats.m_inCoverage;
+
+      csv << CsvField(type) << ',' << CsvField(name) << ',' << strings::to_string_dac(pos.m_lat, 6) << ','
+          << strings::to_string_dac(pos.m_lon, 6) << ',' << found.size();
+      if (found.empty())
+      {
+        csv << ",,\n";
+        return;
+      }
+
+      Stop const & nearest = stops[found.front()];
+      double const distanceM = ms::DistanceOnEarth(pos, nearest.m_pos);
+      csv << ',' << strings::to_string_dac(distanceM, 1) << ',' << CsvField(nearest.m_name) << '\n';
+
+      ++stats.m_matched;
+      if (inCoverage)
+        ++stats.m_matchedInCoverage;
+      if (NormalizeName(name) != NormalizeName(nearest.m_name))
+        ++stats.m_nameDiffers;
+      stats.m_distances.push_back(distanceM);
+      for (StopIdx const stop : found)
+        reached[stop] = true;
+    });
+  }
+  catch (RootException const & e)
+  {
+    std::cerr << "Cannot read map " << mapPath << ": " << e.Msg() << '\n';
+    return 1;
+  }
+
+  csv.close();
+  if (!csv)
+  {
+    std::cerr << "Cannot write " << csvPath << '\n';
+    return 1;
+  }
+
+  for (auto & [type, stats] : statsByType)
+  {
+    double median = 0.0;
+    if (!stats.m_distances.empty())
+    {
+      auto const mid = stats.m_distances.begin() + stats.m_distances.size() / 2;
+      std::nth_element(stats.m_distances.begin(), mid, stats.m_distances.end());
+      median = *mid;
+    }
+    std::cout << type << ": objects " << stats.m_objects << ", matched " << Percent(stats.m_matched, stats.m_objects)
+              << "%, name differs " << Percent(stats.m_nameDiffers, stats.m_matched) << "% of matched, median distance "
+              << median << " m, within " << kCoverageRadiusM << " m of a GTFS stop " << stats.m_inCoverage
+              << ", matched among them " << Percent(stats.m_matchedInCoverage, stats.m_inCoverage) << "%\n";
+  }
+  std::cout << "GTFS stops never reached: " << std::count(reached.begin(), reached.end(), false) << " of "
+            << stops.size() << '\n';
+  return 0;
+}
 }  // namespace
 
 int main(int argc, char ** argv)
@@ -117,5 +300,7 @@ int main(int argc, char ** argv)
     return Import(argv[2], argv[3]);
   if (argc == 8 && std::string(argv[1]) == "departures")
     return PrintDepartures(argv[2], std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]), argv[6], argv[7]);
+  if (argc == 6 && std::string(argv[1]) == "match")
+    return Match(argv[2], argv[3], argv[4], argv[5]);
   return Usage();
 }

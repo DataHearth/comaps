@@ -9,5 +9,7 @@ target_link_libraries(${PROJECT_NAME}
     base
     coding
     geometry
+    i18n
+    indexer
     timetable
 )
