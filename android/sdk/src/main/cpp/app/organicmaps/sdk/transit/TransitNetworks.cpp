@@ -60,6 +60,12 @@ JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nati
   return static_cast<jboolean>(Manager().HasSuggestionsFor(jni::ToNativeString(env, countryId)));
 }
 
+JNIEXPORT jobjectArray JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nativeTakeRemovedWithMaps(JNIEnv * env,
+                                                                                                          jclass)
+{
+  return jni::ToJavaStringArray(env, Manager().TakeRemovedWithMaps());
+}
+
 JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nativeInstall(JNIEnv * env, jclass, jstring id)
 {
   Manager().Install(jni::ToNativeString(env, id));

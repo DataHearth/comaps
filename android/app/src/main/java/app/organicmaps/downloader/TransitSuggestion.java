@@ -2,6 +2,7 @@ package app.organicmaps.downloader;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.text.TextUtils;
 import android.view.View;
 import androidx.annotation.NonNull;
 import app.organicmaps.R;
@@ -35,6 +36,16 @@ final class TransitSuggestion
                && TransitNetworks.nativeHasSuggestionsFor(item.countryId))
         show(activity, anchor, item.countryId);
     }
+  }
+
+  static void showRemovedWithMaps(@NonNull View anchor)
+  {
+    final String[] names = TransitNetworks.nativeTakeRemovedWithMaps();
+    if (names.length == 0)
+      return;
+    final String message =
+        anchor.getResources().getString(R.string.transit_networks_removed_with_map, TextUtils.join(", ", names));
+    Snackbar.make(anchor, message, Snackbar.LENGTH_LONG).show();
   }
 
   private static void show(@NonNull Activity activity, @NonNull View anchor, @NonNull String countryId)

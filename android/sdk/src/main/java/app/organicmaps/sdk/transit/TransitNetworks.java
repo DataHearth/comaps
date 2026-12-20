@@ -22,6 +22,9 @@ public final class TransitNetworks
   public static native void nativeRemove(@NonNull String id);
   /// An empty name gives the network back the name of its feed.
   public static native void nativeRename(@NonNull String id, @NonNull String name);
+  /// Names of the networks removed along with deleted maps since the last call.
+  @NonNull
+  public static native String[] nativeTakeRemovedWithMaps();
   public static native void nativeAddCustom(@NonNull String gtfsUrl);
   public static native int nativeCheckUpdatesSync();
   public static native void nativeSetListener(@Nullable Listener listener);

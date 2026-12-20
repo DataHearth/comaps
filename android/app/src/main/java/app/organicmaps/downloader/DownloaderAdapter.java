@@ -162,6 +162,7 @@ class DownloaderAdapter extends RecyclerView.Adapter<DownloaderAdapter.ViewHolde
     }
     deleteNode(item);
     refreshData();
+    TransitSuggestion.showRemovedWithMaps(mRecycler);
   }
 
   private record PathEntry(CountryItem item, boolean myMapsMode, int topPosition, int topOffset)
