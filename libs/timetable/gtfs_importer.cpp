@@ -1,0 +1,544 @@
+#include "timetable/gtfs_importer.hpp"
+
+#include "timetable/csv_stream.hpp"
+#include "timetable/date.hpp"
+#include "timetable/timetable_builder.hpp"
+
+#include "base/assert.hpp"
+#include "base/string_utils.hpp"
+
+#include <algorithm>
+#include <limits>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <tuple>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+namespace timetable
+{
+namespace
+{
+constexpr uint32_t kNoTime = std::numeric_limits<uint32_t>::max();
+
+// The fallback for ungrouped stop_times.txt holds every row of the file at once.
+struct RawStopTime
+{
+  uint32_t m_trip;
+  uint32_t m_sequence;
+  uint32_t m_stop : 31;
+  uint32_t m_noPickup : 1;
+  uint32_t m_arrival;
+  uint32_t m_departure;
+};
+static_assert(sizeof(RawStopTime) == 20);
+
+struct StringHash
+{
+  using is_transparent = void;
+  size_t operator()(std::string_view s) const { return std::hash<std::string_view>{}(s); }
+};
+
+template <typename T>
+using IdMap = std::unordered_map<std::string, T, StringHash, std::equal_to<>>;
+
+struct TripInfo
+{
+  std::string m_id, m_headsign;
+  RouteIdx m_route;
+  ServiceIdx m_service;
+};
+
+struct Frequency
+{
+  uint32_t m_startSec, m_endSec, m_headwaySec;
+};
+
+class Row
+{
+public:
+  Row(std::vector<std::string_view> const & fields, std::vector<int> const & columns)
+    : m_fields(fields)
+    , m_columns(columns)
+  {}
+
+  // Empty if the column is absent from the file.
+  std::string_view operator[](size_t column) const
+  {
+    int const idx = m_columns[column];
+    return idx < 0 ? std::string_view() : m_fields[idx];
+  }
+
+private:
+  std::vector<std::string_view> const & m_fields;
+  std::vector<int> const & m_columns;
+};
+
+// false if |file| is absent. The first |required| |columns| must be in the file, otherwise |report| gets
+// MissingColumn and no row is delivered.
+bool ReadTable(GtfsSource & source, std::string const & file, std::vector<std::string_view> const & columns,
+               size_t required, std::function<void(Row const &)> const & onRow, ImportReport & report)
+{
+  std::vector<int> indices;
+  bool missingColumn = false;
+  CsvStream csv([&](std::vector<std::string_view> const & fields)
+  {
+    if (indices.empty())
+    {
+      for (auto const column : columns)
+        indices.push_back(csv.ColumnIndex(column));
+      for (size_t i = 0; i < required && !missingColumn; ++i)
+      {
+        if (indices[i] < 0)
+        {
+          missingColumn = true;
+          report.m_status = ImportReport::Status::MissingColumn;
+          report.m_detail = file + ":" + std::string(columns[i]);
+        }
+      }
+    }
+    if (!missingColumn)
+      onRow(Row(fields, indices));
+  });
+
+  if (!source.Read(file, [&csv](char const * data, size_t size) { csv.Feed(data, size); }))
+    return false;
+  csv.Finish();
+  return true;
+}
+
+std::optional<uint32_t> ParseOptionalTime(std::string_view s)
+{
+  if (s.empty())
+    return kNoTime;
+  return ParseGtfsTime(s);
+}
+
+uint32_t ParseColor(std::string_view s, uint32_t defaultColor)
+{
+  uint32_t color;
+  if (s.size() != 6 || !strings::to_uint(s, color, 16))
+    return defaultColor;
+  return color;
+}
+
+// Fills missing times by linear interpolation over the stop count. false if the first or last stop has no time,
+// or if time goes backwards.
+bool FillTimes(std::span<RawStopTime> rows)
+{
+  for (auto & r : rows)
+  {
+    if (r.m_arrival == kNoTime)
+      r.m_arrival = r.m_departure;
+    if (r.m_departure == kNoTime)
+      r.m_departure = r.m_arrival;
+  }
+  if (rows.front().m_arrival == kNoTime || rows.back().m_arrival == kNoTime)
+    return false;
+
+  size_t prev = 0;
+  for (size_t i = 0; i < rows.size(); ++i)
+  {
+    if (rows[i].m_arrival == kNoTime)
+      continue;
+    if (rows[i].m_departure < rows[i].m_arrival)
+      return false;
+    if (i == 0)
+      continue;
+
+    uint32_t const from = rows[prev].m_departure;
+    uint32_t const to = rows[i].m_arrival;
+    if (to < from)
+      return false;
+    for (size_t k = prev + 1; k < i; ++k)
+    {
+      rows[k].m_arrival = rows[k].m_departure =
+          from + static_cast<uint32_t>(static_cast<uint64_t>(to - from) * (k - prev) / (i - prev));
+    }
+    prev = i;
+  }
+  return true;
+}
+
+class Importer
+{
+public:
+  explicit Importer(GtfsSource & source) : m_source(source) {}
+
+  ImportReport Run(Timetable & out)
+  {
+    ReadAgency();
+    if (!ReadStops() || !ReadRoutes() || !ReadCalendars() || !ReadTrips() || !ReadFrequencies() || !ReadStopTimes())
+      return m_report;
+
+    Timetable tt = m_builder.Build();
+    if (tt.PatternCount() == 0)
+      m_report.m_status = ImportReport::Status::NoTrips;
+    else
+      out = std::move(tt);
+    return m_report;
+  }
+
+private:
+  bool Read(std::string const & file, std::vector<std::string_view> const & columns, size_t required,
+            std::function<void(Row const &)> const & onRow)
+  {
+    if (!ReadTable(m_source, file, columns, required, onRow, m_report))
+    {
+      m_report.m_status = ImportReport::Status::MissingFile;
+      m_report.m_detail = file;
+    }
+    return m_report.m_status == ImportReport::Status::Ok;
+  }
+
+  void ReadAgency()
+  {
+    bool first = true;
+    // Optional file: its absence is not an error.
+    ReadTable(m_source, "agency.txt", {"agency_name", "agency_timezone"}, 0, [&](Row const & row)
+    {
+      if (first)
+        m_builder.SetAgency(std::string(row[0]), std::string(row[1]));
+      first = false;
+    }, m_report);
+  }
+
+  bool ReadStops()
+  {
+    std::vector<std::string> parents;
+    bool const ok =
+        Read("stops.txt", {"stop_id", "stop_lat", "stop_lon", "stop_name", "parent_station"}, 3, [&](Row const & row)
+    {
+      double lat, lon;
+      if (!strings::to_double(row[1], lat) || !strings::to_double(row[2], lon))
+        return;
+      m_stopIdx.emplace(row[0], static_cast<StopIdx>(m_stops.size()));
+      m_stops.push_back({std::string(row[0]), std::string(row[3]), ms::LatLon(lat, lon), kInvalidIdx});
+      parents.emplace_back(row[4]);
+    });
+    if (!ok)
+      return false;
+
+    for (size_t i = 0; i < m_stops.size(); ++i)
+    {
+      if (auto const it = m_stopIdx.find(parents[i]); it != m_stopIdx.end())
+        m_stops[i].m_parent = it->second;
+      m_builder.AddStop(m_stops[i]);
+    }
+    return true;
+  }
+
+  bool ReadRoutes()
+  {
+    return Read("routes.txt",
+                {"route_id", "route_short_name", "route_long_name", "route_type", "route_color", "route_text_color"}, 1,
+                [&](Row const & row)
+    {
+      Route route;
+      route.m_id = row[0];
+      route.m_shortName = row[1];
+      route.m_longName = row[2];
+      uint16_t type;
+      if (strings::to_uint(row[3], type))
+        route.m_type = type;
+      route.m_color = ParseColor(row[4], route.m_color);
+      route.m_textColor = ParseColor(row[5], route.m_textColor);
+      m_routeIdx.emplace(route.m_id, m_builder.AddRoute(route));
+    });
+  }
+
+  ServiceIdx GetService(std::string_view id)
+  {
+    if (auto const it = m_serviceIdx.find(id); it != m_serviceIdx.end())
+      return it->second;
+    std::string key(id);
+    auto const service = m_builder.AddService(key);
+    m_serviceIdx.emplace(std::move(key), service);
+    return service;
+  }
+
+  bool ReadCalendars()
+  {
+    // service_id, then monday ... sunday, matching Date::Weekday().
+    bool const haveCalendar = ReadTable(m_source, "calendar.txt",
+                                        {"service_id", "monday", "tuesday", "wednesday", "thursday", "friday",
+                                         "saturday", "sunday", "start_date", "end_date"},
+                                        10, [&](Row const & row)
+    {
+      auto const from = ParseGtfsDate(row[8]);
+      auto const to = ParseGtfsDate(row[9]);
+      if (!from || !to)
+        return;
+      auto const service = GetService(row[0]);
+      for (int32_t day = from->ToDays(); day <= to->ToDays(); ++day)
+      {
+        Date const date = Date::FromDays(day);
+        if (row[1 + date.Weekday()] == "1")
+          m_builder.AddServiceDate(service, date);
+      }
+    }, m_report);
+    if (m_report.m_status != ImportReport::Status::Ok)
+      return false;
+
+    bool const haveDates =
+        ReadTable(m_source, "calendar_dates.txt", {"service_id", "date", "exception_type"}, 3, [&](Row const & row)
+    {
+      auto const date = ParseGtfsDate(row[1]);
+      if (!date)
+        return;
+      if (row[2] == "1")
+        m_builder.AddServiceDate(GetService(row[0]), *date);
+      else if (row[2] == "2")
+        m_builder.RemoveServiceDate(GetService(row[0]), *date);
+    }, m_report);
+    if (m_report.m_status != ImportReport::Status::Ok)
+      return false;
+
+    if (!haveCalendar && !haveDates)
+    {
+      m_report.m_status = ImportReport::Status::MissingFile;
+      m_report.m_detail = "calendar.txt";
+      return false;
+    }
+    return true;
+  }
+
+  bool ReadTrips()
+  {
+    return Read("trips.txt", {"route_id", "service_id", "trip_id", "trip_headsign"}, 3, [&](Row const & row)
+    {
+      auto const route = m_routeIdx.find(row[0]);
+      auto const service = m_serviceIdx.find(row[1]);
+      if (route == m_routeIdx.end() || service == m_serviceIdx.end())
+      {
+        ++m_report.m_skippedTrips;
+        return;
+      }
+      m_tripIdx.emplace(row[2], static_cast<uint32_t>(m_trips.size()));
+      m_trips.push_back({std::string(row[2]), std::string(row[3]), route->second, service->second});
+    });
+  }
+
+  bool ReadFrequencies()
+  {
+    ReadTable(m_source, "frequencies.txt", {"trip_id", "start_time", "end_time", "headway_secs"}, 4,
+              [&](Row const & row)
+    {
+      auto const trip = m_tripIdx.find(row[0]);
+      auto const start = ParseGtfsTime(row[1]);
+      auto const end = ParseGtfsTime(row[2]);
+      uint32_t headway;
+      if (trip == m_tripIdx.end() || !start || !end || !strings::to_uint(row[3], headway) || headway == 0)
+        return;
+      m_frequencies[trip->second].push_back({*start, *end, headway});
+    }, m_report);
+    return m_report.m_status == ImportReport::Status::Ok;
+  }
+
+  // nullopt, counted as skipped, if the row references an unknown trip or stop or holds an invalid value.
+  std::optional<RawStopTime> ParseStopTime(Row const & row)
+  {
+    auto const trip = m_tripIdx.find(row[0]);
+    auto const arrival = ParseOptionalTime(row[1]);
+    auto const departure = ParseOptionalTime(row[2]);
+    auto const stop = m_stopIdx.find(row[3]);
+    uint32_t sequence;
+    if (trip == m_tripIdx.end() || !arrival || !departure || stop == m_stopIdx.end() ||
+        !strings::to_uint(row[4], sequence))
+    {
+      ++m_report.m_skippedStopTimes;
+      return std::nullopt;
+    }
+    return RawStopTime{trip->second, sequence, stop->second, row[5] == "1", *arrival, *departure};
+  }
+
+  bool ReadStopTimes()
+  {
+    std::vector<std::string_view> const columns = {"trip_id", "arrival_time",  "departure_time",
+                                                   "stop_id", "stop_sequence", "pickup_type"};
+    ImportReport const reportBefore = m_report;
+    TimetableBuilder const builderBefore = m_builder;
+    std::vector<bool> seen(m_trips.size(), false);
+
+    std::vector<RawStopTime> current;
+    bool ungrouped = false;
+    bool const ok = Read("stop_times.txt", columns, 5, [&](Row const & row)
+    {
+      if (ungrouped)
+        return;
+      auto const st = ParseStopTime(row);
+      if (!st)
+        return;
+      if (current.empty() || current.front().m_trip != st->m_trip)
+      {
+        if (seen[st->m_trip])
+        {
+          ungrouped = true;
+          return;
+        }
+        seen[st->m_trip] = true;
+        if (!current.empty())
+          AddTrip(current);
+        current.clear();
+      }
+      current.push_back(*st);
+    });
+    if (!ok)
+      return false;
+
+    if (!ungrouped)
+    {
+      if (!current.empty())
+        AddTrip(current);
+    }
+    else
+    {
+      m_report = reportBefore;
+      m_report.m_stopTimesWereUngrouped = true;
+      m_builder = builderBefore;
+
+      std::vector<RawStopTime> all;
+      if (!Read("stop_times.txt", columns, 5, [&](Row const & row)
+      {
+        if (auto const st = ParseStopTime(row))
+          all.push_back(*st);
+      }))
+      {
+        return false;
+      }
+      std::sort(all.begin(), all.end(), [](RawStopTime const & a, RawStopTime const & b)
+      { return std::tie(a.m_trip, a.m_sequence) < std::tie(b.m_trip, b.m_sequence); });
+
+      std::span<RawStopTime> rest(all);
+      while (!rest.empty())
+      {
+        auto const trip = rest.front().m_trip;
+        seen[trip] = true;
+        auto const end =
+            std::find_if(rest.begin(), rest.end(), [trip](RawStopTime const & r) { return r.m_trip != trip; });
+        AddTrip(rest.first(end - rest.begin()));
+        rest = rest.subspan(end - rest.begin());
+      }
+    }
+
+    m_report.m_skippedTrips += static_cast<size_t>(std::count(seen.begin(), seen.end(), false));
+    return true;
+  }
+
+  void AddTrip(std::span<RawStopTime> rows)
+  {
+    std::sort(rows.begin(), rows.end(),
+              [](RawStopTime const & a, RawStopTime const & b) { return a.m_sequence < b.m_sequence; });
+    if (rows.size() < 2 || !FillTimes(rows))
+    {
+      ++m_report.m_skippedTrips;
+      return;
+    }
+
+    std::vector<StopTime> stopTimes;
+    stopTimes.reserve(rows.size());
+    for (auto const & r : rows)
+      stopTimes.push_back({r.m_stop, r.m_arrival, r.m_departure, r.m_noPickup != 0});
+
+    auto const & trip = m_trips[rows.front().m_trip];
+    std::string const headsign = trip.m_headsign.empty() ? m_stops[rows.back().m_stop].m_name : trip.m_headsign;
+
+    auto const frequencies = m_frequencies.find(rows.front().m_trip);
+    if (frequencies == m_frequencies.end())
+    {
+      m_builder.AddTrip(trip.m_id, headsign, trip.m_route, trip.m_service, stopTimes);
+      return;
+    }
+
+    uint32_t const firstSec = stopTimes.front().m_arrivalSec;
+    for (auto const & f : frequencies->second)
+    {
+      for (uint32_t start = f.m_startSec; start < f.m_endSec; start += f.m_headwaySec)
+      {
+        auto shifted = stopTimes;
+        for (auto & st : shifted)
+        {
+          st.m_arrivalSec = st.m_arrivalSec - firstSec + start;
+          st.m_departureSec = st.m_departureSec - firstSec + start;
+        }
+        m_builder.AddTrip(trip.m_id, headsign, trip.m_route, trip.m_service, shifted);
+      }
+    }
+  }
+
+  GtfsSource & m_source;
+  ImportReport m_report;
+  TimetableBuilder m_builder;
+  std::vector<Stop> m_stops;
+  IdMap<StopIdx> m_stopIdx;
+  IdMap<RouteIdx> m_routeIdx;
+  IdMap<ServiceIdx> m_serviceIdx;
+  std::vector<TripInfo> m_trips;
+  IdMap<uint32_t> m_tripIdx;
+  std::unordered_map<uint32_t, std::vector<Frequency>> m_frequencies;
+};
+
+class BlockDelegate : public ZipFileReader::Delegate
+{
+public:
+  explicit BlockDelegate(std::function<void(char const *, size_t)> const & onBlock) : m_onBlock(onBlock) {}
+
+  void OnBlockUnzipped(size_t size, char const * data) override { m_onBlock(data, size); }
+
+private:
+  std::function<void(char const *, size_t)> const & m_onBlock;
+};
+}  // namespace
+
+ZipGtfsSource::ZipGtfsSource(std::string zipPath) : m_zipPath(std::move(zipPath))
+{
+  ZipFileReader::FilesList(m_zipPath, m_files);
+}
+
+bool ZipGtfsSource::Read(std::string const & file, std::function<void(char const *, size_t)> const & onBlock)
+{
+  std::string const * path = nullptr;
+  size_t inSubfolders = 0;
+  for (auto const & entry : m_files)
+  {
+    std::string_view const name = entry.first;
+    if (name == file)
+    {
+      path = &entry.first;
+      inSubfolders = 0;
+      break;
+    }
+    auto const slash = name.find('/');
+    if (slash != std::string_view::npos && name.substr(slash + 1) == file)
+    {
+      path = &entry.first;
+      ++inSubfolders;
+    }
+  }
+  if (!path || inSubfolders > 1)
+    return false;
+
+  BlockDelegate delegate(onBlock);
+  ZipFileReader::UnzipFile(m_zipPath, *path, delegate);
+  return true;
+}
+
+std::string DebugPrint(ImportReport::Status status)
+{
+  switch (status)
+  {
+  case ImportReport::Status::Ok: return "Ok";
+  case ImportReport::Status::MissingFile: return "MissingFile";
+  case ImportReport::Status::MissingColumn: return "MissingColumn";
+  case ImportReport::Status::NoTrips: return "NoTrips";
+  }
+  UNREACHABLE();
+}
+
+ImportReport ImportGtfs(GtfsSource & source, Timetable & out)
+{
+  return Importer(source).Run(out);
+}
+}  // namespace timetable

@@ -5,6 +5,8 @@ set(SRC
   csv_stream.hpp
   date.cpp
   date.hpp
+  gtfs_importer.cpp
+  gtfs_importer.hpp
   timetable.cpp
   timetable.hpp
   timetable_builder.cpp
