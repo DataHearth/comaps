@@ -27,14 +27,16 @@
       android:layout_weight="1"
       android:layout_marginEnd="@dimen/margin_base"
       android:ellipsize="end"
-      android:maxLines="1"
+      android:maxLines="2"
       android:textAlignment="viewStart"
       android:textAppearance="@style/MwmTextAppearance.PlacePage" />
 
   <com.google.android.material.textview.MaterialTextView
       android:id="@+id/transit_times"
-      android:layout_width="wrap_content"
+      android:layout_width="0dp"
       android:layout_height="wrap_content"
-      android:maxLines="1"
+      android:layout_weight="1"
+      android:maxLines="2"
+      android:textAlignment="viewEnd"
       android:textAppearance="@style/MwmTextAppearance.PlacePage" />
 </LinearLayout>
