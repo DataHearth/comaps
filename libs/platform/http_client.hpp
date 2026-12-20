@@ -130,6 +130,7 @@ private:
   bool m_followRedirects =
       false;  // If true then in case of HTTP response 3XX make another request to follow redirected URL
   bool m_loadHeaders = false;
+  int m_redirectsLeft = 20;
   // Use 30 seconds timeout by default.
   double m_timeoutSec = 30.0;
 
