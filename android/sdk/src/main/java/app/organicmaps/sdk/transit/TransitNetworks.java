@@ -1,0 +1,26 @@
+package app.organicmaps.sdk.transit;
+
+import androidx.annotation.Keep;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+public final class TransitNetworks
+{
+  public interface Listener
+  {
+    @Keep
+    void onNetworksChanged();
+  }
+
+  private TransitNetworks() {}
+
+  @NonNull
+  public static native TransitNetwork[] nativeGetNetworks();
+  public static native boolean nativeHasSuggestionsFor(@NonNull String countryId);
+  public static native void nativeInstall(@NonNull String id);
+  public static native void nativeUpdate(@NonNull String id);
+  public static native void nativeRemove(@NonNull String id);
+  public static native void nativeAddCustom(@NonNull String gtfsUrl);
+  public static native int nativeCheckUpdatesSync();
+  public static native void nativeSetListener(@Nullable Listener listener);
+}
