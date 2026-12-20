@@ -3,7 +3,6 @@
 #include "base/assert.hpp"
 
 #include <algorithm>
-#include <numeric>
 #include <tuple>
 
 namespace timetable
@@ -94,21 +93,7 @@ Timetable TimetableBuilder::Build()
   std::stable_sort(tt.m_trips.begin(), tt.m_trips.end(), [](Trip const & a, Trip const & b)
   { return std::tie(a.m_pattern, a.m_startSec) < std::tie(b.m_pattern, b.m_startSec); });
 
-  tt.m_tripBegin.assign(tt.m_patterns.size() + 1, 0);
-  for (auto const & trip : tt.m_trips)
-    ++tt.m_tripBegin[trip.m_pattern + 1];
-  std::partial_sum(tt.m_tripBegin.begin(), tt.m_tripBegin.end(), tt.m_tripBegin.begin());
-
-  tt.m_visitBegin.assign(tt.m_stops.size() + 1, 0);
-  for (auto const & pattern : tt.m_patterns)
-    for (auto const & ps : pattern)
-      ++tt.m_visitBegin[ps.m_stop + 1];
-  std::partial_sum(tt.m_visitBegin.begin(), tt.m_visitBegin.end(), tt.m_visitBegin.begin());
-  tt.m_visits.resize(tt.m_visitBegin.back());
-  auto next = tt.m_visitBegin;
-  for (PatternIdx p = 0; p < tt.m_patterns.size(); ++p)
-    for (uint32_t pos = 0; pos < tt.m_patterns[p].size(); ++pos)
-      tt.m_visits[next[tt.m_patterns[p][pos].m_stop]++] = {p, pos};
+  tt.BuildIndexes();
 
   std::vector<bool> used(m_services.size(), false);
   for (auto const & trip : tt.m_trips)

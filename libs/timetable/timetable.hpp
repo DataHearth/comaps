@@ -10,8 +10,13 @@
 #include <string>
 #include <vector>
 
+class Reader;
+class Writer;
+
 namespace timetable
 {
+enum class LoadStatus;
+
 using StopIdx = uint32_t;
 using RouteIdx = uint32_t;
 using PatternIdx = uint32_t;
@@ -87,6 +92,11 @@ public:
 
 private:
   friend class TimetableBuilder;
+  friend void Serialize(Timetable const & tt, Writer & writer);
+  friend LoadStatus Deserialize(Reader const & reader, Timetable & out);
+
+  // Fills m_tripBegin, m_visits and m_visitBegin from m_trips (already sorted) and m_patterns.
+  void BuildIndexes();
 
   std::string m_agencyName, m_timezone;
   Date m_validFrom, m_validTo;

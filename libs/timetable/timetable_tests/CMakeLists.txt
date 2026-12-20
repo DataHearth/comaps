@@ -5,6 +5,7 @@ set(SRC
   date_tests.cpp
   gtfs_importer_tests.cpp
   timetable_builder_tests.cpp
+  timetable_serdes_tests.cpp
 )
 
 omim_add_test(${PROJECT_NAME} ${SRC})

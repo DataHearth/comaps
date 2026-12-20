@@ -11,6 +11,8 @@ set(SRC
   timetable.hpp
   timetable_builder.cpp
   timetable_builder.hpp
+  timetable_serdes.cpp
+  timetable_serdes.hpp
 )
 
 omim_add_library(${PROJECT_NAME} ${SRC})
