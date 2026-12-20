@@ -202,6 +202,41 @@ void TransitNetworksManager::Rename(std::string const & id, std::string const & 
   });
 }
 
+void TransitNetworksManager::OnMapDeleted(std::string const & mapName)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  auto remaining = m_localMaps();
+  std::erase(remaining, mapName);
+  auto const contains = [](std::vector<std::string> const & maps, std::string const & map)
+  { return std::find(maps.begin(), maps.end(), map) != maps.end(); };
+
+  std::vector<std::string> ids;
+  for (auto const & network : m_installed)
+  {
+    auto const & id = network.m_info.m_id;
+    if (network.m_custom || IsBusy(id))
+      continue;
+    // The directory may have attached the network to more maps since it was installed.
+    auto const * info = m_directory.Find(id);
+    auto const & maps = info ? info->m_maps : network.m_info.m_maps;
+    if (!contains(maps, mapName))
+      continue;
+    if (std::any_of(maps.begin(), maps.end(), [&](auto const & map) { return contains(remaining, map); }))
+      continue;
+    ids.push_back(id);
+    m_removedWithMaps.push_back(network.DisplayName());
+  }
+
+  for (auto const & id : ids)
+    Remove(id);
+}
+
+std::vector<std::string> TransitNetworksManager::TakeRemovedWithMaps()
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  return std::exchange(m_removedWithMaps, {});
+}
+
 void TransitNetworksManager::AddCustom(std::string const & gtfsUrl)
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());

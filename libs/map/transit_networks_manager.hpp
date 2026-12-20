@@ -72,6 +72,11 @@ public:
   void Remove(std::string const & id);
   // For an installed network. An empty |name| gives it back the name of its feed.
   void Rename(std::string const & id, std::string const & name);
+  // Removes the installed networks of the directory that are listed for |mapName| and for no other map on the
+  // device. Networks added by address stay. |mapName| may still be on the device when this is called.
+  void OnMapDeleted(std::string const & mapName);
+  // Display names of the networks OnMapDeleted removed since the last call.
+  std::vector<std::string> TakeRemovedWithMaps();
   // The address may be invalid: the network then shows as a failed custom item until it is removed.
   void AddCustom(std::string const & gtfsUrl);
   // Blocking, for the background job: updates every network whose check is due.
@@ -119,6 +124,7 @@ private:
   std::map<std::string, Status, std::less<>> m_status;
   // Custom networks requested but not installed, by id.
   std::map<std::string, timetable::NetworkInfo, std::less<>> m_customRequests;
+  std::vector<std::string> m_removedWithMaps;
   Listener m_listener;
 
   ThreadChecker m_threadChecker;

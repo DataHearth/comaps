@@ -404,4 +404,59 @@ UNIT_TEST(TransitNetworksManager_AddCustom)
   TEST(!items[0].m_suggested, ());
   TEST(items[0].m_expired, ());
 }
+
+UNIT_TEST(TransitNetworksManager_MapDeletionRemovesItsNetworks)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  std::string const customUrl = "https://example.org/custom.zip";
+  auto const validTo = Date::FromDays(Today().ToDays() + 60);
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
+  fetcher.m_remotes[kLioUrl] = {ws.Feed("lio", validTo), "etag:1"};
+  fetcher.m_remotes[customUrl] = {ws.Feed("custom", validTo), "etag:1"};
+  Maps maps = {"HG", "Tarn"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+
+  std::string const customId = timetable::CustomNetworkId(customUrl);
+  manager.Install("tisseo");
+  WaitForIdle(manager, "tisseo");
+  manager.Install("lio");
+  WaitForIdle(manager, "lio");
+  manager.AddCustom(customUrl);
+  WaitForIdle(manager, customId);
+  manager.Rename("tisseo", "Métro");
+  WaitUntil(manager,
+            [](std::vector<Item> const & items) { return FindItem(items, "tisseo")->m_info.m_name == "Métro"; });
+
+  auto const installed = [&manager](std::string const & id)
+  {
+    auto const items = manager.GetItems();
+    auto const * item = FindItem(items, id);
+    return item && item->m_installed;
+  };
+  TEST(manager.TakeRemovedWithMaps().empty(), ());
+
+  // The storage reports the deletion while the map is still listed.
+  manager.OnMapDeleted("HG");
+  TEST_EQUAL(manager.TakeRemovedWithMaps(), std::vector<std::string>{"Métro"}, ());
+  TEST(manager.TakeRemovedWithMaps().empty(), ());
+  WaitUntil(manager, [](std::vector<Item> const & items) { return !FindItem(items, "tisseo")->m_installed; });
+  TEST(!Platform::IsFileExistsByFullPath(base::JoinPath(ws.StoreDir(), "tisseo.cmtt")), ());
+  TEST(installed("lio"), ());
+  TEST(installed(customId), ());
+
+  maps = {"Tarn"};
+  manager.OnMapDeleted("Ailleurs");
+  TEST(manager.TakeRemovedWithMaps().empty(), ());
+
+  manager.OnMapDeleted("Tarn");
+  TEST_EQUAL(manager.TakeRemovedWithMaps().size(), 1, ());
+  WaitUntil(manager, [](std::vector<Item> const & items)
+  {
+    auto const * item = FindItem(items, "lio");
+    return !item || !item->m_installed;
+  });
+  TEST(installed(customId), ());
+}
 }  // namespace transit_networks_manager_tests

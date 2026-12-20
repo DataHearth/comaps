@@ -517,6 +517,7 @@ bool Framework::OnCountryFileDelete(storage::CountryId const & countryId, storag
   {
     rect = m_infoGetter->GetLimitRectForLeaf(countryId);
     m_featuresFetcher.DeregisterMap(platform::CountryFile(countryId));
+    m_transitNetworks.OnMapDeleted(countryId);
     deferredDelete = true;
   }
   InvalidateRect(rect);
