@@ -283,6 +283,12 @@ bool HttpClient::RunHttpRequest()
 
     HttpClient redirect(m_urlReceived);
     redirect.SetCookies(CombinedCookies());
+    redirect.SetHttpMethod(m_httpMethod == "HEAD" ? "HEAD" : "GET");
+    redirect.SetFollowRedirects(true);
+    redirect.LoadHeaders(m_loadHeaders);
+    redirect.SetTimeout(m_timeoutSec);
+    if (!m_outputFile.empty())
+      redirect.SetReceivedFile(m_outputFile);
 
     if (!redirect.RunHttpRequest())
     {

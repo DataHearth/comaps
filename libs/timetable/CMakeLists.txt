@@ -9,6 +9,8 @@ set(SRC
   departures.hpp
   gtfs_importer.cpp
   gtfs_importer.hpp
+  http_fetcher.cpp
+  http_fetcher.hpp
   name_match.cpp
   name_match.hpp
   network_directory.cpp
@@ -32,9 +34,9 @@ target_link_libraries(${PROJECT_NAME}
     base
     coding
     geometry
+    platform
   PRIVATE
     cppjansson
-    platform
 )
 
 omim_add_test_subdirectory(timetable_tests)

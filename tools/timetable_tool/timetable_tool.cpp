@@ -1,6 +1,9 @@
 #include "timetable/date.hpp"
 #include "timetable/departures.hpp"
 #include "timetable/gtfs_importer.hpp"
+#include "timetable/http_fetcher.hpp"
+#include "timetable/network_directory.hpp"
+#include "timetable/network_store.hpp"
 #include "timetable/stop_locator.hpp"
 #include "timetable/timetable_serdes.hpp"
 
@@ -47,7 +50,11 @@ int Usage()
   std::cerr << "Usage:\n"
                "  timetable_tool import <gtfs.zip> <output.cmtt>\n"
                "  timetable_tool departures <file.cmtt> <lat> <lon> <radius_m> <YYYYMMDD> <HH:MM>\n"
-               "  timetable_tool match <mwm_dir> <map_name> <file.cmtt> <output.csv>\n";
+               "  timetable_tool match <mwm_dir> <map_name> <file.cmtt> <output.csv>\n"
+               "  timetable_tool networks <directory.json> <map_name>\n"
+               "  timetable_tool probe <url>\n"
+               "  timetable_tool install <store_dir> <directory.json> <network_id>\n"
+               "  timetable_tool add <store_dir> <gtfs_url>\n";
   return 2;
 }
 
@@ -293,6 +300,100 @@ int Match(std::string const & mwmDir, std::string const & mapName, std::string c
             << stops.size() << '\n';
   return 0;
 }
+bool LoadDirectory(std::string const & path, NetworkDirectory & directory)
+{
+  std::ifstream in(path, std::ios::binary);
+  std::string const json((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  if (!in.is_open() || !directory.Load(json))
+  {
+    std::cerr << "Cannot read the directory " << path << '\n';
+    return false;
+  }
+  return true;
+}
+
+int PrintNetworks(std::string const & directoryPath, std::string const & mapName)
+{
+  NetworkDirectory directory;
+  if (!LoadDirectory(directoryPath, directory))
+    return 1;
+
+  for (auto const * network : directory.ForMaps({mapName}))
+    std::cout << network->m_id << '\t' << network->m_name << '\t' << network->m_license << '\n';
+  return 0;
+}
+
+int PrintProbe(std::string const & url)
+{
+  HttpFetcher fetcher;
+  auto const result = fetcher.Probe(url);
+  if (!result.m_ok)
+  {
+    std::cerr << "Probe failed\n";
+    return 1;
+  }
+  std::cout << "signature: " << result.m_signature << '\n';
+  return 0;
+}
+
+uint64_t NowSec()
+{
+  return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+int PrintInstallResult(NetworkStore const & store, InstallResult const & result)
+{
+  std::cout << "status: " << DebugPrint(result.m_status) << '\n';
+  if (result.m_status == InstallStatus::ImportFailed)
+    std::cout << "import: " << DebugPrint(result.m_report.m_status) << " " << result.m_report.m_detail << '\n';
+
+  if (auto const * installed = store.Find(result.m_id))
+  {
+    std::cout << "id: " << installed->m_info.m_id << "\nname: " << installed->m_info.m_name
+              << "\nvalid: " << DebugPrint(installed->m_validFrom) << " .. " << DebugPrint(installed->m_validTo)
+              << "\nsignature: " << installed->m_signature << '\n';
+    std::error_code ec;
+    auto const size = std::filesystem::file_size(store.TimetablePath(result.m_id), ec);
+    if (!ec)
+      std::cout << "file size: " << size << " bytes\n";
+  }
+  return result.m_status == InstallStatus::Ok || result.m_status == InstallStatus::UpToDate ? 0 : 1;
+}
+
+int InstallNetwork(std::string const & storeDir, std::string const & directoryPath, std::string const & id)
+{
+  NetworkDirectory directory;
+  if (!LoadDirectory(directoryPath, directory))
+    return 1;
+
+  auto const * info = directory.Find(id);
+  if (!info)
+  {
+    std::cerr << "Unknown network " << id << '\n';
+    return 1;
+  }
+
+  HttpFetcher fetcher;
+  NetworkStore store(storeDir, fetcher);
+  auto const start = std::chrono::steady_clock::now();
+  auto const result = store.Find(id) ? store.Update(id, NowSec()) : store.Install(*info, NowSec());
+  auto const seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  int const code = PrintInstallResult(store, result);
+  std::cout << "duration: " << seconds << " s\n";
+  return code;
+}
+
+int AddNetwork(std::string const & storeDir, std::string const & url)
+{
+  HttpFetcher fetcher;
+  NetworkStore store(storeDir, fetcher);
+  auto const start = std::chrono::steady_clock::now();
+  auto const result = store.AddCustom(url, NowSec());
+  auto const seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  int const code = PrintInstallResult(store, result);
+  std::cout << "duration: " << seconds << " s\n";
+  return code;
+}
 }  // namespace
 
 int main(int argc, char ** argv)
@@ -303,5 +404,13 @@ int main(int argc, char ** argv)
     return PrintDepartures(argv[2], std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]), argv[6], argv[7]);
   if (argc == 6 && std::string(argv[1]) == "match")
     return Match(argv[2], argv[3], argv[4], argv[5]);
+  if (argc == 4 && std::string(argv[1]) == "networks")
+    return PrintNetworks(argv[2], argv[3]);
+  if (argc == 3 && std::string(argv[1]) == "probe")
+    return PrintProbe(argv[2]);
+  if (argc == 5 && std::string(argv[1]) == "install")
+    return InstallNetwork(argv[2], argv[3], argv[4]);
+  if (argc == 4 && std::string(argv[1]) == "add")
+    return AddNetwork(argv[2], argv[3]);
   return Usage();
 }

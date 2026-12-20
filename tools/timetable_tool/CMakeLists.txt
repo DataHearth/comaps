@@ -11,5 +11,6 @@ target_link_libraries(${PROJECT_NAME}
     geometry
     i18n
     indexer
+    platform
     timetable
 )
