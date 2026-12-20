@@ -68,6 +68,7 @@ import app.organicmaps.sdk.editor.data.Timetable;
 import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.SensorListener;
 import app.organicmaps.sdk.routing.RoutingController;
+import app.organicmaps.sdk.transit.TransitDepartures;
 import app.organicmaps.sdk.util.DateUtils;
 import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.sdk.util.concurrency.UiThread;
@@ -87,6 +88,7 @@ import app.organicmaps.widget.placepage.sections.PlacePageLinksFragment;
 import app.organicmaps.widget.placepage.sections.PlacePageOpeningHoursFragment;
 import app.organicmaps.widget.placepage.sections.PlacePagePhoneFragment;
 import app.organicmaps.widget.placepage.sections.PlacePageTrackFragment;
+import app.organicmaps.widget.placepage.sections.PlacePageTransitFragment;
 import app.organicmaps.widget.placepage.sections.PlacePageWikipediaFragment;
 
 import java.text.NumberFormat;
@@ -113,6 +115,7 @@ public class PlacePageView extends Fragment
   private static final String CHARGE_SOCKETS_FRAGMENT_TAG = "CHARGE_SOCKETS_FRAGMENT_TAG";
   private static final String PHONE_FRAGMENT_TAG = "PHONE_FRAGMENT_TAG";
   private static final String OPENING_HOURS_FRAGMENT_TAG = "OPENING_HOURS_FRAGMENT_TAG";
+  private static final String TRANSIT_FRAGMENT_TAG = "TRANSIT_FRAGMENT_TAG";
   private static final String LINKS_FRAGMENT_TAG = "LINKS_FRAGMENT_TAG";
   private static final String TRACK_SHARE_MENU_ID = "TRACK_SHARE_MENU_ID";
 
@@ -482,6 +485,12 @@ public class PlacePageView extends Fragment
     final String ohStr = mMapObject.getMetadata(Metadata.MetadataType.FMD_OPEN_HOURS);
     updateViewFragment(PlacePageOpeningHoursFragment.class, OPENING_HOURS_FRAGMENT_TAG,
                        R.id.place_page_opening_hours_fragment, !TextUtils.isEmpty(ohStr));
+  }
+
+  private void updateTransitView()
+  {
+    updateViewFragment(PlacePageTransitFragment.class, TRANSIT_FRAGMENT_TAG, R.id.place_page_transit_fragment,
+                       PlacePageTransitFragment.hasContent(TransitDepartures.nativeGetForSelection()));
   }
 
   private void updateChargeSocketsView()
@@ -907,6 +916,7 @@ public class PlacePageView extends Fragment
       UiUtils.showIf(UiUtils.isVisible(mEditPlace) || UiUtils.isVisible(mAddPlace), mEditTopSpace);
     }
     updateLinksView();
+    updateTransitView();
     updateOpeningHoursView();
     updateWikipediaView();
     updateBookmarkView();

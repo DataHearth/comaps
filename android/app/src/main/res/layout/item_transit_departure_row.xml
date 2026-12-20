@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:minHeight="@dimen/height_block_base"
+    android:orientation="horizontal">
+
+  <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/transit_route"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="@dimen/margin_base"
+      android:maxLines="1"
+      android:minWidth="32dp"
+      android:paddingStart="@dimen/margin_quarter"
+      android:paddingEnd="@dimen/margin_quarter"
+      android:gravity="center"
+      android:textAppearance="@style/MwmTextAppearance.Body3"
+      android:textStyle="bold" />
+
+  <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/transit_headsign"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:layout_marginEnd="@dimen/margin_base"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textAlignment="viewStart"
+      android:textAppearance="@style/MwmTextAppearance.PlacePage" />
+
+  <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/transit_times"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:maxLines="1"
+      android:textAppearance="@style/MwmTextAppearance.PlacePage" />
+</LinearLayout>

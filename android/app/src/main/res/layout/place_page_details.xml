@@ -32,6 +32,12 @@
     <include layout="@layout/place_page_population"/>
 
     <androidx.fragment.app.FragmentContainerView
+      android:id="@+id/place_page_transit_fragment"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      tools:layout="@layout/place_page_transit_fragment" />
+
+    <androidx.fragment.app.FragmentContainerView
       android:id="@+id/place_page_opening_hours_fragment"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"

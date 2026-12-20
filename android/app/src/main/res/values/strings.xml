@@ -1121,4 +1121,8 @@
     <string name="transit_networks_removed_with_map">Timetables removed with the map: %s</string>
     <string name="transit_update_mobile">Update timetables on mobile data</string>
     <string name="transit_update_mobile_summary">By default, timetables are updated on Wi-Fi only</string>
+    <string name="transit_departures_tomorrow">Tomorrow</string>
+    <string name="transit_departures_no_more_today">No more departures today</string>
+    <string name="transit_departures_no_service">No departures scheduled today or tomorrow</string>
+    <string name="transit_departures_expired">%1$s timetables expired on %2$s</string>
 </resources>

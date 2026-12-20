@@ -1050,4 +1050,8 @@
     <string name="transit_networks_removed_with_map">Horaires supprimés avec la carte : %s</string>
     <string name="transit_update_mobile">Mettre à jour les horaires en données mobiles</string>
     <string name="transit_update_mobile_summary">Par défaut, les horaires ne se mettent à jour qu\'en Wi-Fi</string>
+    <string name="transit_departures_tomorrow">Demain</string>
+    <string name="transit_departures_no_more_today">Plus de passage aujourd\'hui</string>
+    <string name="transit_departures_no_service">Aucun passage prévu aujourd\'hui ni demain</string>
+    <string name="transit_departures_expired">Horaires de %1$s périmés depuis le %2$s</string>
 </resources>

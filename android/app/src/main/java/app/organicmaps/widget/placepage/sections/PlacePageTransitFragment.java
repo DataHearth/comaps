@@ -1,0 +1,202 @@
+package app.organicmaps.widget.placepage.sections;
+
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.text.format.DateFormat;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import androidx.annotation.ColorInt;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.StringRes;
+import androidx.core.graphics.ColorUtils;
+import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Observer;
+import androidx.lifecycle.ViewModelProvider;
+import app.organicmaps.R;
+import app.organicmaps.sdk.bookmarks.data.MapObject;
+import app.organicmaps.sdk.downloader.MapManager;
+import app.organicmaps.sdk.transit.StopBoard;
+import app.organicmaps.sdk.transit.TransitDepartures;
+import app.organicmaps.sdk.transit.TransitNetworks;
+import app.organicmaps.sdk.util.concurrency.UiThread;
+import app.organicmaps.settings.SettingsActivity;
+import app.organicmaps.util.UiUtils;
+import app.organicmaps.widget.placepage.PlacePageViewModel;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.textview.MaterialTextView;
+import java.util.TimeZone;
+import java.util.concurrent.TimeUnit;
+
+public class PlacePageTransitFragment extends Fragment implements Observer<MapObject>, TransitNetworks.Listener
+{
+  private static final long REFRESH_INTERVAL_MS = TimeUnit.SECONDS.toMillis(30);
+  private static final float ROUTE_CORNER_RADIUS_DP = 4;
+
+  private final Runnable mRefreshTask = this::refresh;
+  private PlacePageViewModel mViewModel;
+  private LinearLayout mMessages;
+  private LinearLayout mRows;
+
+  /// The section shows for a stop that an installed network serves, or for which the directory lists one to install.
+  public static boolean hasContent(@Nullable StopBoard board)
+  {
+    return board != null && (board.status != StopBoard.STATUS_NO_NETWORK || board.suggestInstall);
+  }
+
+  @Nullable
+  @Override
+  public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                           @Nullable Bundle savedInstanceState)
+  {
+    mViewModel = new ViewModelProvider(requireActivity()).get(PlacePageViewModel.class);
+    return inflater.inflate(R.layout.place_page_transit_fragment, container, false);
+  }
+
+  @Override
+  public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState)
+  {
+    super.onViewCreated(view, savedInstanceState);
+    mMessages = view.findViewById(R.id.transit_messages);
+    mRows = view.findViewById(R.id.transit_rows);
+  }
+
+  @Override
+  public void onStart()
+  {
+    super.onStart();
+    TransitNetworks.addListener(this);
+    mViewModel.getMapObject().observe(requireActivity(), this);
+  }
+
+  @Override
+  public void onStop()
+  {
+    super.onStop();
+    mViewModel.getMapObject().removeObserver(this);
+    TransitNetworks.removeListener(this);
+    UiThread.cancelDelayedTasks(mRefreshTask);
+  }
+
+  @Override
+  public void onChanged(@Nullable MapObject mapObject)
+  {
+    if (mapObject != null)
+      refresh();
+  }
+
+  @Override
+  public void onNetworksChanged()
+  {
+    refresh();
+  }
+
+  private void refresh()
+  {
+    UiThread.cancelDelayedTasks(mRefreshTask);
+    UiThread.runLater(mRefreshTask, REFRESH_INTERVAL_MS);
+
+    // Read before the board: the board has no departure before the native clock, so formatting drops none.
+    final long nowUtcSec = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
+    final StopBoard board = TransitDepartures.nativeGetForSelection();
+    mMessages.removeAllViews();
+    mRows.removeAllViews();
+    // The networks can change while the place page is open, after PlacePageView chose to show the section.
+    if (!hasContent(board))
+    {
+      UiUtils.hide(requireView());
+      return;
+    }
+    UiUtils.show(requireView());
+
+    if (board.status == StopBoard.STATUS_NO_MORE_TODAY)
+      addMessage(getString(R.string.transit_departures_no_more_today), 0, null);
+    else if (board.status == StopBoard.STATUS_NO_SERVICE)
+      addMessage(getString(R.string.transit_departures_no_service), 0, null);
+    else if (board.status == StopBoard.STATUS_NO_NETWORK)
+    {
+      final String map = MapManager.nativeGetSelectedCountry();
+      addMessage(getString(R.string.transit_networks_available), R.string.transit_networks_view,
+                 v -> openTransitNetworks(map));
+    }
+    for (StopBoard.Expired expired : board.expired)
+    {
+      addMessage(
+          getString(R.string.transit_departures_expired, expired.networkName(), formatDate(expired.validToDays())),
+          R.string.transit_network_update, v -> TransitNetworks.nativeUpdate(expired.networkId()));
+    }
+
+    final LayoutInflater inflater = LayoutInflater.from(requireContext());
+    final java.text.DateFormat clock = DateFormat.getTimeFormat(requireContext());
+    final String minutesUnit = getString(R.string.minute);
+    final String tomorrow = getString(R.string.transit_departures_tomorrow);
+    for (StopBoard.Row row : board.rows)
+    {
+      final View item = inflater.inflate(R.layout.item_transit_departure_row, mRows, false);
+      final MaterialTextView route = item.findViewById(R.id.transit_route);
+      route.setText(row.shortName().isEmpty() ? row.longName() : row.shortName());
+      route.setTextColor(routeTextColor(row.color(), row.textColor()));
+      route.setBackground(routeBackground(row.color()));
+      final MaterialTextView headsign = item.findViewById(R.id.transit_headsign);
+      headsign.setText(row.headsign());
+      final MaterialTextView times = item.findViewById(R.id.transit_times);
+      times.setText(DepartureTimesFormatter.format(row.departuresUtcSec(), nowUtcSec, row.nextDay(), minutesUnit,
+                                                   tomorrow, clock));
+      mRows.addView(item);
+    }
+  }
+
+  private void addMessage(@NonNull String text, @StringRes int action, @Nullable View.OnClickListener onAction)
+  {
+    final View item = LayoutInflater.from(requireContext()).inflate(R.layout.item_transit_message, mMessages, false);
+    final MaterialTextView message = item.findViewById(R.id.transit_message_text);
+    message.setText(text);
+    if (onAction != null)
+    {
+      final MaterialButton button = item.findViewById(R.id.transit_message_action);
+      button.setText(action);
+      button.setOnClickListener(onAction);
+      UiUtils.show(button);
+    }
+    mMessages.addView(item);
+  }
+
+  private void openTransitNetworks(@Nullable String map)
+  {
+    final Intent intent = new Intent(requireActivity(), SettingsActivity.class);
+    intent.putExtra(SettingsActivity.EXTRA_OPEN_TRANSIT_NETWORKS, true);
+    intent.putExtra(SettingsActivity.EXTRA_TRANSIT_MAP, map);
+    startActivity(intent);
+  }
+
+  @NonNull
+  private String formatDate(int days)
+  {
+    final java.text.DateFormat format = DateFormat.getMediumDateFormat(requireContext());
+    format.setTimeZone(TimeZone.getTimeZone("UTC"));
+    return format.format(TimeUnit.DAYS.toMillis(days));
+  }
+
+  @NonNull
+  private GradientDrawable routeBackground(@ColorInt int color)
+  {
+    final GradientDrawable background = new GradientDrawable();
+    background.setColor(color);
+    background.setCornerRadius(ROUTE_CORNER_RADIUS_DP * getResources().getDisplayMetrics().density);
+    return background;
+  }
+
+  @ColorInt
+  private static int routeTextColor(@ColorInt int color, @ColorInt int textColor)
+  {
+    if (color != textColor)
+      return textColor;
+    return ColorUtils.calculateContrast(Color.WHITE, color) >= ColorUtils.calculateContrast(Color.BLACK, color)
+      ? Color.WHITE
+      : Color.BLACK;
+  }
+}
