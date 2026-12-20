@@ -9,6 +9,7 @@ import android.widget.PopupMenu;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.StringRes;
+import androidx.core.widget.TextViewCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import app.organicmaps.R;
 import app.organicmaps.sdk.transit.TransitNetwork;
@@ -131,7 +132,7 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
     {
       text.setBackground(null);
       text.setClickable(false);
-      text.setTextAppearance(R.style.MwmTextAppearance_Body2);
+      TextViewCompat.setTextAppearance(text, R.style.MwmTextAppearance_Body2);
     }
     else if (viewType == TYPE_TEXT)
     {

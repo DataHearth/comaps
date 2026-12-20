@@ -24,7 +24,6 @@ jobject ToJavaTransitNetwork(JNIEnv * env, TransitNetworksManager::Item const & 
                                                       "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;"
                                                       "Ljava/lang/String;IZZZII)V");
 
-  bool const installed = item.m_state == TransitNetworksManager::State::Installed;
   jni::TScopedLocalRef const id(env, jni::ToJavaString(env, item.m_info.m_id));
   jni::TScopedLocalRef const name(env, jni::ToJavaString(env, item.m_info.m_name));
   jni::TScopedLocalRef const license(env, jni::ToJavaString(env, item.m_info.m_license));
@@ -32,7 +31,7 @@ jobject ToJavaTransitNetwork(JNIEnv * env, TransitNetworksManager::Item const & 
   return env->NewObject(clazz, ctor, id.get(), name.get(), license.get(), licenseUrl.get(),
                         static_cast<jint>(item.m_state), static_cast<jboolean>(item.m_custom),
                         static_cast<jboolean>(item.m_suggested), static_cast<jboolean>(item.m_expired),
-                        static_cast<jint>(installed ? item.m_validTo.ToDays() : -1),
+                        static_cast<jint>(item.m_installed ? item.m_validTo.ToDays() : -1),
                         static_cast<jint>(item.m_lastStatus));
 }
 

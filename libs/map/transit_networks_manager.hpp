@@ -35,6 +35,8 @@ public:
   {
     timetable::NetworkInfo m_info;
     State m_state = State::NotInstalled;
+    // Stays true while an installed network is Queued, Working or Failed, unlike m_state.
+    bool m_installed = false;
     bool m_custom = false;
     // Vrai si l'annuaire le propose pour une carte présente.
     bool m_suggested = false;

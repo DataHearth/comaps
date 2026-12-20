@@ -223,6 +223,50 @@ UNIT_TEST(TransitNetworksManager_FailureKeepsItemAndStatus)
   TEST_EQUAL(fetcher.m_downloads, 2, ());
 }
 
+UNIT_TEST(TransitNetworksManager_FailedUpdateKeepsInstalledNetwork)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  Date const validTo = Date::FromDays(Today().ToDays() + 60);
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+
+  {
+    auto const * item = FindItem(manager.GetItems(), "tisseo");
+    TEST(item, ());
+    TEST(!item->m_installed, ());
+  }
+
+  manager.Install("tisseo");
+  WaitForIdle(manager, "tisseo");
+
+  fetcher.m_probeFails = true;
+  std::vector<State> seen;
+  manager.SetListener([&]
+  {
+    auto const items = manager.GetItems();
+    auto const * item = FindItem(items, "tisseo");
+    TEST(item, ());
+    seen.push_back(item->m_state);
+    TEST(item->m_installed, (item->m_state));
+    TEST_EQUAL(item->m_validTo, validTo, (item->m_state));
+    if (!IsBusy(item->m_state))
+      testing::StopEventLoop();
+  });
+  manager.Update("tisseo");
+  testing::RunEventLoop();
+  manager.SetListener({});
+
+  TEST(IsBusy(seen.front()), (seen));
+  TEST_EQUAL(seen.back(), State::Failed, (seen));
+  auto const items = manager.GetItems();
+  TEST_EQUAL(items[0].m_info.m_id, "tisseo", ());
+  TEST(items[0].m_installed, ());
+  TEST_EQUAL(items[0].m_lastStatus, InstallStatus::DownloadFailed, ());
+}
+
 UNIT_TEST(TransitNetworksManager_InstalledNetworkStaysWhenMapIsGone)
 {
   Workspace ws;

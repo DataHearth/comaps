@@ -69,6 +69,7 @@ std::vector<TransitNetworksManager::Item> TransitNetworksManager::GetItems() con
     Item item;
     item.m_info = network.m_info;
     item.m_state = State::Installed;
+    item.m_installed = true;
     item.m_custom = network.m_custom;
     item.m_suggested = isSuggested(network.m_info.m_id);
     item.m_validFrom = network.m_validFrom;
