@@ -13,6 +13,8 @@ set(SRC
   name_match.hpp
   network_directory.cpp
   network_directory.hpp
+  network_store.cpp
+  network_store.hpp
   stop_locator.cpp
   stop_locator.hpp
   timetable.cpp
@@ -32,6 +34,7 @@ target_link_libraries(${PROJECT_NAME}
     geometry
   PRIVATE
     cppjansson
+    platform
 )
 
 omim_add_test_subdirectory(timetable_tests)

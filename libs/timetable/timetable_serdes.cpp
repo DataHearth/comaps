@@ -100,8 +100,12 @@ bool IsRealDate(Date d)
   return Date::FromDays(d.ToDays()) == d;
 }
 
-// Closing the file only hands its data to the OS: without a sync, a power cut after the rename can leave an empty
-// file under the final name.
+uint32_t Crc(std::vector<uint8_t> const & bytes, size_t size)
+{
+  return static_cast<uint32_t>(::crc32(0, bytes.data(), static_cast<uInt>(size)));
+}
+}  // namespace
+
 bool SyncToDisk(std::string const & path)
 {
 #ifdef OMIM_OS_WINDOWS
@@ -117,12 +121,6 @@ bool SyncToDisk(std::string const & path)
     LOG(LWARNING, ("Cannot sync", path, std::strerror(errno)));
   return synced && closed;
 }
-
-uint32_t Crc(std::vector<uint8_t> const & bytes, size_t size)
-{
-  return static_cast<uint32_t>(::crc32(0, bytes.data(), static_cast<uInt>(size)));
-}
-}  // namespace
 
 std::string DebugPrint(LoadStatus status)
 {
