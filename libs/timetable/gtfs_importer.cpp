@@ -2,6 +2,7 @@
 
 #include "timetable/csv_stream.hpp"
 #include "timetable/date.hpp"
+#include "timetable/network_name.hpp"
 #include "timetable/timetable_builder.hpp"
 
 #include "base/assert.hpp"
@@ -195,14 +196,17 @@ private:
 
   void ReadAgency()
   {
-    bool first = true;
+    std::vector<std::string> names;
+    std::string timezone;
     // Optional file: its absence is not an error.
     ReadTable(m_source, "agency.txt", {"agency_name", "agency_timezone"}, 0, [&](Row const & row)
     {
-      if (first)
-        m_builder.SetAgency(std::string(row[0]), std::string(row[1]));
-      first = false;
+      if (names.empty())
+        timezone = std::string(row[1]);
+      names.emplace_back(row[0]);
     }, m_report);
+    if (!names.empty())
+      m_builder.SetAgency(NetworkDisplayName(names), std::move(timezone));
   }
 
   bool ReadStops()

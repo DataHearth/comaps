@@ -15,6 +15,8 @@ set(SRC
   name_match.hpp
   network_directory.cpp
   network_directory.hpp
+  network_name.cpp
+  network_name.hpp
   network_store.cpp
   network_store.hpp
   stop_locator.cpp

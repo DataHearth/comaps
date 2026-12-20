@@ -85,6 +85,22 @@ UNIT_TEST(GtfsImporter_MiniFeed)
   TEST(!tt.IsActive(0, Date{2026, 12, 20}), ());  // Sunday
 }
 
+UNIT_TEST(GtfsImporter_NamesTheFeedAfterMostAgencies)
+{
+  auto files = MiniFeed();
+  files["agency.txt"] =
+      "agency_name,agency_url,agency_timezone\n"
+      "CFF,https://example.org,Europe/Zurich\n"
+      "SNCF VOYAGEURS,https://example.org,Europe/Paris\n"
+      "SNCF Voyageurs SA,https://example.org,Europe/Paris\n";
+  MemoryGtfsSource src(files);
+  Timetable tt;
+  auto const report = ImportGtfs(src, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+  TEST_EQUAL(tt.AgencyName(), "SNCF VOYAGEURS", ());
+  TEST_EQUAL(tt.Timezone(), "Europe/Zurich", ());
+}
+
 UNIT_TEST(GtfsImporter_SpaceAfterSeparator)
 {
   Files files = MiniFeed();
