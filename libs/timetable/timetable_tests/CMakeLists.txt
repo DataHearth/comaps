@@ -3,6 +3,7 @@ project(timetable_tests)
 set(SRC
   csv_stream_tests.cpp
   date_tests.cpp
+  departures_tests.cpp
   gtfs_importer_tests.cpp
   timetable_builder_tests.cpp
   timetable_serdes_tests.cpp
