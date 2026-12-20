@@ -53,6 +53,14 @@ UNIT_TEST(CsvStream_ShortRowAndEmptyLines)
   TEST_EQUAL(rows[0][2], "", ());
 }
 
+UNIT_TEST(CsvStream_TrimsUnquotedValues)
+{
+  auto const rows = Parse("a, b\n 1 ,\" x \"\n", 1024);
+  TEST_EQUAL(rows.size(), 1, ());
+  TEST_EQUAL(rows[0][0], "1", ());
+  TEST_EQUAL(rows[0][1], " x ", ());
+}
+
 UNIT_TEST(CsvStream_ColumnIndex)
 {
   CsvStream csv([](auto const &) {});

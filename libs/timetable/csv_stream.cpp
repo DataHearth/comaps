@@ -70,8 +70,18 @@ void CsvStream::OnChar(char c)
   {
   case '"':
     if (m_field.empty())
+    {
       m_state = State::Quoted;
+      m_quoted = true;
+    }
     else
+    {
+      m_field += c;
+    }
+    break;
+  case ' ':
+  case '\t':
+    if (!m_field.empty() || m_quoted)
       m_field += c;
     break;
   case ',': EndField(); break;
@@ -88,14 +98,20 @@ void CsvStream::OnChar(char c)
 
 void CsvStream::EndField()
 {
+  while (!m_quoted && !m_field.empty() && (m_field.back() == ' ' || m_field.back() == '\t'))
+    m_field.pop_back();
   m_fields.push_back(std::move(m_field));
   m_field.clear();
+  m_quoted = false;
 }
 
 void CsvStream::EndRow()
 {
   if (m_fields.empty() && m_field.empty())
+  {
+    m_quoted = false;
     return;
+  }
 
   EndField();
 

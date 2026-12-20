@@ -39,6 +39,8 @@ private:
   RowFn m_onRow;
   State m_state = State::Plain;
   std::string m_field;
+  // Set once m_field opened with a quote; its spaces are then kept.
+  bool m_quoted = false;
   std::vector<std::string> m_fields;
   std::vector<std::string_view> m_views;
   std::unordered_map<std::string, int> m_columns;

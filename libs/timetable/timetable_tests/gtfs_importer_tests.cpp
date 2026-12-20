@@ -85,6 +85,24 @@ UNIT_TEST(GtfsImporter_MiniFeed)
   TEST(!tt.IsActive(0, Date{2026, 12, 20}), ());  // Sunday
 }
 
+UNIT_TEST(GtfsImporter_SpaceAfterSeparator)
+{
+  Files files = MiniFeed();
+  for (auto & [name, contents] : files)
+  {
+    std::string spaced;
+    for (char const c : contents)
+      spaced += c == ',' ? std::string(", ") : std::string(1, c);
+    contents = std::move(spaced);
+  }
+  MemoryGtfsSource src(files);
+  Timetable tt;
+  auto const report = ImportGtfs(src, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+  TEST_EQUAL(tt.Stops().size(), 3, ());
+  TEST_EQUAL(tt.TripsOf(0).size(), 1, ());
+}
+
 UNIT_TEST(GtfsImporter_CalendarDatesOnly)
 {
   auto files = MiniFeed();
