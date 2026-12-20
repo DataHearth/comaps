@@ -10,6 +10,7 @@ set(SRC
   network_directory_tests.cpp
   network_name_tests.cpp
   network_store_tests.cpp
+  stop_board_tests.cpp
   stop_locator_tests.cpp
   timetable_builder_tests.cpp
   timetable_serdes_tests.cpp

@@ -21,6 +21,8 @@ set(SRC
   network_name.hpp
   network_store.cpp
   network_store.hpp
+  stop_board.cpp
+  stop_board.hpp
   stop_locator.cpp
   stop_locator.hpp
   timetable.cpp
