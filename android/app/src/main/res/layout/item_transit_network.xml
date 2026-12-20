@@ -69,5 +69,5 @@
       android:background="?selectableItemBackgroundBorderless"
       android:contentDescription="@string/transit_network_more"
       android:src="@drawable/ic_more"
-      android:tint="?android:attr/textColorSecondary" />
+      app:tint="?android:attr/textColorSecondary" />
 </LinearLayout>

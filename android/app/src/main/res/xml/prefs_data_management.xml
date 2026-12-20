@@ -27,7 +27,7 @@
     android:summary="@string/transit_update_mobile_summary"
     android:title="@string/transit_update_mobile"
     android:widgetLayout="@layout/preference_switch"
-    app:icon="@drawable/ic_layers_subway"
+    app:icon="@drawable/ic_transit_networks"
     app:singleLineTitle="false" />
 
 </androidx.preference.PreferenceScreen>
