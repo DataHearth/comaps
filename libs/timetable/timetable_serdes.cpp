@@ -11,11 +11,21 @@
 #include "base/assert.hpp"
 #include "base/logging.hpp"
 
+#include "std/target_os.hpp"
+
 #include <bit>
+#include <cerrno>
 #include <cstring>
 #include <vector>
 
+#include <fcntl.h>
 #include <zlib.h>
+
+#ifdef OMIM_OS_WINDOWS
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace timetable
 {
@@ -88,6 +98,24 @@ double ReadDouble(Source & src)
 bool IsRealDate(Date d)
 {
   return Date::FromDays(d.ToDays()) == d;
+}
+
+// Closing the file only hands its data to the OS: without a sync, a power cut after the rename can leave an empty
+// file under the final name.
+bool SyncToDisk(std::string const & path)
+{
+#ifdef OMIM_OS_WINDOWS
+  int const fd = _open(path.c_str(), _O_WRONLY);
+  bool const synced = fd >= 0 && _commit(fd) == 0;
+  bool const closed = fd >= 0 && _close(fd) == 0;
+#else
+  int const fd = open(path.c_str(), O_WRONLY);
+  bool const synced = fd >= 0 && fsync(fd) == 0;
+  bool const closed = fd >= 0 && close(fd) == 0;
+#endif
+  if (!synced || !closed)
+    LOG(LWARNING, ("Cannot sync", path, std::strerror(errno)));
+  return synced && closed;
 }
 
 uint32_t Crc(std::vector<uint8_t> const & bytes, size_t size)
@@ -348,7 +376,7 @@ bool SaveAtomically(Timetable const & tt, std::string const & path)
       FileWriter file(tmpPath);
       Serialize(tt, file);
     }
-    if (base::RenameFileX(tmpPath, path))
+    if (SyncToDisk(tmpPath) && base::RenameFileX(tmpPath, path))
       return true;
   }
   catch (RootException const & e)
