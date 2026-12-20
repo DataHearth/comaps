@@ -1,8 +1,16 @@
 #pragma once
 
 #include "timetable/date.hpp"
+#include "timetable/local_time.hpp"
 #include "timetable/network_directory.hpp"
 #include "timetable/network_store.hpp"
+#include "timetable/stop_board.hpp"
+#include "timetable/stop_locator.hpp"
+#include "timetable/timetable.hpp"
+
+#include "storage/storage_defines.hpp"
+
+#include "geometry/latlon.hpp"
 
 #include "base/thread_checker.hpp"
 #include "base/thread_pool_delayed.hpp"
@@ -50,6 +58,21 @@ public:
     timetable::InstallStatus m_lastStatus = timetable::InstallStatus::Ok;
   };
 
+  struct MapStop
+  {
+    ms::LatLon m_pos;
+    std::string m_name;
+    bool m_station = false;
+    storage::CountryId m_map;
+  };
+
+  struct Board
+  {
+    timetable::StopBoard m_board;
+    // No installed network serves the stop, and the directory lists a not installed one for m_map.
+    bool m_suggestInstall = false;
+  };
+
   using Listener = std::function<void()>;
   using LocalMapsFn = std::function<std::vector<std::string>()>;
 
@@ -66,6 +89,8 @@ public:
   std::vector<Item> GetItems() const;
   // True when the directory lists for |mapName| a network that is not installed yet.
   bool HasSuggestionsFor(std::string const & mapName) const;
+  // Gui thread. Status NoNetwork while the installed timetables are still loading; the listener fires once they are.
+  Board GetBoard(MapStop const & stop, int64_t nowUtc, timetable::UtcOffsetFn const & offset) const;
 
   void Install(std::string const & id);
   void Update(std::string const & id);
@@ -87,12 +112,35 @@ public:
   void SetListener(Listener listener);
 
 private:
+  struct LoadedTimetable
+  {
+    explicit LoadedTimetable(timetable::Timetable && tt) : m_timetable(std::move(tt)), m_locator(m_timetable) {}
+
+    timetable::Timetable m_timetable;
+    // Refers to m_timetable: declared after it.
+    timetable::StopLocator m_locator;
+  };
+
+  // Immutable once built, so that a snapshot taken by the gui thread stays valid while |m_thread| builds the next.
+  struct Loaded
+  {
+    struct Network
+    {
+      std::string m_id, m_name;
+      uint64_t m_installedAtSec = 0;
+      std::shared_ptr<LoadedTimetable const> m_timetable;
+    };
+    std::vector<Network> m_networks;
+  };
+
   struct Worker
   {
     Worker(std::string dir, timetable::Fetcher & fetcher) : m_store(std::move(dir), fetcher) {}
 
     std::mutex m_mutex;
     timetable::NetworkStore m_store;
+    // The last snapshot built, whose timetables the next one reuses.
+    std::shared_ptr<Loaded const> m_loaded = std::make_shared<Loaded const>();
     // Cleared by the destructor so that tasks still queued on either thread do nothing.
     std::atomic<bool> m_alive = true;
   };
@@ -108,6 +156,9 @@ private:
   bool IsBusy(std::string const & id) const;
   timetable::InstalledNetwork const * FindInstalled(std::string const & id) const;
   void Run(std::string const & id, Operation operation);
+  void ScheduleLoad();
+  // On |m_thread|, with |Worker::m_mutex| held.
+  void LoadTimetables();
   // Called with |Worker::m_mutex| held, so that snapshots reach the gui thread in the order they were taken.
   void PostToGui(std::function<void()> task);
   void OnStarted(std::string const & id);
@@ -125,6 +176,7 @@ private:
   // Custom networks requested but not installed, by id.
   std::map<std::string, timetable::NetworkInfo, std::less<>> m_customRequests;
   std::vector<std::string> m_removedWithMaps;
+  std::shared_ptr<Loaded const> m_loaded = std::make_shared<Loaded const>();
   Listener m_listener;
 
   ThreadChecker m_threadChecker;

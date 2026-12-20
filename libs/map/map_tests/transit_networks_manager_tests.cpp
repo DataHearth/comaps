@@ -459,4 +459,87 @@ UNIT_TEST(TransitNetworksManager_MapDeletionRemovesItsNetworks)
   });
   TEST(installed(customId), ());
 }
+
+using Board = TransitNetworksManager::Board;
+using MapStop = TransitNetworksManager::MapStop;
+using BoardStatus = timetable::StopBoard::Status;
+
+MapStop const kStopA = {{43.6001, 1.4401}, "A", false /* station */, "HG"};
+
+int32_t FixedOffset(std::string const &, int64_t)
+{
+  return 3600;
+}
+
+int64_t TodayAt(int64_t utcSecOfDay)
+{
+  return static_cast<int64_t>(Today().ToDays()) * kDaySec + utcSecOfDay;
+}
+
+Board BoardAtA(TransitNetworksManager const & manager)
+{
+  return manager.GetBoard(kStopA, TodayAt(6 * 3600), FixedOffset);
+}
+
+// Runs the gui loop until |done| holds after a change.
+void WaitForBoard(TransitNetworksManager & manager, std::function<bool(Board const &)> const & done)
+{
+  manager.SetListener([&manager, &done]
+  {
+    if (done(BoardAtA(manager)))
+      testing::StopEventLoop();
+  });
+  testing::RunEventLoop();
+  manager.SetListener({});
+}
+
+UNIT_TEST(TransitNetworksManager_BoardAtMapStop)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+
+  manager.Install("tisseo");
+  WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status != BoardStatus::NoNetwork; });
+
+  auto const board = BoardAtA(manager);
+  TEST_EQUAL(board.m_board.m_status, BoardStatus::Ok, ());
+  TEST(!board.m_suggestInstall, ());
+  TEST_EQUAL(board.m_board.m_rows.size(), 1, ());
+  auto const & row = board.m_board.m_rows[0];
+  TEST_EQUAL(row.m_networkId, "tisseo", ());
+  TEST_EQUAL(row.m_route.m_shortName, "1", ());
+  TEST(!row.m_departures.empty(), ());
+  TEST_EQUAL(row.m_departures[0], TodayAt(7 * 3600), ());
+
+  auto const far =
+      manager.GetBoard({{43.6181, 1.4401}, "A", false /* station */, "HG"}, TodayAt(6 * 3600), FixedOffset);
+  TEST_EQUAL(far.m_board.m_status, BoardStatus::NoNetwork, ());
+  TEST(far.m_suggestInstall, ("lio is listed for HG and not installed"));
+}
+
+UNIT_TEST(TransitNetworksManager_BoardFollowsInstalledNetworks)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+
+  manager.Install("tisseo");
+  WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::Ok; });
+  auto const before = BoardAtA(manager);
+
+  manager.Remove("tisseo");
+  WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::NoNetwork; });
+  TEST(BoardAtA(manager).m_board.m_rows.empty(), ());
+
+  TEST_EQUAL(before.m_board.m_rows.size(), 1, ());
+  TEST_EQUAL(before.m_board.m_rows[0].m_route.m_shortName, "1", ());
+  TEST_EQUAL(before.m_board.m_rows[0].m_departures[0], TodayAt(7 * 3600), ());
+}
 }  // namespace transit_networks_manager_tests

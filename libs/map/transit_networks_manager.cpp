@@ -1,5 +1,7 @@
 #include "map/transit_networks_manager.hpp"
 
+#include "timetable/timetable_serdes.hpp"
+
 #include "platform/platform.hpp"
 
 #include "base/assert.hpp"
@@ -13,6 +15,10 @@
 namespace
 {
 uint64_t constexpr kTransitSecondsPerDay = 24 * 60 * 60;
+// Measured on Tisséo and liO with timetable_tool match.
+double constexpr kStationRadiusM = 150.0;
+double constexpr kAnyNameRadiusM = 30.0;
+double constexpr kSameNameRadiusM = 150.0;
 
 bool IsSuccess(timetable::InstallStatus status)
 {
@@ -34,6 +40,7 @@ TransitNetworksManager::TransitNetworksManager(std::string storeDir, std::string
 {
   if (!m_directory.Load(directoryJson))
     LOG(LWARNING, ("Unusable transit network directory; only networks added by address will work"));
+  ScheduleLoad();
 }
 
 TransitNetworksManager::~TransitNetworksManager()
@@ -122,6 +129,26 @@ bool TransitNetworksManager::HasSuggestionsFor(std::string const & mapName) cons
   auto const suggestions = m_directory.ForMaps({mapName});
   return std::any_of(suggestions.begin(), suggestions.end(),
                      [this](auto const * info) { return !FindInstalled(info->m_id); });
+}
+
+TransitNetworksManager::Board TransitNetworksManager::GetBoard(MapStop const & stop, int64_t nowUtc,
+                                                               timetable::UtcOffsetFn const & offset) const
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  std::vector<timetable::BoardSource> sources;
+  for (auto const & network : m_loaded->m_networks)
+  {
+    auto const & locator = network.m_timetable->m_locator;
+    auto stops = stop.m_station ? locator.FindNear(stop.m_pos, kStationRadiusM)
+                                : locator.FindForMapObject(stop.m_pos, stop.m_name, kAnyNameRadiusM, kSameNameRadiusM);
+    if (!stops.empty())
+      sources.push_back({network.m_id, network.m_name, &network.m_timetable->m_timetable, std::move(stops)});
+  }
+
+  Board board;
+  board.m_board = timetable::BuildStopBoard(sources, nowUtc, offset);
+  board.m_suggestInstall = sources.empty() && HasSuggestionsFor(stop.m_map);
+  return board;
 }
 
 void TransitNetworksManager::Install(std::string const & id)
@@ -290,6 +317,8 @@ size_t TransitNetworksManager::CheckUpdatesSync()
       Notify();
     });
   }
+  if (reinstalled > 0)
+    ScheduleLoad();
   return reinstalled;
 }
 
@@ -328,6 +357,61 @@ void TransitNetworksManager::Run(std::string const & id, Operation operation)
     auto const result = operation(worker->m_store, base::SecondsSinceEpoch());
     PostToGui([this, id, status = result.m_status, installed = worker->m_store.Installed()]() mutable
     { OnFinished(id, status, std::move(installed)); });
+    if (IsSuccess(result.m_status))
+      LoadTimetables();
+  });
+}
+
+void TransitNetworksManager::ScheduleLoad()
+{
+  m_thread.Push([this, worker = m_worker]
+  {
+    std::lock_guard lock(worker->m_mutex);
+    if (!worker->m_alive)
+      return;
+    LoadTimetables();
+  });
+}
+
+void TransitNetworksManager::LoadTimetables()
+{
+  base::Timer const timer;
+  auto const & previous = m_worker->m_loaded->m_networks;
+  auto loaded = std::make_shared<Loaded>();
+  size_t stops = 0;
+  for (auto const & network : m_worker->m_store.Installed())
+  {
+    auto const & id = network.m_info.m_id;
+    auto const same = std::find_if(previous.begin(), previous.end(), [&](auto const & p)
+    { return p.m_id == id && p.m_installedAtSec == network.m_installedAtSec; });
+
+    std::shared_ptr<LoadedTimetable const> data;
+    if (same != previous.end())
+    {
+      data = same->m_timetable;
+    }
+    else
+    {
+      auto const path = m_worker->m_store.TimetablePath(id);
+      timetable::Timetable tt;
+      if (auto const status = timetable::LoadFromFile(path, tt); status != timetable::LoadStatus::Ok)
+      {
+        LOG(LWARNING, ("Cannot load the timetable of transit network", id, path, status));
+        continue;
+      }
+      data = std::make_shared<LoadedTimetable const>(std::move(tt));
+    }
+    stops += data->m_timetable.Stops().size();
+    loaded->m_networks.push_back({id, network.DisplayName(), network.m_installedAtSec, std::move(data)});
+  }
+  LOG(LINFO, ("Loaded", loaded->m_networks.size(), "transit timetables,", stops, "stops, in",
+              timer.ElapsedMilliseconds(), "ms"));
+
+  m_worker->m_loaded = loaded;
+  PostToGui([this, loaded = std::shared_ptr<Loaded const>(std::move(loaded))]() mutable
+  {
+    m_loaded = std::move(loaded);
+    Notify();
   });
 }
 

@@ -16,6 +16,12 @@ UNIT_TEST(NameMatch_Compatible)
   TEST(AreNamesCompatible("Sœurs", "Soeurs"), ());
 }
 
+UNIT_TEST(NameMatch_CommunePrefix)
+{
+  TEST(AreNamesCompatible("TOULOUSE - Aqueduc (Caousou)", "Aqueduc"), ());
+  TEST(AreNamesCompatible("LODEVE - GRAND SOLEIL", "Grand Soleil"), ());
+}
+
 UNIT_TEST(NameMatch_NotCompatible)
 {
   TEST(!AreNamesCompatible("Italiens", "Mûriers"), ());
