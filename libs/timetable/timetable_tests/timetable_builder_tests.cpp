@@ -61,4 +61,25 @@ UNIT_TEST(TimetableBuilder_ServiceCalendarAndValidity)
   TEST_EQUAL(tt.ValidFrom(), (Date{2026, 12, 14}), ());
   TEST_EQUAL(tt.ValidTo(), (Date{2026, 12, 18}), ());
 }
+
+UNIT_TEST(TimetableBuilder_ServiceDatesInAnyOrder)
+{
+  auto b = MakeTwoLineNetwork();
+  b.AddServiceDate(0, Date{2026, 12, 10});
+  b.RemoveServiceDate(0, Date{2026, 12, 25});
+  b.AddServiceDate(0, Date{2026, 12, 25});
+  b.RemoveServiceDate(0, Date{2026, 12, 1});
+  auto const removedOnly = b.AddService("REMOVED");
+  b.RemoveServiceDate(removedOnly, Date{2026, 12, 15});
+  b.AddTrip("t", "S3", 0, 0, {{0, 28800, 28800, false}, {3, 29200, 29200, false}});
+  b.AddTrip("u", "S3", 0, removedOnly, {{0, 28800, 28800, false}, {3, 29200, 29200, false}});
+  Timetable const tt = b.Build();
+  TEST(tt.IsActive(0, Date{2026, 12, 10}), ());
+  TEST(!tt.IsActive(0, Date{2026, 12, 11}), ());
+  TEST(tt.IsActive(0, Date{2026, 12, 14}), ());
+  TEST(tt.IsActive(0, Date{2026, 12, 25}), ());
+  TEST(!tt.IsActive(removedOnly, Date{2026, 12, 15}), ());
+  TEST_EQUAL(tt.ValidFrom(), (Date{2026, 12, 10}), ());
+  TEST_EQUAL(tt.ValidTo(), (Date{2026, 12, 25}), ());
+}
 }  // namespace timetable_builder_tests

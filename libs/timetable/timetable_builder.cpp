@@ -34,12 +34,29 @@ ServiceIdx TimetableBuilder::AddService(std::string const &)
 
 void TimetableBuilder::AddServiceDate(ServiceIdx service, Date date)
 {
-  m_services[service][date.ToDays()] = true;
+  auto & s = m_services[service];
+  int32_t const day = date.ToDays();
+  if (s.m_active.empty())
+  {
+    s.m_first = day;
+  }
+  else if (day < s.m_first)
+  {
+    s.m_active.insert(s.m_active.begin(), s.m_first - day, false);
+    s.m_first = day;
+  }
+  size_t const offset = day - s.m_first;
+  if (offset >= s.m_active.size())
+    s.m_active.resize(offset + 1, false);
+  s.m_active[offset] = true;
 }
 
 void TimetableBuilder::RemoveServiceDate(ServiceIdx service, Date date)
 {
-  m_services[service][date.ToDays()] = false;
+  auto & s = m_services[service];
+  int32_t const offset = date.ToDays() - s.m_first;
+  if (offset >= 0 && offset < static_cast<int32_t>(s.m_active.size()))
+    s.m_active[offset] = false;
 }
 
 void TimetableBuilder::AddTrip(std::string id, std::string headsign, RouteIdx route, ServiceIdx service,
@@ -103,14 +120,16 @@ Timetable TimetableBuilder::Build()
   {
     if (!used[s])
       continue;
-    for (auto const & [day, active] : m_services[s])
-    {
-      if (!active)
-        continue;
-      first = any ? std::min(first, day) : day;
-      last = any ? std::max(last, day) : day;
-      any = true;
-    }
+    auto const & days = m_services[s].m_active;
+    auto const firstActive = std::find(days.begin(), days.end(), true);
+    if (firstActive == days.end())
+      continue;
+    auto const lastActive = std::find(days.rbegin(), days.rend(), true);
+    int32_t const lo = m_services[s].m_first + static_cast<int32_t>(firstActive - days.begin());
+    int32_t const hi = m_services[s].m_first + static_cast<int32_t>(days.rend() - lastActive) - 1;
+    first = any ? std::min(first, lo) : lo;
+    last = any ? std::max(last, hi) : hi;
+    any = true;
   }
 
   tt.m_calendars.assign(m_services.size(), {});
@@ -122,9 +141,13 @@ Timetable TimetableBuilder::Build()
     {
       auto & bits = tt.m_calendars[s];
       bits.assign(last - first + 1, false);
-      for (auto const & [day, active] : m_services[s])
-        if (active && day >= first && day <= last)
+      auto const & days = m_services[s];
+      for (size_t i = 0; i < days.m_active.size(); ++i)
+      {
+        int32_t const day = days.m_first + static_cast<int32_t>(i);
+        if (days.m_active[i] && day >= first && day <= last)
           bits[day - first] = true;
+      }
     }
   }
   return tt;

@@ -34,7 +34,12 @@ private:
   Timetable m_tt;
   std::map<std::vector<PatternStop>, PatternIdx> m_patternIdx;
   std::map<std::vector<ProfileStep>, ProfileIdx> m_profileIdx;
-  // Service -> day (since 1970-01-01) -> active. The last call for a day wins.
-  std::vector<std::map<int32_t, bool>> m_services;
+  struct ServiceDays
+  {
+    // Days since 1970-01-01 of m_active[0].
+    int32_t m_first = 0;
+    std::vector<bool> m_active;
+  };
+  std::vector<ServiceDays> m_services;
 };
 }  // namespace timetable
