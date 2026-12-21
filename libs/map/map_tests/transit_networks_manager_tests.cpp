@@ -1,5 +1,6 @@
 #include "testing/testing.hpp"
 
+#include "map/transit_feature_modes.hpp"
 #include "map/transit_networks_manager.hpp"
 
 #include "timetable/date.hpp"
@@ -7,6 +8,11 @@
 #include "timetable/network_store.hpp"
 #include "timetable/timetable_tests_support/fake_fetcher.hpp"
 #include "timetable/timetable_tests_support/gtfs_feed.hpp"
+#include "timetable/transit_mode.hpp"
+
+#include "indexer/classificator.hpp"
+#include "indexer/classificator_loader.hpp"
+#include "indexer/feature_data.hpp"
 
 #include "platform/platform.hpp"
 
@@ -73,6 +79,11 @@ public:
   std::string Feed(std::string const & name, Date validTo) const
   {
     return timetable::tests_support::ZipFeed(m_root, name, timetable::tests_support::MiniFeed(GtfsDate(validTo)));
+  }
+
+  std::string Zip(std::string const & name, timetable::tests_support::GtfsFiles const & files) const
+  {
+    return timetable::tests_support::ZipFeed(m_root, name, files);
   }
 
   // The trip of Feed leaves A at 09:00 instead of 08:00.
@@ -529,6 +540,77 @@ UNIT_TEST(TransitNetworksManager_BoardAtMapStop)
       manager.GetBoard({{43.6181, 1.4401}, "A", false /* station */, "HG"}, TodayAt(6 * 3600), FixedOffset);
   TEST_EQUAL(far.m_board.m_status, BoardStatus::NoNetwork, ());
   TEST(far.m_suggestInstall, ("lio is listed for HG and not installed"));
+}
+
+// A metro platform and a bus stop of the same name, 65 m apart, like Borderouge in Toulouse.
+UNIT_TEST(TransitNetworksManager_BoardShowsTheModesOfTheMapObject)
+{
+  using timetable::Mode;
+  using timetable::ModeBit;
+
+  Workspace ws;
+  auto files = timetable::tests_support::MiniFeed(GtfsDate(Date::FromDays(Today().ToDays() + 60)));
+  files["stops.txt"] =
+      "stop_id,stop_name,stop_lat,stop_lon\n"
+      "M,Borderouge,43.6400,1.4520\nB,Borderouge,43.6405,1.4525\nZ,Terminus,43.6600,1.4700\n";
+  files["routes.txt"] = "route_id,route_short_name,route_long_name,route_type\nRM,B,Metro B,1\nRB,36,Bus 36,3\n";
+  files["trips.txt"] = "route_id,service_id,trip_id,trip_headsign\nRM,WK,TM,\nRB,WK,TB,\n";
+  files["stop_times.txt"] =
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+      "TM,07:00:00,07:00:00,M,1\nTM,07:10:00,07:10:00,Z,2\n"
+      "TB,07:05:00,07:05:00,B,1\nTB,07:20:00,07:20:00,Z,2\n";
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Zip("modes", files), "etag:1"};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  manager.Install("tisseo");
+
+  auto const routesAt = [&](ms::LatLon pos, bool station, timetable::Modes modes)
+  {
+    auto const board = manager.GetBoard({pos, "Borderouge", station, "HG", modes}, TodayAt(6 * 3600), FixedOffset);
+    std::vector<std::string> routes;
+    for (auto const & row : board.m_board.m_rows)
+      routes.push_back(row.m_route.m_shortName);
+    return routes;
+  };
+  WaitForBoard(manager,
+               [&](Board const &) { return !routesAt({43.6400, 1.4520}, true, timetable::kAllModes).empty(); });
+
+  using Routes = std::vector<std::string>;
+  TEST_EQUAL(routesAt({43.6400, 1.4520}, true, timetable::kAllModes), (Routes{"B", "36"}), ());
+  TEST_EQUAL(routesAt({43.6400, 1.4520}, true, ModeBit(Mode::Metro)), (Routes{"B"}), ());
+  TEST_EQUAL(routesAt({43.6405, 1.4525}, false, ModeBit(Mode::Bus)), (Routes{"36"}), ());
+
+  auto const busStopNearMetroOnly = manager.GetBoard(
+      {{43.6400, 1.4520}, "Borderouge", false, "HG", ModeBit(Mode::Tram)}, TodayAt(6 * 3600), FixedOffset);
+  TEST_EQUAL(busStopNearMetroOnly.m_board.m_status, BoardStatus::NoNetwork, ("no stop of a wanted mode"));
+}
+
+UNIT_TEST(TransitFeatureModes_FromOsmTypes)
+{
+  using timetable::Mode;
+  using timetable::ModeBit;
+  classificator::Load();
+  auto const modesOf = [](std::vector<std::vector<std::string_view>> const & paths)
+  {
+    feature::TypesHolder types;
+    for (auto const & path : paths)
+      types.Add(classif().GetTypeByPath(path));
+    return TransitModesOf(types);
+  };
+
+  TEST_EQUAL(modesOf({{"railway", "station", "subway"}}), ModeBit(Mode::Metro), ());
+  TEST_EQUAL(modesOf({{"railway", "station", "subway", "paris"}}), ModeBit(Mode::Metro), ());
+  TEST_EQUAL(modesOf({{"highway", "bus_stop"}}), ModeBit(Mode::Bus), ());
+  TEST_EQUAL(modesOf({{"amenity", "bus_station"}}), ModeBit(Mode::Bus), ());
+  TEST_EQUAL(modesOf({{"railway", "tram_stop"}}), ModeBit(Mode::Tram), ());
+  auto const station = modesOf({{"railway", "station"}});
+  TEST(timetable::Has(station, Mode::Rail) && timetable::Has(station, Mode::Metro), ());
+  TEST(!timetable::Has(station, Mode::Bus), ());
+  TEST_EQUAL(modesOf({{"railway", "station", "subway"}, {"amenity", "bus_station"}}),
+             ModeBit(Mode::Metro) | ModeBit(Mode::Bus), ());
+  TEST_EQUAL(modesOf({{"amenity", "cafe"}}), timetable::kAllModes, ());
 }
 
 UNIT_TEST(TransitNetworksManager_BoardFollowsInstalledNetworks)

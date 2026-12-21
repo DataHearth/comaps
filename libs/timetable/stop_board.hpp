@@ -15,6 +15,7 @@ struct BoardSource
   std::string m_networkId, m_networkName;
   Timetable const * m_timetable;
   std::vector<StopIdx> m_stops;
+  Modes m_modes = kAllModes;
 };
 
 struct BoardRow

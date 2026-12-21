@@ -32,7 +32,8 @@ StopBoard BuildStopBoard(std::vector<BoardSource> const & sources, int64_t nowUt
   {
     Timetable const & tt = *source.m_timetable;
     auto const now = ToLocal(nowUtc, tt.Timezone(), offset);
-    Departures const departures = GetDepartures(tt, source.m_stops, now.m_date, now.m_secOfDay, maxPerRow);
+    Departures const departures =
+        GetDepartures(tt, source.m_stops, now.m_date, now.m_secOfDay, maxPerRow, source.m_modes);
     // GetDepartures also says Expired when the feed starts after tomorrow; it has no hours yet, it is not out of date.
     if (departures.m_status == Departures::Status::Expired)
     {

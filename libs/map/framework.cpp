@@ -9,6 +9,7 @@
 #include "map/place_page_info.hpp"
 #include "map/power_management/power_management_schemas.hpp"
 #include "map/track_mark.hpp"
+#include "map/transit_feature_modes.hpp"
 #include "map/user_mark.hpp"
 
 #include "ge0/url_generator.hpp"
@@ -2126,7 +2127,7 @@ std::optional<TransitNetworksManager::MapStop> Framework::GetPlacePageMapStop() 
   if (!station && !ftypes::IsPublicTransportStopChecker::Instance()(info.GetTypes()))
     return {};
   return TransitNetworksManager::MapStop{info.GetLatLon(), std::string(info.GetDefaultName()), station,
-                                         info.GetCountryId()};
+                                         info.GetCountryId(), TransitModesOf(info.GetTypes())};
 }
 
 void Framework::UpdateBookmarkLabels()

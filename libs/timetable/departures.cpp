@@ -22,7 +22,7 @@ struct Candidate
 using Candidates = std::map<std::pair<RouteIdx, std::string>, std::vector<Candidate>>;
 
 // Adds the departures of |serviceDate| at or after |nowSec|, which counts from the start of |serviceDate|.
-void Collect(Timetable const & tt, std::vector<StopIdx> const & stops, Date serviceDate, int64_t nowSec,
+void Collect(Timetable const & tt, std::vector<StopIdx> const & stops, Modes modes, Date serviceDate, int64_t nowSec,
              Candidates & out)
 {
   for (StopIdx const stop : stops)
@@ -37,7 +37,7 @@ void Collect(Timetable const & tt, std::vector<StopIdx> const & stops, Date serv
       for (uint32_t i = 0; i < trips.size(); ++i)
       {
         Trip const & trip = trips[i];
-        if (!tt.IsActive(trip.m_service, serviceDate))
+        if (!tt.IsActive(trip.m_service, serviceDate) || !Has(modes, ModeOfRouteType(tt.Routes()[trip.m_route].m_type)))
           continue;
         uint32_t const sec = tt.DepartureSec(trip, visit.m_pos);
         if (sec < nowSec)
@@ -91,7 +91,7 @@ std::string DebugPrint(Departures::Status status)
 }
 
 Departures GetDepartures(Timetable const & tt, std::vector<StopIdx> const & stops, Date date, uint32_t secOfDay,
-                         size_t maxPerRow)
+                         size_t maxPerRow, Modes modes)
 {
   Departures result;
   int32_t const day = date.ToDays();
@@ -104,8 +104,8 @@ Departures GetDepartures(Timetable const & tt, std::vector<StopIdx> const & stop
   Candidates today;
   if (!(date < tt.ValidFrom()))
   {
-    Collect(tt, stops, Date::FromDays(day - 1), secOfDay + kDaySec, today);
-    Collect(tt, stops, date, secOfDay, today);
+    Collect(tt, stops, modes, Date::FromDays(day - 1), secOfDay + kDaySec, today);
+    Collect(tt, stops, modes, date, secOfDay, today);
   }
   if (!today.empty())
   {
@@ -114,7 +114,7 @@ Departures GetDepartures(Timetable const & tt, std::vector<StopIdx> const & stop
   }
 
   Candidates nextDay;
-  Collect(tt, stops, Date::FromDays(day + 1), secOfDay - kDaySec, nextDay);
+  Collect(tt, stops, modes, Date::FromDays(day + 1), secOfDay - kDaySec, nextDay);
   result.m_status = nextDay.empty() ? Departures::Status::NoService : Departures::Status::NoMoreToday;
   result.m_rows = MakeRows(nextDay, maxPerRow);
   return result;

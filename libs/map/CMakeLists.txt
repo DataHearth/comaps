@@ -67,6 +67,8 @@ set(SRC
   transit/transit_display.hpp
   transit/transit_reader.cpp
   transit/transit_reader.hpp
+  transit_feature_modes.cpp
+  transit_feature_modes.hpp
   transit_networks_manager.cpp
   transit_networks_manager.hpp
   user_mark_id_storage.cpp

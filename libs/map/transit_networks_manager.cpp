@@ -139,10 +139,12 @@ TransitNetworksManager::Board TransitNetworksManager::GetBoard(MapStop const & s
   for (auto const & network : m_loaded->m_networks)
   {
     auto const & locator = network.m_timetable->m_locator;
+    auto const & tt = network.m_timetable->m_timetable;
     auto stops = stop.m_station ? locator.FindNear(stop.m_pos, kStationRadiusM)
                                 : locator.FindForMapObject(stop.m_pos, stop.m_name, kAnyNameRadiusM, kSameNameRadiusM);
+    std::erase_if(stops, [&](timetable::StopIdx s) { return (tt.StopModes(s) & stop.m_modes) == 0; });
     if (!stops.empty())
-      sources.push_back({network.m_id, network.m_name, &network.m_timetable->m_timetable, std::move(stops)});
+      sources.push_back({network.m_id, network.m_name, &tt, std::move(stops), stop.m_modes});
   }
 
   Board board;

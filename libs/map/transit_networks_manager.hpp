@@ -7,6 +7,7 @@
 #include "timetable/stop_board.hpp"
 #include "timetable/stop_locator.hpp"
 #include "timetable/timetable.hpp"
+#include "timetable/transit_mode.hpp"
 
 #include "storage/storage_defines.hpp"
 
@@ -65,6 +66,8 @@ public:
     std::string m_name;
     bool m_station = false;
     storage::CountryId m_map;
+    // Only the networks' stops and trips of these modes belong to the map object.
+    timetable::Modes m_modes = timetable::kAllModes;
   };
 
   struct Board

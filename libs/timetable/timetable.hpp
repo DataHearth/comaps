@@ -1,6 +1,7 @@
 #pragma once
 
 #include "timetable/date.hpp"
+#include "timetable/transit_mode.hpp"
 
 #include "geometry/latlon.hpp"
 
@@ -86,6 +87,8 @@ public:
   // Trips of a pattern, sorted by m_startSec.
   std::span<Trip const> TripsOf(PatternIdx pattern) const;
   std::span<StopVisit const> VisitsOf(StopIdx stop) const;
+  // Modes of the routes whose trips call at |stop|.
+  Modes StopModes(StopIdx stop) const { return m_stopModes[stop]; }
   bool IsActive(ServiceIdx service, Date date) const;
   // Departure time of |trip| at position |pos| of its pattern, in seconds of the service day.
   uint32_t DepartureSec(Trip const & trip, uint32_t pos) const;
@@ -95,7 +98,7 @@ private:
   friend void Serialize(Timetable const & tt, Writer & writer);
   friend LoadStatus Deserialize(Reader const & reader, Timetable & out);
 
-  // Fills m_tripBegin, m_visits and m_visitBegin from m_trips (already sorted) and m_patterns.
+  // Fills m_tripBegin, m_visits, m_visitBegin and m_stopModes from m_trips (already sorted), m_patterns and m_routes.
   void BuildIndexes();
 
   std::string m_agencyName, m_timezone;
@@ -110,6 +113,7 @@ private:
   // Visits of stop s are m_visits[m_visitBegin[s] .. m_visitBegin[s + 1]).
   std::vector<StopVisit> m_visits;
   std::vector<uint32_t> m_visitBegin;
+  std::vector<Modes> m_stopModes;
   // One bit per day since m_validFrom, per service.
   std::vector<std::vector<bool>> m_calendars;
 };

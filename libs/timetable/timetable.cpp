@@ -21,6 +21,14 @@ void Timetable::BuildIndexes()
   for (PatternIdx p = 0; p < m_patterns.size(); ++p)
     for (uint32_t pos = 0; pos < m_patterns[p].size(); ++pos)
       m_visits[next[m_patterns[p][pos].m_stop]++] = {p, pos};
+
+  std::vector<Modes> patternModes(m_patterns.size(), 0);
+  for (auto const & trip : m_trips)
+    patternModes[trip.m_pattern] |= ModeBit(ModeOfRouteType(m_routes[trip.m_route].m_type));
+  m_stopModes.assign(m_stops.size(), 0);
+  for (PatternIdx p = 0; p < m_patterns.size(); ++p)
+    for (auto const & ps : m_patterns[p])
+      m_stopModes[ps.m_stop] |= patternModes[p];
 }
 
 std::span<Trip const> Timetable::TripsOf(PatternIdx pattern) const

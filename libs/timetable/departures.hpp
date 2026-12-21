@@ -1,6 +1,7 @@
 #pragma once
 
 #include "timetable/timetable.hpp"
+#include "timetable/transit_mode.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -52,6 +53,7 @@ std::string DebugPrint(Departures::Status status);
 // passes, though at every visit of that stop if its pattern loops through it.
 // When nothing departs any more today, the rows hold the next service day's departures, with status NoMoreToday.
 // That includes the eve of ValidFrom: Expired only means that neither today nor tomorrow is covered.
+// Only trips of a route of |modes| count.
 Departures GetDepartures(Timetable const & tt, std::vector<StopIdx> const & stops, Date date, uint32_t secOfDay,
-                         size_t maxPerRow = 3);
+                         size_t maxPerRow = 3, Modes modes = kAllModes);
 }  // namespace timetable

@@ -2,6 +2,7 @@
 
 #include "timetable/departures.hpp"
 #include "timetable/timetable_builder.hpp"
+#include "timetable/transit_mode.hpp"
 
 #include <string>
 
@@ -98,6 +99,25 @@ UNIT_TEST(Departures_StartsTomorrow)
   TEST_EQUAL(d.m_rows[0].m_departures[0].m_waitSec, 5 * 60 + 8 * 3600 + 5 * 60, ());
   d = GetDepartures(Network(), {1}, Date{2026, 12, 12}, 23 * 3600 + 55 * 60);
   TEST_EQUAL(d.m_status, Departures::Status::Expired, ());
+}
+
+UNIT_TEST(Departures_OnlyRequestedModes)
+{
+  TimetableBuilder b = EmptyNetwork();
+  b.AddRoute({"M", "M", "Metro", 0x000000, 0xFFFFFF, 1});
+  for (auto const & [id, route] : {std::pair{"bus", RouteIdx{0}}, std::pair{"metro", RouteIdx{2}}})
+    b.AddTrip(id, id, route, 0, {{0, 28800, 28800, false}, {1, 29100, 29100, false}});
+  auto const tt = b.Build();
+  TEST_EQUAL(tt.StopModes(0), ModeBit(Mode::Bus) | ModeBit(Mode::Metro), ());
+  TEST_EQUAL(tt.StopModes(2), Modes{0}, ("C is never visited"));
+
+  auto d = GetDepartures(tt, {0}, Date{2026, 12, 15}, 8 * 3600 - 60, 3, ModeBit(Mode::Metro));
+  TEST_EQUAL(d.m_rows.size(), 1, ());
+  TEST_EQUAL(d.m_rows[0].m_headsign, "metro", ());
+  d = GetDepartures(tt, {0}, Date{2026, 12, 15}, 8 * 3600 - 60);
+  TEST_EQUAL(d.m_rows.size(), 2, ());
+  d = GetDepartures(tt, {0}, Date{2026, 12, 15}, 8 * 3600 - 60, 3, ModeBit(Mode::Ferry));
+  TEST_EQUAL(d.m_status, Departures::Status::NoService, ());
 }
 
 UNIT_TEST(Departures_NoPickupAndLoop)

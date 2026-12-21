@@ -14,6 +14,7 @@ set(SRC
   stop_locator_tests.cpp
   timetable_builder_tests.cpp
   timetable_serdes_tests.cpp
+  transit_mode_tests.cpp
 )
 
 omim_add_test(${PROJECT_NAME} ${SRC})
