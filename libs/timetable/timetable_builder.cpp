@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <iterator>
 #include <limits>
+#include <numeric>
 #include <tuple>
 
 namespace timetable
@@ -22,8 +23,8 @@ void TimetableBuilder::SetAgency(std::string name, std::string timezone)
 
 StopIdx TimetableBuilder::AddStop(Stop stop)
 {
-  m_tt.m_stops.push_back(std::move(stop));
-  return static_cast<StopIdx>(m_tt.m_stops.size() - 1);
+  m_tt.AddStop(stop);
+  return static_cast<StopIdx>(m_tt.StopCount() - 1);
 }
 
 RouteIdx TimetableBuilder::AddRoute(Route route)
@@ -82,25 +83,47 @@ void TimetableBuilder::AddTrip(std::string id, std::string headsign, RouteIdx ro
     prevDeparture = st.m_departureSec;
   }
 
-  auto const patternIdx = m_patternIdx.try_emplace(pattern, static_cast<PatternIdx>(m_tt.m_patterns.size()));
+  auto const patternIdx = m_patternIdx.try_emplace(pattern, static_cast<PatternIdx>(m_tt.PatternCount()));
   if (patternIdx.second)
-    m_tt.m_patterns.push_back(std::move(pattern));
-  auto const profileIdx = m_profileIdx.try_emplace(profile, static_cast<ProfileIdx>(m_tt.m_profiles.size()));
+  {
+    m_tt.m_patternStops.insert(m_tt.m_patternStops.end(), pattern.begin(), pattern.end());
+    m_tt.m_patternBegin.push_back(static_cast<uint32_t>(m_tt.m_patternStops.size()));
+  }
+  auto const profileIdx = m_profileIdx.try_emplace(profile, static_cast<ProfileIdx>(m_tt.ProfileCount()));
   if (profileIdx.second)
-    m_tt.m_profiles.push_back(std::move(profile));
+  {
+    m_tt.m_profileSteps.insert(m_tt.m_profileSteps.end(), profile.begin(), profile.end());
+    m_tt.m_profileBegin.push_back(static_cast<uint32_t>(m_tt.m_profileSteps.size()));
+  }
+  auto const headsignIdx = m_headsignIdx.try_emplace(headsign, static_cast<uint32_t>(m_tt.m_headsigns.size()));
+  if (headsignIdx.second)
+    m_tt.m_headsigns.push_back(std::move(headsign));
 
-  m_tt.m_trips.push_back({std::move(id), std::move(headsign), patternIdx.first->second, profileIdx.first->second,
-                          stopTimes[0].m_arrivalSec, service, route});
+  m_tt.m_trips.push_back({patternIdx.first->second, profileIdx.first->second, stopTimes[0].m_arrivalSec, service, route,
+                          headsignIdx.first->second});
+  m_tripIds.push_back(std::move(id));
 }
 
 Timetable TimetableBuilder::Build()
 {
   Timetable tt = std::move(m_tt);
 
-  std::stable_sort(tt.m_trips.begin(), tt.m_trips.end(), [](Trip const & a, Trip const & b)
-  { return std::tie(a.m_pattern, a.m_startSec) < std::tie(b.m_pattern, b.m_startSec); });
-
-  tt.BuildIndexes();
+  std::vector<uint32_t> order(tt.m_trips.size());
+  std::iota(order.begin(), order.end(), 0);
+  std::stable_sort(order.begin(), order.end(), [&tt](uint32_t a, uint32_t b)
+  {
+    Trip const & ta = tt.m_trips[a];
+    Trip const & tb = tt.m_trips[b];
+    return std::tie(ta.m_pattern, ta.m_startSec) < std::tie(tb.m_pattern, tb.m_startSec);
+  });
+  std::vector<Trip> sorted;
+  sorted.reserve(order.size());
+  for (uint32_t const i : order)
+  {
+    sorted.push_back(tt.m_trips[i]);
+    tt.m_tripIds.Add(m_tripIds[i]);
+  }
+  tt.m_trips = std::move(sorted);
 
   std::vector<uint64_t> tripCount(m_services.size(), 0);
   for (auto const & trip : tt.m_trips)
@@ -130,7 +153,7 @@ Timetable TimetableBuilder::Build()
   std::copy_if(tripsPerDay.begin(), tripsPerDay.end(), std::back_inserter(activeDays),
                [](uint64_t n) { return n > 0; });
 
-  tt.m_calendars.assign(m_services.size(), {});
+  int32_t first = 0, last = -1;
   if (!activeDays.empty())
   {
     auto const mid = activeDays.begin() + activeDays.size() / 2;
@@ -138,26 +161,28 @@ Timetable TimetableBuilder::Build()
     // A service that outlives the others by a few trips a day would otherwise stretch the validity, and queries
     // past the regular service would report NoService instead of Expired.
     auto const isRegular = [median = *mid](uint64_t n) { return n * 100 >= median * kRegularDayPercent; };
-    int32_t const first = lo + static_cast<int32_t>(std::find_if(tripsPerDay.begin(), tripsPerDay.end(), isRegular) -
-                                                    tripsPerDay.begin());
-    int32_t const last = hi - static_cast<int32_t>(std::find_if(tripsPerDay.rbegin(), tripsPerDay.rend(), isRegular) -
-                                                   tripsPerDay.rbegin());
-
+    first = lo +
+            static_cast<int32_t>(std::find_if(tripsPerDay.begin(), tripsPerDay.end(), isRegular) - tripsPerDay.begin());
+    last = hi - static_cast<int32_t>(std::find_if(tripsPerDay.rbegin(), tripsPerDay.rend(), isRegular) -
+                                     tripsPerDay.rbegin());
     tt.m_validFrom = Date::FromDays(first);
     tt.m_validTo = Date::FromDays(last);
-    for (ServiceIdx s = 0; s < m_services.size(); ++s)
-    {
-      auto & bits = tt.m_calendars[s];
-      bits.assign(last - first + 1, false);
-      auto const & days = m_services[s];
-      for (size_t i = 0; i < days.m_active.size(); ++i)
-      {
-        int32_t const day = days.m_first + static_cast<int32_t>(i);
-        if (days.m_active[i] && day >= first && day <= last)
-          bits[day - first] = true;
-      }
-    }
   }
+
+  Timetable::CalendarIndex calendars;
+  for (auto const & days : m_services)
+  {
+    std::vector<uint64_t> words(tt.CalendarWords(), 0);
+    for (size_t i = 0; i < days.m_active.size(); ++i)
+    {
+      int32_t const day = days.m_first + static_cast<int32_t>(i);
+      if (days.m_active[i] && day >= first && day <= last)
+        words[(day - first) / 64] |= uint64_t{1} << ((day - first) % 64);
+    }
+    tt.AddServiceCalendar(std::move(words), calendars);
+  }
+
+  tt.Finish();
   return tt;
 }
 }  // namespace timetable

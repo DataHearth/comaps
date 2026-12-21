@@ -39,6 +39,7 @@
 #include <iostream>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace
@@ -98,7 +99,7 @@ int Import(std::string const & zipPath, std::string const & outPath)
   std::cout << "skipped stop_times: " << report.m_skippedStopTimes << "\n"
             << "skipped trips: " << report.m_skippedTrips << "\n"
             << "stop_times were ungrouped: " << (report.m_stopTimesWereUngrouped ? "yes" : "no") << "\n"
-            << "stops: " << tt.Stops().size() << "\n"
+            << "stops: " << tt.StopCount() << "\n"
             << "routes: " << tt.Routes().size() << "\n"
             << "patterns: " << tt.PatternCount() << "\n"
             << "trips: " << trips << "\n"
@@ -147,10 +148,10 @@ std::string NormalizeName(std::string_view name)
   return result;
 }
 
-std::string CsvField(std::string const & value)
+std::string CsvField(std::string_view value)
 {
-  if (value.find_first_of(",\"\n\r") == std::string::npos)
-    return value;
+  if (value.find_first_of(",\"\n\r") == std::string_view::npos)
+    return std::string(value);
   std::string quoted = "\"";
   for (char const c : value)
   {
@@ -210,9 +211,8 @@ int Match(std::string const & mwmDir, std::string const & mapName, std::string c
   }
   csv << "type,map_name,lat,lon,gtfs_stops,nearest_distance_m,nearest_name\n";
 
-  auto const & stops = tt.Stops();
   StopLocator const locator(tt);
-  std::vector<bool> reached(stops.size(), false);
+  std::vector<bool> reached(tt.StopCount(), false);
   std::map<std::string, MatchStats> statsByType;
 
   auto const & stopChecker = ftypes::IsPublicTransportStopChecker::Instance();
@@ -255,14 +255,14 @@ int Match(std::string const & mwmDir, std::string const & mapName, std::string c
         return;
       }
 
-      Stop const & nearest = stops[found.front()];
-      double const distanceM = ms::DistanceOnEarth(pos, nearest.m_pos);
-      csv << ',' << strings::to_string_dac(distanceM, 1) << ',' << CsvField(nearest.m_name) << '\n';
+      StopIdx const nearest = found.front();
+      double const distanceM = ms::DistanceOnEarth(pos, tt.StopPos(nearest));
+      csv << ',' << strings::to_string_dac(distanceM, 1) << ',' << CsvField(tt.StopName(nearest)) << '\n';
 
       ++stats.m_matched;
       if (inCoverage)
         ++stats.m_matchedInCoverage;
-      if (NormalizeName(name) != NormalizeName(nearest.m_name))
+      if (NormalizeName(name) != NormalizeName(tt.StopName(nearest)))
         ++stats.m_nameDiffers;
       stats.m_distances.push_back(distanceM);
       for (StopIdx const stop : found)
@@ -297,7 +297,7 @@ int Match(std::string const & mwmDir, std::string const & mapName, std::string c
               << ", matched among them " << Percent(stats.m_matchedInCoverage, stats.m_inCoverage) << "%\n";
   }
   std::cout << "GTFS stops never reached: " << std::count(reached.begin(), reached.end(), false) << " of "
-            << stops.size() << '\n';
+            << tt.StopCount() << '\n';
   return 0;
 }
 bool LoadDirectory(std::string const & path, NetworkDirectory & directory)

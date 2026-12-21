@@ -413,7 +413,7 @@ void TransitNetworksManager::LoadTimetables()
       }
       data = std::make_shared<LoadedTimetable const>(std::move(tt));
     }
-    stops += data->m_timetable.Stops().size();
+    stops += data->m_timetable.StopCount();
     loaded->m_networks.push_back({id, network.DisplayName(), network.m_installedAtSec, std::move(data)});
   }
   LOG(LINFO, ("Loaded", loaded->m_networks.size(), "transit timetables,", stops, "stops, in",

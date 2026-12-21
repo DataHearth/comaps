@@ -12,6 +12,9 @@ namespace timetable
 {
 namespace
 {
+using Cell = std::pair<uint64_t, StopIdx>;
+using Child = std::pair<StopIdx, StopIdx>;
+
 double constexpr kCellDeg = 0.005;
 double constexpr kMetersPerDegree = 111195.0;
 
@@ -28,13 +31,16 @@ uint64_t CellKey(int32_t latCell, int32_t lonCell)
 
 StopLocator::StopLocator(Timetable const & tt) : m_tt(tt)
 {
-  auto const & stops = tt.Stops();
-  for (StopIdx i = 0; i < stops.size(); ++i)
+  m_cells.reserve(tt.StopCount());
+  for (StopIdx i = 0; i < tt.StopCount(); ++i)
   {
-    m_cells[CellKey(CellCoord(stops[i].m_pos.m_lat), CellCoord(stops[i].m_pos.m_lon))].push_back(i);
-    if (stops[i].m_parent != kInvalidIdx)
-      m_children[stops[i].m_parent].push_back(i);
+    m_cells.emplace_back(CellKey(CellCoord(tt.StopPos(i).m_lat), CellCoord(tt.StopPos(i).m_lon)), i);
+    if (tt.StopParent(i) != kInvalidIdx)
+      m_children.emplace_back(tt.StopParent(i), i);
   }
+  std::sort(m_cells.begin(), m_cells.end());
+  std::sort(m_children.begin(), m_children.end());
+  m_children.shrink_to_fit();
 }
 
 std::vector<StopIdx> StopLocator::FindNear(ms::LatLon const & point, double radiusM) const
@@ -48,14 +54,13 @@ std::vector<StopIdx> StopLocator::FindForMapObject(ms::LatLon const & point, std
   return Find(point, std::max(anyNameRadiusM, sameNameRadiusM), [&](StopIdx stop, double distanceM)
   {
     return distanceM <= anyNameRadiusM ||
-           (distanceM <= sameNameRadiusM && AreNamesCompatible(name, m_tt.Stops()[stop].m_name));
+           (distanceM <= sameNameRadiusM && AreNamesCompatible(name, m_tt.StopName(stop)));
   });
 }
 
 std::vector<StopIdx> StopLocator::Find(ms::LatLon const & point, double radiusM,
                                        std::function<bool(StopIdx, double)> const & accept) const
 {
-  auto const & stops = m_tt.Stops();
   double const latSpan = radiusM / kMetersPerDegree;
   double const lonSpan = latSpan / std::max(std::cos(point.m_lat * M_PI / 180), 1e-6);
 
@@ -64,26 +69,22 @@ std::vector<StopIdx> StopLocator::Find(ms::LatLon const & point, double radiusM,
   {
     for (int32_t lon = CellCoord(point.m_lon - lonSpan); lon <= CellCoord(point.m_lon + lonSpan); ++lon)
     {
-      auto const it = m_cells.find(CellKey(lat, lon));
-      if (it == m_cells.end())
-        continue;
-      for (StopIdx const stop : it->second)
+      for (auto const & [cell, stop] : std::ranges::equal_range(m_cells, CellKey(lat, lon), {}, &Cell::first))
       {
-        double const distanceM = ms::DistanceOnEarth(point, stops[stop].m_pos);
+        double const distanceM = ms::DistanceOnEarth(point, m_tt.StopPos(stop));
         if (distanceM > radiusM || !accept(stop, distanceM))
           continue;
-        StopIdx const group = stops[stop].m_parent == kInvalidIdx ? stop : stops[stop].m_parent;
+        StopIdx const group = m_tt.StopParent(stop) == kInvalidIdx ? stop : m_tt.StopParent(stop);
         result.insert(group);
-        auto const children = m_children.find(group);
-        if (children != m_children.end())
-          result.insert(children->second.begin(), children->second.end());
+        for (auto const & [parent, child] : std::ranges::equal_range(m_children, group, {}, &Child::first))
+          result.insert(child);
       }
     }
   }
 
   std::vector<std::pair<double, StopIdx>> byDistance;
   for (StopIdx const stop : result)
-    byDistance.emplace_back(ms::DistanceOnEarth(point, stops[stop].m_pos), stop);
+    byDistance.emplace_back(ms::DistanceOnEarth(point, m_tt.StopPos(stop)), stop);
   std::sort(byDistance.begin(), byDistance.end());
 
   std::vector<StopIdx> sorted;

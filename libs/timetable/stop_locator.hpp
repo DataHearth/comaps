@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <string_view>
-#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace timetable
@@ -32,7 +32,8 @@ private:
                             std::function<bool(StopIdx, double)> const & accept) const;
 
   Timetable const & m_tt;
-  std::unordered_map<uint64_t, std::vector<StopIdx>> m_cells;
-  std::unordered_map<StopIdx, std::vector<StopIdx>> m_children;
+  // Sorted (cell, stop) and (parent, child) pairs: hash maps of small vectors take several times the memory.
+  std::vector<std::pair<uint64_t, StopIdx>> m_cells;
+  std::vector<std::pair<StopIdx, StopIdx>> m_children;
 };
 }  // namespace timetable

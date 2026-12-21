@@ -43,7 +43,7 @@ UNIT_TEST(TimetableBuilder_TripsSortedAndStopVisits)
   b.AddTrip("late", "S3", 0, 0, {{0, 30000, 30000, false}, {3, 30400, 30400, false}});
   b.AddTrip("early", "S3", 0, 0, {{0, 28800, 28800, false}, {3, 29200, 29200, false}});
   Timetable const tt = b.Build();
-  TEST_EQUAL(tt.TripsOf(0)[0].m_id, "early", ());
+  TEST_EQUAL(tt.TripId(tt.TripsOf(0)[0]), "early", ());
   TEST_EQUAL(tt.VisitsOf(3).size(), 1, ());
   TEST_EQUAL(tt.VisitsOf(3)[0].m_pos, 1, ());
   TEST_EQUAL(tt.VisitsOf(2).size(), 0, ());

@@ -16,6 +16,10 @@
 #include <bit>
 #include <cerrno>
 #include <cstring>
+#include <functional>
+#include <map>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include <fcntl.h>
@@ -53,7 +57,7 @@ uint64_t ReadCount(Source & src)
   return count;
 }
 
-void WriteString(Writer & w, std::string const & s)
+void WriteString(Writer & w, std::string_view s)
 {
   WriteVarUint(w, s.size());
   w.Write(s.data(), s.size());
@@ -147,15 +151,15 @@ void Serialize(Timetable const & tt, Writer & writer)
   WriteDate(w, tt.m_validFrom);
   WriteDate(w, tt.m_validTo);
 
-  WriteVarUint(w, tt.m_stops.size());
-  for (auto const & stop : tt.m_stops)
+  WriteVarUint(w, tt.StopCount());
+  for (StopIdx s = 0; s < tt.StopCount(); ++s)
   {
-    WriteString(w, stop.m_id);
-    WriteString(w, stop.m_name);
-    WriteDouble(w, stop.m_pos.m_lat);
-    WriteDouble(w, stop.m_pos.m_lon);
+    WriteString(w, tt.StopId(s));
+    WriteString(w, tt.StopName(s));
+    WriteDouble(w, tt.StopPos(s).m_lat);
+    WriteDouble(w, tt.StopPos(s).m_lon);
     // kInvalidIdx wraps to 0.
-    WriteVarUint(w, static_cast<uint32_t>(stop.m_parent + 1));
+    WriteVarUint(w, static_cast<uint32_t>(tt.StopParent(s) + 1));
   }
 
   WriteVarUint(w, tt.m_routes.size());
@@ -169,9 +173,10 @@ void Serialize(Timetable const & tt, Writer & writer)
     WriteVarUint(w, route.m_type);
   }
 
-  WriteVarUint(w, tt.m_patterns.size());
-  for (auto const & pattern : tt.m_patterns)
+  WriteVarUint(w, tt.PatternCount());
+  for (PatternIdx p = 0; p < tt.PatternCount(); ++p)
   {
+    auto const pattern = tt.Pattern(p);
     WriteVarUint(w, pattern.size());
     for (auto const & ps : pattern)
     {
@@ -180,9 +185,10 @@ void Serialize(Timetable const & tt, Writer & writer)
     }
   }
 
-  WriteVarUint(w, tt.m_profiles.size());
-  for (auto const & profile : tt.m_profiles)
+  WriteVarUint(w, tt.ProfileCount());
+  for (ProfileIdx p = 0; p < tt.ProfileCount(); ++p)
   {
+    auto const profile = tt.Profile(p);
     WriteVarUint(w, profile.size());
     for (auto const & step : profile)
     {
@@ -191,29 +197,29 @@ void Serialize(Timetable const & tt, Writer & writer)
     }
   }
 
-  WriteVarUint(w, tt.m_calendars.size());
-  for (auto const & days : tt.m_calendars)
+  uint32_t const days = tt.CalendarDays();
+  WriteVarUint(w, tt.m_serviceCalendar.size());
+  for (uint32_t const calendar : tt.m_serviceCalendar)
   {
-    WriteVarUint(w, days.size());
-    for (size_t i = 0; i < days.size(); i += 8)
+    WriteVarUint(w, days);
+    uint64_t const * words = tt.m_calendarBits.data() + calendar * tt.CalendarWords();
+    for (uint32_t i = 0; i < days; i += 8)
     {
-      uint8_t byte = 0;
-      for (size_t bit = 0; bit < 8 && i + bit < days.size(); ++bit)
-        byte |= days[i + bit] << bit;
+      auto const byte = static_cast<uint8_t>(words[i / 64] >> (i % 64));
       w.Write(&byte, 1);
     }
   }
 
   // Trips are already sorted by pattern, then by start time.
-  for (PatternIdx p = 0; p < tt.m_patterns.size(); ++p)
+  for (PatternIdx p = 0; p < tt.PatternCount(); ++p)
   {
     auto const trips = tt.TripsOf(p);
     WriteVarUint(w, trips.size());
     uint32_t prevStart = 0;
     for (auto const & trip : trips)
     {
-      WriteString(w, trip.m_id);
-      WriteString(w, trip.m_headsign);
+      WriteString(w, tt.TripId(trip));
+      WriteString(w, tt.Headsign(trip));
       WriteVarUint(w, trip.m_profile);
       WriteVarUint(w, trip.m_service);
       WriteVarUint(w, trip.m_route);
@@ -277,10 +283,10 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
       stop.m_pos.m_lat = ReadDouble(src);
       stop.m_pos.m_lon = ReadDouble(src);
       stop.m_parent = ReadVarUint<uint32_t>(src) - 1;
-      tt.m_stops.push_back(std::move(stop));
+      tt.AddStop(stop);
     }
-    for (auto const & stop : tt.m_stops)
-      Check(stop.m_parent == kInvalidIdx || stop.m_parent < tt.m_stops.size(), "stop parent");
+    for (StopIdx const parent : tt.m_stopParent)
+      Check(parent == kInvalidIdx || parent < tt.StopCount(), "stop parent");
 
     for (auto n = ReadCount(src); n > 0; --n)
     {
@@ -296,65 +302,74 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
 
     for (auto n = ReadCount(src); n > 0; --n)
     {
-      auto & pattern = tt.m_patterns.emplace_back();
       for (auto m = ReadCount(src); m > 0; --m)
       {
         PatternStop ps;
         ps.m_stop = ReadVarUint<uint32_t>(src);
-        Check(ps.m_stop < tt.m_stops.size(), "pattern stop");
+        Check(ps.m_stop < tt.StopCount(), "pattern stop");
         ps.m_noPickup = ReadVarUint<uint32_t>(src) != 0;
-        pattern.push_back(ps);
+        tt.m_patternStops.push_back(ps);
       }
+      tt.m_patternBegin.push_back(static_cast<uint32_t>(tt.m_patternStops.size()));
     }
 
     for (auto n = ReadCount(src); n > 0; --n)
     {
-      auto & profile = tt.m_profiles.emplace_back();
       for (auto m = ReadCount(src); m > 0; --m)
       {
         ProfileStep step;
         step.m_travelSec = ReadVarUint<uint32_t>(src);
         step.m_dwellSec = ReadVarUint<uint32_t>(src);
-        profile.push_back(step);
+        tt.m_profileSteps.push_back(step);
       }
+      tt.m_profileBegin.push_back(static_cast<uint32_t>(tt.m_profileSteps.size()));
     }
 
+    Timetable::CalendarIndex calendars;
     for (auto n = ReadCount(src); n > 0; --n)
     {
-      auto & days = tt.m_calendars.emplace_back();
       uint64_t const count = ReadVarUint<uint64_t>(src);
       Check(count == validDays, "calendar size");
+      std::vector<uint64_t> words(tt.CalendarWords(), 0);
       for (uint64_t i = 0; i < count; i += 8)
       {
-        auto const byte = ReadPrimitiveFromSource<uint8_t>(src);
-        for (uint64_t bit = 0; bit < 8 && i + bit < count; ++bit)
-          days.push_back((byte >> bit) & 1);
+        uint64_t byte = ReadPrimitiveFromSource<uint8_t>(src);
+        // Bits past the last day would make equal calendars look different.
+        if (count - i < 8)
+          byte &= (uint64_t{1} << (count - i)) - 1;
+        words[i / 64] |= byte << (i % 64);
       }
+      tt.AddServiceCalendar(std::move(words), calendars);
     }
 
-    for (PatternIdx p = 0; p < tt.m_patterns.size(); ++p)
+    std::map<std::string, uint32_t, std::less<>> headsigns;
+    for (PatternIdx p = 0; p < tt.PatternCount(); ++p)
     {
       uint32_t start = 0;
       for (auto n = ReadCount(src); n > 0; --n)
       {
         Trip trip;
-        trip.m_id = ReadString(src);
-        trip.m_headsign = ReadString(src);
+        tt.m_tripIds.Add(ReadString(src));
+        auto headsign = ReadString(src);
+        auto const headsignIdx = headsigns.try_emplace(headsign, static_cast<uint32_t>(tt.m_headsigns.size()));
+        if (headsignIdx.second)
+          tt.m_headsigns.push_back(std::move(headsign));
+        trip.m_headsign = headsignIdx.first->second;
         trip.m_pattern = p;
         trip.m_profile = ReadVarUint<uint32_t>(src);
         trip.m_service = ReadVarUint<uint32_t>(src);
         trip.m_route = ReadVarUint<uint32_t>(src);
-        Check(trip.m_profile < tt.m_profiles.size(), "trip profile");
-        Check(trip.m_service < tt.m_calendars.size(), "trip service");
+        Check(trip.m_profile < tt.ProfileCount(), "trip profile");
+        Check(trip.m_service < tt.m_serviceCalendar.size(), "trip service");
         Check(trip.m_route < tt.m_routes.size(), "trip route");
-        Check(tt.m_profiles[trip.m_profile].size() == tt.m_patterns[p].size(), "profile length");
+        Check(tt.Profile(trip.m_profile).size() == tt.Pattern(p).size(), "profile length");
         start += ReadVarUint<uint32_t>(src);
         trip.m_startSec = start;
-        tt.m_trips.push_back(std::move(trip));
+        tt.m_trips.push_back(trip);
       }
     }
 
-    tt.BuildIndexes();
+    tt.Finish();
     out = std::move(tt);
   }
   catch (RootException const & e)

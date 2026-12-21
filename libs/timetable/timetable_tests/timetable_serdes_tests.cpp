@@ -56,13 +56,69 @@ UNIT_TEST(TimetableSerdes_RoundTrip)
   auto const bytes = Bytes(tt);
   Timetable loaded;
   TEST_EQUAL(Deserialize(MemReader(bytes.data(), bytes.size()), loaded), LoadStatus::Ok, ());
-  TEST_EQUAL(loaded.Stops()[1].m_id, "B", ());
-  TEST_EQUAL(loaded.Stops()[1].m_name, tt.Stops()[1].m_name, ());
+  TEST_EQUAL(loaded.StopId(1), "B", ());
+  TEST_EQUAL(loaded.StopName(1), tt.StopName(1), ());
   TEST_EQUAL(loaded.Routes()[0].m_color, 0xFF0000, ());
-  TEST_EQUAL(loaded.TripsOf(0)[0].m_id, "T1", ());
+  TEST_EQUAL(loaded.TripId(loaded.TripsOf(0)[0]), "T1", ());
   TEST_EQUAL(loaded.DepartureSec(loaded.TripsOf(0)[0], 2), 29520, ());
   TEST_EQUAL(loaded.ValidTo(), tt.ValidTo(), ());
   TEST(loaded.IsActive(0, Date{2026, 12, 21}), ());
+  TEST_EQUAL(Bytes(loaded), bytes, ());
+}
+
+UNIT_TEST(TimetableSerdes_SharedCalendarsAndHeadsigns)
+{
+  TimetableBuilder b;
+  b.SetAgency("Mini", "Europe/Paris");
+  b.AddStop({"A", "A", {43.600, 1.440}, kInvalidIdx});
+  b.AddStop({"B", "B", {43.605, 1.445}, kInvalidIdx});
+  b.AddRoute({"R1", "1", "Line 1", 0xFF0000});
+  ServiceIdx const weekdays1 = b.AddService("W1");
+  ServiceIdx const weekend = b.AddService("WE");
+  ServiceIdx const weekdays2 = b.AddService("W2");
+  int32_t const first = Date{2026, 12, 14}.ToDays();
+  for (int32_t day = first; day < first + 100; ++day)
+  {
+    Date const date = Date::FromDays(day);
+    b.AddServiceDate(date.Weekday() < 5 ? weekdays1 : weekend, date);
+    if (date.Weekday() < 5)
+      b.AddServiceDate(weekdays2, date);
+  }
+  auto const trip = [&](std::string id, std::string headsign, ServiceIdx service, uint32_t start)
+  {
+    b.AddTrip(std::move(id), std::move(headsign), 0, service,
+              {{0, start, start, false}, {1, start + 300, start + 300, false}});
+  };
+  trip("late", "B", weekdays2, 36000);
+  trip("early", "Depot", weekend, 28800);
+  trip("noon", "B", weekdays1, 43200);
+  Timetable const tt = b.Build();
+
+  auto const check = [&](Timetable const & t)
+  {
+    auto const trips = t.TripsOf(0);
+    TEST_EQUAL(trips.size(), 3, ());
+    TEST_EQUAL(t.TripId(trips[0]), "early", ());
+    TEST_EQUAL(t.TripId(trips[1]), "late", ());
+    TEST_EQUAL(t.TripId(trips[2]), "noon", ());
+    TEST_EQUAL(t.Headsign(trips[0]), "Depot", ());
+    TEST_EQUAL(t.Headsign(trips[1]), "B", ());
+    TEST_EQUAL(trips[1].m_headsign, trips[2].m_headsign, ());
+    for (int32_t day = first; day < first + 100; ++day)
+    {
+      Date const date = Date::FromDays(day);
+      bool const weekday = date.Weekday() < 5;
+      TEST_EQUAL(t.IsActive(weekdays1, date), weekday, (date));
+      TEST_EQUAL(t.IsActive(weekdays2, date), weekday, (date));
+      TEST_EQUAL(t.IsActive(weekend, date), !weekday, (date));
+    }
+    TEST(!t.IsActive(weekdays1, Date::FromDays(first + 100)), ());
+  };
+  check(tt);
+  auto const bytes = Bytes(tt);
+  Timetable loaded;
+  TEST_EQUAL(Deserialize(MemReader(bytes.data(), bytes.size()), loaded), LoadStatus::Ok, ());
+  check(loaded);
   TEST_EQUAL(Bytes(loaded), bytes, ());
 }
 

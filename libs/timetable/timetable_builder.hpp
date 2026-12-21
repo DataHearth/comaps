@@ -2,6 +2,7 @@
 
 #include "timetable/timetable.hpp"
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -35,6 +36,9 @@ private:
   Timetable m_tt;
   std::map<std::vector<PatternStop>, PatternIdx> m_patternIdx;
   std::map<std::vector<ProfileStep>, ProfileIdx> m_profileIdx;
+  std::map<std::string, uint32_t, std::less<>> m_headsignIdx;
+  // Parallel to m_tt.m_trips, in the order of AddTrip.
+  std::vector<std::string> m_tripIds;
   struct ServiceDays
   {
     // Days since 1970-01-01 of m_active[0].

@@ -76,10 +76,10 @@ UNIT_TEST(GtfsImporter_MiniFeed)
   Timetable tt;
   auto const report = ImportGtfs(src, tt);
   TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
-  TEST_EQUAL(tt.Stops().size(), 3, ());
+  TEST_EQUAL(tt.StopCount(), 3, ());
   TEST_EQUAL(tt.Routes()[0].m_color, 0xFF0000, ());
   TEST_EQUAL(tt.TripsOf(0).size(), 1, ());
-  TEST_EQUAL(tt.TripsOf(0)[0].m_headsign, "C", ());
+  TEST_EQUAL(tt.Headsign(tt.TripsOf(0)[0]), "C", ());
   TEST_EQUAL(tt.DepartureSec(tt.TripsOf(0)[0], 1), 29100, ());
   TEST(tt.IsActive(0, Date{2026, 12, 21}), ());
   TEST(!tt.IsActive(0, Date{2026, 12, 20}), ());  // Sunday
@@ -131,7 +131,7 @@ UNIT_TEST(GtfsImporter_SpaceAfterSeparator)
   Timetable tt;
   auto const report = ImportGtfs(src, tt);
   TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
-  TEST_EQUAL(tt.Stops().size(), 3, ());
+  TEST_EQUAL(tt.StopCount(), 3, ());
   TEST_EQUAL(tt.TripsOf(0).size(), 1, ());
 }
 
@@ -229,6 +229,6 @@ UNIT_TEST(GtfsImporter_ZipWithSubfolder)
   ZipGtfsSource src(zipPath);
   Timetable tt;
   TEST_EQUAL(ImportGtfs(src, tt).m_status, ImportReport::Status::Ok, ());
-  TEST_EQUAL(tt.Stops().size(), 3, ());
+  TEST_EQUAL(tt.StopCount(), 3, ());
 }
 }  // namespace gtfs_importer_tests

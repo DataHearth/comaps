@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <map>
+#include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -19,7 +21,8 @@ struct Candidate
   Departure m_departure;
 };
 
-using Candidates = std::map<std::pair<RouteIdx, std::string>, std::vector<Candidate>>;
+// Keyed by headsign text, not index, so that rows tied on their first departure keep the order of their text.
+using Candidates = std::map<std::pair<RouteIdx, std::string_view>, std::vector<Candidate>>;
 
 // Adds the departures of |serviceDate| at or after |nowSec|, which counts from the start of |serviceDate|.
 void Collect(Timetable const & tt, std::vector<StopIdx> const & stops, Modes modes, Date serviceDate, int64_t nowSec,
@@ -42,7 +45,7 @@ void Collect(Timetable const & tt, std::vector<StopIdx> const & stops, Modes mod
         uint32_t const sec = tt.DepartureSec(trip, visit.m_pos);
         if (sec < nowSec)
           continue;
-        out[{trip.m_route, trip.m_headsign}].push_back(
+        out[{trip.m_route, tt.Headsign(trip)}].push_back(
             {stop, {serviceDate, sec, static_cast<uint32_t>(sec - nowSec), visit.m_pattern, i}});
       }
     }
@@ -59,7 +62,7 @@ std::vector<DepartureRow> MakeRows(Candidates & candidates, size_t maxPerRow)
     { return a.m_departure.m_waitSec < b.m_departure.m_waitSec; });
 
     std::map<std::tuple<Date, PatternIdx, uint32_t>, StopIdx> stopOfTrip;
-    DepartureRow row{key.first, key.second, {}};
+    DepartureRow row{key.first, std::string(key.second), {}};
     for (Candidate const & c : list)
     {
       Departure const & d = c.m_departure;
