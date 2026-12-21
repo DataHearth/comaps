@@ -611,6 +611,25 @@ UNIT_TEST(TransitFeatureModes_FromOsmTypes)
   TEST_EQUAL(modesOf({{"railway", "station", "subway"}, {"amenity", "bus_station"}}),
              ModeBit(Mode::Metro) | ModeBit(Mode::Bus), ());
   TEST_EQUAL(modesOf({{"amenity", "cafe"}}), timetable::kAllModes, ());
+  TEST_EQUAL(modesOf({{"aerialway", "station"}}), ModeBit(Mode::AerialLift), ());
+}
+
+UNIT_TEST(TransitFeatureModes_TransitPlace)
+{
+  classificator::Load();
+  auto const placeOf = [](std::vector<std::string_view> const & path)
+  {
+    feature::TypesHolder types;
+    types.Add(classif().GetTypeByPath(path));
+    return TransitPlaceOf(types);
+  };
+
+  TEST_EQUAL(placeOf({"railway", "station", "subway"}), TransitPlace::Station, ());
+  TEST_EQUAL(placeOf({"building", "train_station"}), TransitPlace::Station, ());
+  TEST_EQUAL(placeOf({"aerialway", "station"}), TransitPlace::Station, ());
+  TEST_EQUAL(placeOf({"highway", "bus_stop"}), TransitPlace::Stop, ());
+  TEST_EQUAL(placeOf({"railway", "tram_stop"}), TransitPlace::Stop, ());
+  TEST_EQUAL(placeOf({"amenity", "cafe"}), TransitPlace::None, ());
 }
 
 UNIT_TEST(TransitNetworksManager_BoardFollowsInstalledNetworks)

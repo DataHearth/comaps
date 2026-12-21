@@ -2,9 +2,35 @@
 
 #include "indexer/classificator.hpp"
 #include "indexer/feature_data.hpp"
+#include "indexer/ftypes_matcher.hpp"
+
+#include "base/assert.hpp"
 
 #include <utility>
 #include <vector>
+
+std::string DebugPrint(TransitPlace place)
+{
+  switch (place)
+  {
+  case TransitPlace::None: return "None";
+  case TransitPlace::Stop: return "Stop";
+  case TransitPlace::Station: return "Station";
+  }
+  UNREACHABLE();
+}
+
+TransitPlace TransitPlaceOf(feature::TypesHolder const & types)
+{
+  static uint32_t const kAerialwayStation = classif().GetTypeByPath({"aerialway", "station"});
+
+  // IsRailwayStationChecker compares types truncated to two levels, so it also covers railway-station-subway.
+  if (ftypes::IsRailwayStationChecker::Instance()(types) || types.Has(kAerialwayStation))
+    return TransitPlace::Station;
+  if (ftypes::IsPublicTransportStopChecker::Instance()(types))
+    return TransitPlace::Stop;
+  return TransitPlace::None;
+}
 
 timetable::Modes TransitModesOf(feature::TypesHolder const & types)
 {
@@ -30,6 +56,7 @@ timetable::Modes TransitModesOf(feature::TypesHolder const & types)
         {c.GetTypeByPath({"highway", "bus_stop"}), ModeBit(Mode::Bus)},
         {c.GetTypeByPath({"amenity", "bus_station"}), ModeBit(Mode::Bus)},
         {c.GetTypeByPath({"amenity", "ferry_terminal"}), ModeBit(Mode::Ferry)},
+        {c.GetTypeByPath({"aerialway", "station"}), ModeBit(Mode::AerialLift)},
     };
   }();
 
