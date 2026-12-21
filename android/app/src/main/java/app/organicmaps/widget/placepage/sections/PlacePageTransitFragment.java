@@ -22,13 +22,16 @@ import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.transit.StopBoard;
 import app.organicmaps.sdk.transit.TransitDepartures;
+import app.organicmaps.sdk.transit.TransitNetwork;
 import app.organicmaps.sdk.transit.TransitNetworks;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.settings.SettingsActivity;
+import app.organicmaps.settings.TransitNetworksAdapter;
 import app.organicmaps.util.UiUtils;
 import app.organicmaps.widget.placepage.PlacePageViewModel;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textview.MaterialTextView;
+import java.util.Objects;
 import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
 
@@ -36,6 +39,10 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
 {
   private static final long REFRESH_INTERVAL_MS = TimeUnit.SECONDS.toMillis(30);
   private static final float ROUTE_CORNER_RADIUS_DP = 4;
+
+  static final int UPDATE_IDLE = 0;
+  static final int UPDATE_WORKING = 1;
+  static final int UPDATE_FAILED = 2;
 
   private final Runnable mRefreshTask = this::refresh;
   private PlacePageViewModel mViewModel;
@@ -53,6 +60,27 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
   public static boolean hasContent(@Nullable StopBoard board)
   {
     return board != null && (board.status != StopBoard.STATUS_NO_NETWORK || board.suggestInstall);
+  }
+
+  static int updateState(@NonNull TransitNetwork[] networks, @NonNull String id)
+  {
+    final TransitNetwork network = findNetwork(networks, id);
+    if (network == null)
+      return UPDATE_IDLE;
+    if (network.state == TransitNetwork.STATE_QUEUED || network.state == TransitNetwork.STATE_WORKING)
+      return UPDATE_WORKING;
+    return network.state == TransitNetwork.STATE_FAILED ? UPDATE_FAILED : UPDATE_IDLE;
+  }
+
+  @Nullable
+  private static TransitNetwork findNetwork(@NonNull TransitNetwork[] networks, @NonNull String id)
+  {
+    for (TransitNetwork network : networks)
+    {
+      if (network.id.equals(id))
+        return network;
+    }
+    return null;
   }
 
   @Nullable
@@ -106,7 +134,6 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
   private void refresh()
   {
     UiThread.cancelDelayedTasks(mRefreshTask);
-    UiThread.runLater(mRefreshTask, REFRESH_INTERVAL_MS);
 
     // Read before the board: the board has no departure before the native clock, so formatting drops none.
     final long nowUtcSec = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
@@ -119,6 +146,9 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
       return;
     }
     UiUtils.show(requireView());
+    // A hidden section waits for onNetworksChanged instead: the board of a stop that no network serves only changes
+    // with the networks.
+    UiThread.runLater(mRefreshTask, REFRESH_INTERVAL_MS);
 
     if (board.status == StopBoard.STATUS_NO_MORE_TODAY)
       addMessage(getString(R.string.transit_departures_no_more_today), 0, null);
@@ -130,12 +160,10 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
       addMessage(getString(R.string.transit_networks_available), R.string.transit_networks_view,
                  v -> openTransitNetworks(map));
     }
+    final TransitNetwork[] networks =
+        board.expired.length == 0 ? new TransitNetwork[0] : TransitNetworks.nativeGetNetworks();
     for (StopBoard.Expired expired : board.expired)
-    {
-      addMessage(
-          getString(R.string.transit_departures_expired, expired.networkName(), formatDate(expired.validToDays())),
-          R.string.transit_network_update, v -> TransitNetworks.nativeUpdate(expired.networkId()));
-    }
+      addExpiredMessage(expired, networks);
 
     final LayoutInflater inflater = LayoutInflater.from(requireContext());
     final java.text.DateFormat clock = DateFormat.getTimeFormat(requireContext());
@@ -154,6 +182,24 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
       times.setText(DepartureTimesFormatter.format(row.departuresUtcSec(), nowUtcSec, row.nextDay(), minutesUnit,
                                                    tomorrow, clock));
       mRows.addView(item);
+    }
+  }
+
+  private void addExpiredMessage(@NonNull StopBoard.Expired expired, @NonNull TransitNetwork[] networks)
+  {
+    final String text =
+        getString(R.string.transit_departures_expired, expired.networkName(), formatDate(expired.validToDays()));
+    final View.OnClickListener update = v -> TransitNetworks.nativeUpdate(expired.networkId());
+    switch (updateState(networks, expired.networkId()))
+    {
+    case UPDATE_WORKING -> addMessage(text + "\n" + getString(R.string.transit_network_working), 0, null);
+    case UPDATE_FAILED ->
+    {
+      final int status = Objects.requireNonNull(findNetwork(networks, expired.networkId())).lastStatus;
+      addMessage(text + "\n" + getString(TransitNetworksAdapter.errorMessage(status)), R.string.transit_network_retry,
+                 update);
+    }
+    default -> addMessage(text, R.string.transit_network_update, update);
     }
   }
 

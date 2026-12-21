@@ -1,9 +1,11 @@
 package app.organicmaps.widget.placepage.sections;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import app.organicmaps.sdk.transit.StopBoard;
+import app.organicmaps.sdk.transit.TransitNetwork;
 import org.junit.Test;
 
 public class PlacePageTransitFragmentTest
@@ -26,6 +28,24 @@ public class PlacePageTransitFragmentTest
   {
     assertFalse(PlacePageTransitFragment.hasSection(null));
     assertFalse(PlacePageTransitFragment.hasContent(null));
+  }
+
+  private static TransitNetwork network(String id, int state)
+  {
+    return new TransitNetwork(id, id, "", "", "", new String[0], state, true, false, false, true, 0, 0);
+  }
+
+  @Test
+  public void expiredNetwork_followsItsUpdate()
+  {
+    final TransitNetwork[] networks = {
+        network("a", TransitNetwork.STATE_INSTALLED), network("b", TransitNetwork.STATE_QUEUED),
+        network("c", TransitNetwork.STATE_WORKING), network("d", TransitNetwork.STATE_FAILED)};
+    assertEquals(PlacePageTransitFragment.UPDATE_IDLE, PlacePageTransitFragment.updateState(networks, "a"));
+    assertEquals(PlacePageTransitFragment.UPDATE_WORKING, PlacePageTransitFragment.updateState(networks, "b"));
+    assertEquals(PlacePageTransitFragment.UPDATE_WORKING, PlacePageTransitFragment.updateState(networks, "c"));
+    assertEquals(PlacePageTransitFragment.UPDATE_FAILED, PlacePageTransitFragment.updateState(networks, "d"));
+    assertEquals(PlacePageTransitFragment.UPDATE_IDLE, PlacePageTransitFragment.updateState(networks, "gone"));
   }
 
   @Test

@@ -26,7 +26,7 @@ import java.util.TimeZone;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 
-class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
+public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
 {
   interface Callbacks
   {
@@ -248,9 +248,11 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
     {
       final Context context = itemView.getContext();
       final boolean installed = network.installed;
-      final boolean busy = network.state == TransitNetwork.STATE_QUEUED || network.state == TransitNetwork.STATE_WORKING;
+      final boolean busy =
+          network.state == TransitNetwork.STATE_QUEUED || network.state == TransitNetwork.STATE_WORKING;
       final boolean failed = network.state == TransitNetwork.STATE_FAILED;
-      final int normalColor = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOnSurfaceVariant);
+      final int normalColor =
+          MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorOnSurfaceVariant);
       final int errorColor = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorError);
 
       mName.setText(network.name);
@@ -273,9 +275,8 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
       else if (installed)
       {
         final String date = formatDate(context, network.validToDays);
-        mStatus.setText(context.getString(network.expired ? R.string.transit_network_expired_since
-                                                          : R.string.transit_network_valid_until,
-                                          date));
+        mStatus.setText(context.getString(
+            network.expired ? R.string.transit_network_expired_since : R.string.transit_network_valid_until, date));
         mStatus.setTextColor(network.expired ? errorColor : normalColor);
       }
       mStatus.setVisibility(busy || failed || installed ? View.VISIBLE : View.GONE);
@@ -306,8 +307,7 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
       mMenu.setOnClickListener(v -> showMenu(v, network, installed, installed && !failed));
     }
 
-    private void showMenu(@NonNull View anchor, @NonNull TransitNetwork network, boolean canRename,
-                          boolean canUpdate)
+    private void showMenu(@NonNull View anchor, @NonNull TransitNetwork network, boolean canRename, boolean canUpdate)
     {
       final PopupMenu menu = new PopupMenu(anchor.getContext(), anchor);
       if (canUpdate)
@@ -329,7 +329,7 @@ class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolde
   }
 
   @StringRes
-  private static int errorMessage(int status)
+  public static int errorMessage(int status)
   {
     switch (status)
     {
