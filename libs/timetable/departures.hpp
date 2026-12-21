@@ -51,6 +51,7 @@ std::string DebugPrint(Departures::Status status);
 // One row per (route, headsign) across all |stops|. A trip appears in a row only at the first of |stops| it still
 // passes, though at every visit of that stop if its pattern loops through it.
 // When nothing departs any more today, the rows hold the next service day's departures, with status NoMoreToday.
+// That includes the eve of ValidFrom: Expired only means that neither today nor tomorrow is covered.
 Departures GetDepartures(Timetable const & tt, std::vector<StopIdx> const & stops, Date date, uint32_t secOfDay,
                          size_t maxPerRow = 3);
 }  // namespace timetable

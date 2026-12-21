@@ -89,6 +89,17 @@ UNIT_TEST(Departures_NoMoreTodayThenNoServiceThenExpired)
   TEST_EQUAL(d.m_status, Departures::Status::Expired, ());
 }
 
+UNIT_TEST(Departures_StartsTomorrow)
+{
+  // Dimanche 23:55, la veille du premier jour de validité : premier départ lundi 08:05.
+  auto d = GetDepartures(Network(), {1}, Date{2026, 12, 13}, 23 * 3600 + 55 * 60, 1);
+  TEST_EQUAL(d.m_status, Departures::Status::NoMoreToday, ());
+  TEST_EQUAL(d.m_rows[0].m_departures[0].m_serviceDate, (Date{2026, 12, 14}), ());
+  TEST_EQUAL(d.m_rows[0].m_departures[0].m_waitSec, 5 * 60 + 8 * 3600 + 5 * 60, ());
+  d = GetDepartures(Network(), {1}, Date{2026, 12, 12}, 23 * 3600 + 55 * 60);
+  TEST_EQUAL(d.m_status, Departures::Status::Expired, ());
+}
+
 UNIT_TEST(Departures_NoPickupAndLoop)
 {
   TimetableBuilder b = EmptyNetwork();  // mêmes arrêts, lignes et service que Network(), sans course

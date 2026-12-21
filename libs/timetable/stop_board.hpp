@@ -41,7 +41,7 @@ struct StopBoard
     NoNetwork,    // no source
     Ok,           // at least one row departs today
     NoMoreToday,  // every row is on the next day
-    NoService,    // sources serve the stop, but neither today nor tomorrow, or are not valid yet
+    NoService,    // sources serve the stop, but neither today nor tomorrow, or start after tomorrow
     Expired       // every source ended before today
   };
   Status m_status = Status::NoNetwork;

@@ -140,6 +140,18 @@ UNIT_TEST(StopBoard_NotYetValid)
   TEST(board.m_expired.empty(), ());
 }
 
+UNIT_TEST(StopBoard_StartsTomorrow)
+{
+  auto const future = Line("F", {8 * 3600}, Days({2026, 12, 21}, {2027, 6, 30}));
+  int64_t const sundayEvening = Utc({2026, 12, 20}, 19 * 3600);
+  auto const board = BuildStopBoard({{"F", "Future", &future, {0}}}, sundayEvening, ParisOffset);
+  TEST_EQUAL(board.m_status, StopBoard::Status::NoMoreToday, ());
+  TEST_EQUAL(board.m_rows.size(), 1, ());
+  TEST(board.m_rows[0].m_nextDay, ());
+  TEST_EQUAL(board.m_rows[0].m_departures[0], Utc({2026, 12, 21}, 7 * 3600), ());
+  TEST(board.m_expired.empty(), ());
+}
+
 UNIT_TEST(StopBoard_NoSource)
 {
   int64_t const saturday = Utc({2026, 12, 19}, 9 * 3600);

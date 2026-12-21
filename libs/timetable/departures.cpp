@@ -94,16 +94,19 @@ Departures GetDepartures(Timetable const & tt, std::vector<StopIdx> const & stop
                          size_t maxPerRow)
 {
   Departures result;
-  if (date < tt.ValidFrom() || tt.ValidTo() < date)
+  int32_t const day = date.ToDays();
+  if (day + 1 < tt.ValidFrom().ToDays() || tt.ValidTo() < date)
   {
     result.m_status = Departures::Status::Expired;
     return result;
   }
 
-  int32_t const day = date.ToDays();
   Candidates today;
-  Collect(tt, stops, Date::FromDays(day - 1), secOfDay + kDaySec, today);
-  Collect(tt, stops, date, secOfDay, today);
+  if (!(date < tt.ValidFrom()))
+  {
+    Collect(tt, stops, Date::FromDays(day - 1), secOfDay + kDaySec, today);
+    Collect(tt, stops, date, secOfDay, today);
+  }
   if (!today.empty())
   {
     result.m_rows = MakeRows(today, maxPerRow);
