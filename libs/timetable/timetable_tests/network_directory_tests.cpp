@@ -23,7 +23,16 @@ char const * const kOneGoodOneBrokenJson = R"({
     {"id": "good", "name": "Good", "format": "gtfs", "url": "https://example.org/good.zip", "maps": ["HG"]},
     {"name": "No id", "format": "gtfs", "url": "https://example.org/a.zip", "maps": ["HG"]},
     {"id": "nourl", "name": "No url", "format": "gtfs", "maps": ["HG"]},
-    {"id": "netex", "name": "Netex", "format": "netex", "url": "https://example.org/n.zip", "maps": ["HG"]}
+    {"id": "siri", "name": "Siri", "format": "siri", "url": "https://example.org/s.xml", "maps": ["HG"]}
+  ]
+})";
+
+char const * const kThreeFormatsJson = R"({
+  "version": 1,
+  "networks": [
+    {"id": "tisseo", "name": "Tisséo", "format": "gtfs", "url": "https://example.org/tisseo.zip", "maps": ["HG"]},
+    {"id": "sncf", "name": "SNCF", "format": "netex", "url": "https://example.org/sncf.zip", "maps": ["HG"]},
+    {"id": "siri", "name": "Siri", "format": "siri", "url": "https://example.org/s.xml", "maps": ["HG"]}
   ]
 })";
 
@@ -60,8 +69,23 @@ UNIT_TEST(NetworkDirectory_RejectsBadInput)
   TEST(!dir.Load(R"({"version":2,"networks":[]})"), ());
   TEST(!dir.Load(R"({"version":1})"), ());
   TEST_EQUAL(dir.Size(), 0, ());
-  // Une entrée sans "id", sans "url", ou d'un format autre que "gtfs" est ignorée, les autres sont gardées.
+  // Une entrée sans "id", sans "url", ou d'un format illisible est ignorée, les autres sont gardées.
   TEST(dir.Load(kOneGoodOneBrokenJson), ());
   TEST_EQUAL(dir.Size(), 1, ());
+}
+UNIT_TEST(NetworkDirectory_SkipsUnknownFormats)
+{
+  TEST(IsReadableFormat("gtfs"), ());
+  TEST(IsReadableFormat("netex"), ());
+  TEST(!IsReadableFormat("siri"), ());
+  TEST(!IsReadableFormat(""), ());
+
+  NetworkDirectory dir;
+  TEST(dir.Load(kThreeFormatsJson), ());
+  auto const networks = dir.ForMaps({"HG"});
+  TEST_EQUAL(networks.size(), 2, ());
+  TEST_EQUAL(networks[0]->m_id, "sncf", ());
+  TEST_EQUAL(networks[0]->m_format, "netex", ());
+  TEST_EQUAL(networks[1]->m_id, "tisseo", ());
 }
 }  // namespace network_directory_tests

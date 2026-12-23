@@ -16,6 +16,9 @@ struct NetworkInfo
   bool operator==(NetworkInfo const &) const = default;
 };
 
+// Formats that NetworkStore can import.
+bool IsReadableFormat(std::string_view format);
+
 class NetworkDirectory
 {
 public:

@@ -33,6 +33,10 @@ public:
 std::string MakeSignature(std::string const & etag, std::string const & lastModified, std::string const & requestedUrl,
                           std::string const & receivedUrl);
 
+// GTFS when the archive has a stops.txt where ZipGtfsSource looks for it, else NeTEx when it has an XML file, else
+// MissingFile. Leaves |out| untouched unless the status is Ok. Zip errors propagate as ZipFileReader exceptions.
+ImportReport ImportArchive(std::string const & zipPath, Timetable & out);
+
 // Id under which AddCustom installs |gtfsUrl|.
 std::string CustomNetworkId(std::string const & gtfsUrl);
 

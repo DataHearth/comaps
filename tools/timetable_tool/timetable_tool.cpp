@@ -15,8 +15,6 @@
 #include "indexer/ftypes_matcher.hpp"
 #include "indexer/search_string_utils.hpp"
 
-#include "coding/zip_reader.hpp"
-
 #include "geometry/distance_on_sphere.hpp"
 #include "geometry/mercator.hpp"
 
@@ -49,7 +47,7 @@ using namespace timetable;
 int Usage()
 {
   std::cerr << "Usage:\n"
-               "  timetable_tool import <gtfs.zip> <output.cmtt>\n"
+               "  timetable_tool import <gtfs-or-netex.zip> <output.cmtt>\n"
                "  timetable_tool departures <file.cmtt> <lat> <lon> <radius_m> <YYYYMMDD> <HH:MM>\n"
                "  timetable_tool match <mwm_dir> <map_name> <file.cmtt> <output.csv>\n"
                "  timetable_tool networks <directory.json> <map_name>\n"
@@ -67,8 +65,7 @@ int Import(std::string const & zipPath, std::string const & outPath)
   ImportReport report;
   try
   {
-    ZipGtfsSource source(zipPath);
-    report = ImportGtfs(source, tt);
+    report = ImportArchive(zipPath, tt);
   }
   catch (RootException const & e)
   {

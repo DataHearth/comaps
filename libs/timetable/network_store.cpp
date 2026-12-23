@@ -1,5 +1,6 @@
 #include "timetable/network_store.hpp"
 
+#include "timetable/netex_importer.hpp"
 #include "timetable/timetable.hpp"
 #include "timetable/timetable_serdes.hpp"
 
@@ -8,6 +9,7 @@
 #include "coding/file_reader.hpp"
 #include "coding/file_writer.hpp"
 #include "coding/internal/file_data.hpp"
+#include "coding/zip_reader.hpp"
 
 #include "base/assert.hpp"
 #include "base/file_name_utils.hpp"
@@ -61,18 +63,11 @@ std::string FormatDate(Date date)
   return text;
 }
 
-bool Import(std::string const & format, std::string const & zipPath, Timetable & out, ImportReport & report)
+bool Import(std::string const & zipPath, Timetable & out, ImportReport & report)
 {
-  if (format != "gtfs")
-  {
-    report.m_detail = format;
-    return false;
-  }
-
   try
   {
-    ZipGtfsSource source(zipPath);
-    report = ImportGtfs(source, out);
+    report = ImportArchive(zipPath, out);
   }
   catch (std::exception const & e)
   {
@@ -149,6 +144,33 @@ std::optional<InstalledNetwork> FromJson(json_t const * obj)
   }
 }
 }  // namespace
+
+ImportReport ImportArchive(std::string const & zipPath, Timetable & out)
+{
+  ZipFileReader::FileList files;
+  ZipFileReader::FilesList(zipPath, files);
+  bool const hasStops = std::any_of(files.begin(), files.end(), [](auto const & entry)
+  {
+    std::string_view const name = entry.first;
+    auto const slash = name.find('/');
+    return name == "stops.txt" || (slash != std::string_view::npos && name.substr(slash + 1) == "stops.txt");
+  });
+  if (hasStops)
+  {
+    ZipGtfsSource source(zipPath);
+    return ImportGtfs(source, out);
+  }
+
+  ZipNetexSource source(zipPath);
+  if (source.XmlFiles().empty())
+  {
+    ImportReport report;
+    report.m_status = ImportReport::Status::MissingFile;
+    report.m_detail = "stops.txt or *.xml";
+    return report;
+  }
+  return ImportNetex(source, out);
+}
 
 std::string MakeSignature(std::string const & etag, std::string const & lastModified, std::string const & requestedUrl,
                           std::string const & receivedUrl)
@@ -343,7 +365,7 @@ InstallResult NetworkStore::Fetch(NetworkInfo info, bool custom, uint64_t nowSec
   }
 
   Timetable tt;
-  if (!Import(info.m_format, zipPath, tt, result.m_report))
+  if (!Import(zipPath, tt, result.m_report))
   {
     result.m_status = InstallStatus::ImportFailed;
     return result;

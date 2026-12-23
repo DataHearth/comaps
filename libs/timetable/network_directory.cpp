@@ -45,7 +45,7 @@ std::optional<NetworkInfo> ParseNetwork(json_t const * obj)
     return std::nullopt;
 
   auto const format = ReadString(obj, "format");
-  if (!format || *format != "gtfs")
+  if (!format || !IsReadableFormat(*format))
     return std::nullopt;
 
   NetworkInfo info;
@@ -60,6 +60,11 @@ std::optional<NetworkInfo> ParseNetwork(json_t const * obj)
   return info;
 }
 }  // namespace
+
+bool IsReadableFormat(std::string_view format)
+{
+  return format == "gtfs" || format == "netex";
+}
 
 bool NetworkDirectory::Load(std::string const & json)
 {

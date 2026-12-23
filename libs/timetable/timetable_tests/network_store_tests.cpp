@@ -1,9 +1,12 @@
 #include "testing/testing.hpp"
 
+#include "timetable/departures.hpp"
 #include "timetable/network_store.hpp"
+#include "timetable/stop_locator.hpp"
 #include "timetable/timetable_serdes.hpp"
 #include "timetable/timetable_tests_support/fake_fetcher.hpp"
 #include "timetable/timetable_tests_support/gtfs_feed.hpp"
+#include "timetable/timetable_tests_support/netex_feed.hpp"
 
 #include "platform/platform.hpp"
 
@@ -305,6 +308,67 @@ UNIT_TEST(NetworkStore_CustomUrl)
   NetworkStore reloaded(ws.Dir(), fetcher);
   TEST_EQUAL(reloaded.Installed().size(), 2, ());
   TEST(reloaded.Find(result.m_id)->m_custom, ());
+}
+
+// The departures from stop A at 07:00 on 2026-12-22 in the installed timetable of |id|.
+Departures DeparturesFromA(NetworkStore const & store, std::string const & id)
+{
+  Timetable tt;
+  TEST_EQUAL(LoadFromFile(store.TimetablePath(id), tt), LoadStatus::Ok, ());
+  auto const stops = StopLocator(tt).FindNear({43.600, 1.440}, 50.0);
+  TEST_EQUAL(stops.size(), 1, ());
+  return GetDepartures(tt, stops, Date{2026, 12, 22}, 7 * 3600);
+}
+
+UNIT_TEST(NetworkStore_InstallsNetexArchive)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kUrl] = {ws.Zip("netex", {{"export.xml", tests_support::MiniNetex()}}), "etag:1"};
+  NetworkStore store(ws.Dir(), fetcher);
+
+  auto info = Info("n", kUrl);
+  info.m_format = "netex";
+  auto const result = store.Install(info, 100);
+  TEST_EQUAL(result.m_status, InstallStatus::Ok, (result.m_report.m_status, result.m_report.m_detail));
+  TEST_EQUAL(store.Find("n")->m_info.m_format, "netex", ());
+  TEST_EQUAL(store.Find("n")->m_validTo, (Date{2026, 12, 26}), ());
+
+  auto const departures = DeparturesFromA(store, "n");
+  TEST_EQUAL(departures.m_status, Departures::Status::Ok, ());
+  TEST_EQUAL(departures.m_rows.size(), 1, ());
+  TEST_EQUAL(departures.m_rows[0].m_departures[0].m_scheduledSec, 8 * 3600, ());
+}
+
+UNIT_TEST(NetworkStore_ManualAddDetectsNetex)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  std::string const netexUrl = "https://example.org/netex.zip";
+  std::string const gtfsUrl = "https://example.org/gtfs.zip";
+  std::string const neitherUrl = "https://example.org/neither.zip";
+  auto gtfsWithXml = Feed("20261225");
+  gtfsWithXml["notes.xml"] = "<notes/>";
+  fetcher.m_remotes[netexUrl] = {ws.Zip("netex", {{"export.xml", tests_support::MiniNetex()}}), "etag:n"};
+  fetcher.m_remotes[gtfsUrl] = {ws.Zip("gtfs", gtfsWithXml), "etag:g"};
+  fetcher.m_remotes[neitherUrl] = {ws.Zip("neither", {{"readme.txt", "Not a timetable."}}), "etag:x"};
+  NetworkStore store(ws.Dir(), fetcher);
+
+  auto const netex = store.AddCustom(netexUrl, 100);
+  TEST_EQUAL(netex.m_status, InstallStatus::Ok, (netex.m_report.m_status, netex.m_report.m_detail));
+  TEST_EQUAL(store.Find(netex.m_id)->m_info.m_format, "gtfs", ());
+  TEST_EQUAL(store.Find(netex.m_id)->m_info.m_name, "Mini Rail", ());
+  TEST_EQUAL(DeparturesFromA(store, netex.m_id).m_rows.size(), 1, ());
+
+  // stops.txt wins over the XML files that a GTFS archive may also carry.
+  auto const gtfs = store.AddCustom(gtfsUrl, 200);
+  TEST_EQUAL(gtfs.m_status, InstallStatus::Ok, (gtfs.m_report.m_status, gtfs.m_report.m_detail));
+  TEST_EQUAL(store.Find(gtfs.m_id)->m_info.m_name, "Mini", ());
+
+  auto const neither = store.AddCustom(neitherUrl, 300);
+  TEST_EQUAL(neither.m_status, InstallStatus::ImportFailed, ());
+  TEST_EQUAL(neither.m_report.m_status, ImportReport::Status::MissingFile, ());
+  TEST_EQUAL(store.Installed().size(), 2, ());
 }
 
 UNIT_TEST(NetworkStore_UpdateUsesSignature)
