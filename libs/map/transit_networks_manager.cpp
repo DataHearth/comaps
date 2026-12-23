@@ -17,6 +17,8 @@ namespace
 uint64_t constexpr kTransitSecondsPerDay = 24 * 60 * 60;
 // Measured on Tisséo and liO with timetable_tool match.
 double constexpr kStationRadiusM = 150.0;
+// A main-line station spans several hundred metres, and a feed may place it at the far end of its platforms.
+double constexpr kStationSameNameRadiusM = 400.0;
 double constexpr kAnyNameRadiusM = 30.0;
 double constexpr kSameNameRadiusM = 150.0;
 
@@ -140,8 +142,9 @@ TransitNetworksManager::Board TransitNetworksManager::GetBoard(MapStop const & s
   {
     auto const & locator = network.m_timetable->m_locator;
     auto const & tt = network.m_timetable->m_timetable;
-    auto stops = stop.m_station ? locator.FindNear(stop.m_pos, kStationRadiusM)
-                                : locator.FindForMapObject(stop.m_pos, stop.m_name, kAnyNameRadiusM, kSameNameRadiusM);
+    auto stops = stop.m_station
+                   ? locator.FindForMapObject(stop.m_pos, stop.m_name, kStationRadiusM, kStationSameNameRadiusM)
+                   : locator.FindForMapObject(stop.m_pos, stop.m_name, kAnyNameRadiusM, kSameNameRadiusM);
     std::erase_if(stops, [&](timetable::StopIdx s) { return (tt.StopModes(s) & stop.m_modes) == 0; });
     if (!stops.empty())
       sources.push_back({network.m_id, network.m_name, &tt, std::move(stops), stop.m_modes});

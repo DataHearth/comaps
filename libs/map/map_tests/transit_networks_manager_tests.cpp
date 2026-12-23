@@ -587,6 +587,48 @@ UNIT_TEST(TransitNetworksManager_BoardShowsTheModesOfTheMapObject)
   TEST_EQUAL(busStopNearMetroOnly.m_board.m_status, BoardStatus::NoNetwork, ("no stop of a wanted mode"));
 }
 
+// Paris Gare de Lyon: the SNCF stop lies 170 m from the station node of the map.
+UNIT_TEST(TransitNetworksManager_StationFindsItsNamesakeFurtherAway)
+{
+  Workspace ws;
+  auto files = timetable::tests_support::MiniFeed(GtfsDate(Date::FromDays(Today().ToDays() + 60)));
+  files["stops.txt"] =
+      "stop_id,stop_name,stop_lat,stop_lon\n"
+      "L,Paris Gare de Lyon Hall 1 - 2,43.64153,1.4520\nO,Bercy,43.64153,1.4521\n"
+      "F,Paris Gare de Lyon,43.6441,1.4520\nZ,Terminus,43.6600,1.4700\n";
+  files["routes.txt"] = "route_id,route_short_name,route_long_name,route_type\nRL,L,,2\nRO,O,,2\nRF,F,,2\n";
+  files["trips.txt"] = "route_id,service_id,trip_id,trip_headsign\nRL,WK,TL,\nRO,WK,TO,\nRF,WK,TF,\n";
+  files["stop_times.txt"] =
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+      "TL,07:00:00,07:00:00,L,1\nTL,07:10:00,07:10:00,Z,2\n"
+      "TO,07:00:00,07:00:00,O,1\nTO,07:10:00,07:10:00,Z,2\n"
+      "TF,07:00:00,07:00:00,F,1\nTF,07:10:00,07:10:00,Z,2\n";
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Zip("namesake", files), "etag:1"};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  manager.Install("tisseo");
+
+  auto const routesAtStation = [&]
+  {
+    auto const board =
+        manager.GetBoard({{43.6400, 1.4520}, "Gare de Lyon", true /* station */, "HG"}, TodayAt(6 * 3600), FixedOffset);
+    std::vector<std::string> routes;
+    for (auto const & row : board.m_board.m_rows)
+      routes.push_back(row.m_route.m_shortName);
+    return routes;
+  };
+  WaitForBoard(manager, [&](Board const &)
+  {
+    return manager.GetBoard({{43.64153, 1.4520}, "", true /* station */, "HG"}, TodayAt(6 * 3600), FixedOffset)
+               .m_board.m_status != BoardStatus::NoNetwork;
+  });
+
+  TEST_EQUAL(routesAtStation(), (std::vector<std::string>{"L"}),
+             ("namesake at 170 m kept; other name at 170 m and namesake at 455 m left out"));
+}
+
 UNIT_TEST(TransitFeatureModes_FromOsmTypes)
 {
   using timetable::Mode;
