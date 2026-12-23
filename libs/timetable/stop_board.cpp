@@ -5,6 +5,7 @@
 #include "base/assert.hpp"
 
 #include <algorithm>
+#include <sstream>
 
 namespace timetable
 {
@@ -21,6 +22,14 @@ std::string DebugPrint(StopBoard::Status status)
   UNREACHABLE();
 }
 
+std::string DebugPrint(BoardDeparture const & departure)
+{
+  std::ostringstream out;
+  out << "BoardDeparture[" << departure.m_timeUtc << ", scheduled " << departure.m_scheduledUtc
+      << (departure.m_realtime ? ", realtime" : "") << (departure.m_cancelled ? ", cancelled" : "") << "]";
+  return out.str();
+}
+
 StopBoard BuildStopBoard(std::vector<BoardSource> const & sources, int64_t nowUtc, UtcOffsetFn const & offset,
                          size_t maxPerRow)
 {
@@ -33,7 +42,7 @@ StopBoard BuildStopBoard(std::vector<BoardSource> const & sources, int64_t nowUt
     Timetable const & tt = *source.m_timetable;
     auto const now = ToLocal(nowUtc, tt.Timezone(), offset);
     Departures const departures =
-        GetDepartures(tt, source.m_stops, now.m_date, now.m_secOfDay, maxPerRow, source.m_modes);
+        GetDepartures(tt, source.m_stops, now.m_date, now.m_secOfDay, maxPerRow, source.m_modes, source.m_realtime);
     // GetDepartures also says Expired when the feed starts after tomorrow; it has no hours yet, it is not out of date.
     if (departures.m_status == Departures::Status::Expired)
     {
@@ -46,15 +55,24 @@ StopBoard BuildStopBoard(std::vector<BoardSource> const & sources, int64_t nowUt
     for (DepartureRow const & row : departures.m_rows)
     {
       BoardRow & out = board.m_rows.emplace_back(source.m_networkId, tt.Routes()[row.m_route], row.m_headsign,
-                                                 std::vector<int64_t>{}, nextDay);
+                                                 std::vector<BoardDeparture>{}, nextDay);
       out.m_departures.reserve(row.m_departures.size());
       for (Departure const & d : row.m_departures)
-        out.m_departures.push_back(ServiceTimeToUtc(d.m_serviceDate, d.m_scheduledSec, tt.Timezone(), offset));
+      {
+        int64_t const scheduled = ServiceTimeToUtc(d.m_serviceDate, d.m_scheduledSec, tt.Timezone(), offset);
+        out.m_departures.push_back({scheduled + d.m_delaySec, scheduled, d.m_realtime, d.m_cancelled});
+      }
     }
   }
 
-  std::stable_sort(board.m_rows.begin(), board.m_rows.end(), [](BoardRow const & a, BoardRow const & b)
-  { return a.m_departures.front() < b.m_departures.front(); });
+  auto const firstTime = [](BoardRow const & row)
+  {
+    auto const it = std::find_if(row.m_departures.begin(), row.m_departures.end(),
+                                 [](BoardDeparture const & d) { return !d.m_cancelled; });
+    return (it == row.m_departures.end() ? row.m_departures.front() : *it).m_timeUtc;
+  };
+  std::stable_sort(board.m_rows.begin(), board.m_rows.end(),
+                   [&](BoardRow const & a, BoardRow const & b) { return firstTime(a) < firstTime(b); });
 
   if (board.m_expired.size() == sources.size())
     board.m_status = StopBoard::Status::Expired;

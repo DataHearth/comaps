@@ -24,10 +24,12 @@ struct Candidate
 // Keyed by headsign text, not index, so that rows tied on their first departure keep the order of their text.
 using Candidates = std::map<std::pair<RouteIdx, std::string_view>, std::vector<Candidate>>;
 
-// Adds the departures of |serviceDate| at or after |nowSec|, which counts from the start of |serviceDate|.
-void Collect(Timetable const & tt, std::vector<StopIdx> const & stops, Modes modes, Date serviceDate, int64_t nowSec,
-             Candidates & out)
+// Adds the departures of |serviceDate| whose estimated time is at or after |nowSec|, which counts from the start of
+// |serviceDate|.
+void Collect(Timetable const & tt, std::vector<StopIdx> const & stops, Modes modes, RealtimeLookup const * realtime,
+             Date serviceDate, int64_t nowSec, Candidates & out)
 {
+  int64_t const earliestScheduled = realtime ? nowSec - kRealtimeLookBackSec : nowSec;
   for (StopIdx const stop : stops)
   {
     for (StopVisit const & visit : tt.VisitsOf(stop))
@@ -43,10 +45,23 @@ void Collect(Timetable const & tt, std::vector<StopIdx> const & stops, Modes mod
         if (!tt.IsActive(trip.m_service, serviceDate) || !Has(modes, ModeOfRouteType(tt.Routes()[trip.m_route].m_type)))
           continue;
         uint32_t const sec = tt.DepartureSec(trip, visit.m_pos);
-        if (sec < nowSec)
+        if (sec < earliestScheduled)
           continue;
-        out[{trip.m_route, tt.Headsign(trip)}].push_back(
-            {stop, {serviceDate, sec, static_cast<uint32_t>(sec - nowSec), visit.m_pattern, i}});
+
+        Departure d{serviceDate, sec, 0, visit.m_pattern, i, visit.m_pos};
+        if (realtime)
+        {
+          RtPassage const passage = realtime->Find(serviceDate, visit.m_pattern, i, visit.m_pos);
+          d.m_realtime = passage.m_known;
+          d.m_cancelled = passage.m_known && passage.m_cancelled;
+          if (passage.m_known && !passage.m_cancelled)
+            d.m_delaySec = passage.m_delaySec;
+        }
+        int64_t const estimated = int64_t{sec} + d.m_delaySec;
+        if (estimated < nowSec)
+          continue;
+        d.m_waitSec = static_cast<uint32_t>(estimated - nowSec);
+        out[{trip.m_route, tt.Headsign(trip)}].push_back({stop, d});
       }
     }
   }
@@ -75,8 +90,15 @@ std::vector<DepartureRow> MakeRows(Candidates & candidates, size_t maxPerRow)
     }
     rows.push_back(std::move(row));
   }
-  std::stable_sort(rows.begin(), rows.end(), [](DepartureRow const & a, DepartureRow const & b)
-  { return a.m_departures.front().m_waitSec < b.m_departures.front().m_waitSec; });
+  // A row whose departures are all cancelled goes by its first one.
+  auto const firstWait = [](DepartureRow const & row)
+  {
+    auto const it = std::find_if(row.m_departures.begin(), row.m_departures.end(),
+                                 [](Departure const & d) { return !d.m_cancelled; });
+    return (it == row.m_departures.end() ? row.m_departures.front() : *it).m_waitSec;
+  };
+  std::stable_sort(rows.begin(), rows.end(),
+                   [&](DepartureRow const & a, DepartureRow const & b) { return firstWait(a) < firstWait(b); });
   return rows;
 }
 }  // namespace
@@ -94,7 +116,7 @@ std::string DebugPrint(Departures::Status status)
 }
 
 Departures GetDepartures(Timetable const & tt, std::vector<StopIdx> const & stops, Date date, uint32_t secOfDay,
-                         size_t maxPerRow, Modes modes)
+                         size_t maxPerRow, Modes modes, RealtimeLookup const * realtime)
 {
   Departures result;
   int32_t const day = date.ToDays();
@@ -107,8 +129,8 @@ Departures GetDepartures(Timetable const & tt, std::vector<StopIdx> const & stop
   Candidates today;
   if (!(date < tt.ValidFrom()))
   {
-    Collect(tt, stops, modes, Date::FromDays(day - 1), secOfDay + kDaySec, today);
-    Collect(tt, stops, modes, date, secOfDay, today);
+    Collect(tt, stops, modes, realtime, Date::FromDays(day - 1), secOfDay + kDaySec, today);
+    Collect(tt, stops, modes, realtime, date, secOfDay, today);
   }
   if (!today.empty())
   {
@@ -117,7 +139,7 @@ Departures GetDepartures(Timetable const & tt, std::vector<StopIdx> const & stop
   }
 
   Candidates nextDay;
-  Collect(tt, stops, modes, Date::FromDays(day + 1), secOfDay - kDaySec, nextDay);
+  Collect(tt, stops, modes, realtime, Date::FromDays(day + 1), secOfDay - kDaySec, nextDay);
   result.m_status = nextDay.empty() ? Departures::Status::NoService : Departures::Status::NoMoreToday;
   result.m_rows = MakeRows(nextDay, maxPerRow);
   return result;

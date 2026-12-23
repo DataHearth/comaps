@@ -534,7 +534,7 @@ UNIT_TEST(TransitNetworksManager_BoardAtMapStop)
   TEST_EQUAL(row.m_networkId, "tisseo", ());
   TEST_EQUAL(row.m_route.m_shortName, "1", ());
   TEST(!row.m_departures.empty(), ());
-  TEST_EQUAL(row.m_departures[0], TodayAt(7 * 3600), ());
+  TEST_EQUAL(row.m_departures[0].m_timeUtc, TodayAt(7 * 3600), ());
 
   auto const far =
       manager.GetBoard({{43.6181, 1.4401}, "A", false /* station */, "HG"}, TodayAt(6 * 3600), FixedOffset);
@@ -688,7 +688,7 @@ UNIT_TEST(TransitNetworksManager_BoardFollowsInstalledNetworks)
   TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
 
   auto const firstDeparture = [](Board const & board)
-  { return board.m_board.m_rows.empty() ? 0 : board.m_board.m_rows[0].m_departures[0]; };
+  { return board.m_board.m_rows.empty() ? 0 : board.m_board.m_rows[0].m_departures[0].m_timeUtc; };
 
   manager.Install("tisseo");
   WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::Ok; });

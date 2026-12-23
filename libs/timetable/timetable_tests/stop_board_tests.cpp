@@ -2,6 +2,7 @@
 
 #include "timetable/stop_board.hpp"
 #include "timetable/timetable_builder.hpp"
+#include "timetable/timetable_tests_support/fake_realtime_lookup.hpp"
 
 #include <string>
 #include <vector>
@@ -13,6 +14,14 @@ using namespace timetable;
 int64_t Utc(Date date, uint32_t secOfDay)
 {
   return int64_t{date.ToDays()} * 86400 + secOfDay;
+}
+
+std::vector<int64_t> Times(BoardRow const & row)
+{
+  std::vector<int64_t> times;
+  for (BoardDeparture const & d : row.m_departures)
+    times.push_back(d.m_timeUtc);
+  return times;
 }
 
 // Europe/Paris around the 2027 switch to summer time.
@@ -64,10 +73,10 @@ UNIT_TEST(StopBoard_MergesNetworks)
   TEST_EQUAL(board.m_rows[0].m_networkId, "M", ());
   TEST_EQUAL(board.m_rows[0].m_route.m_shortName, "A", ());
   TEST_EQUAL(board.m_rows[0].m_headsign, "Y", ());
-  TEST_EQUAL(board.m_rows[0].m_departures, (std::vector<int64_t>{now + 120, now + 540}), ());
+  TEST_EQUAL(Times(board.m_rows[0]), (std::vector<int64_t>{now + 120, now + 540}), ());
   TEST_EQUAL(board.m_rows[1].m_networkId, "L", ());
   TEST_EQUAL(board.m_rows[1].m_route.m_shortName, "352", ());
-  TEST_EQUAL(board.m_rows[1].m_departures, (std::vector<int64_t>{now + 300}), ());
+  TEST_EQUAL(Times(board.m_rows[1]), (std::vector<int64_t>{now + 300}), ());
   TEST(board.m_expired.empty(), ());
 }
 
@@ -79,7 +88,7 @@ UNIT_TEST(StopBoard_AfterMidnight)
   auto const board = BuildStopBoard({{"N", "Night", &night, {0}}}, now, ParisOffset);
   TEST_EQUAL(board.m_status, StopBoard::Status::Ok, ());
   TEST_EQUAL(board.m_rows.size(), 1, ());
-  TEST_EQUAL(board.m_rows[0].m_departures.front(), now + 600, ());
+  TEST_EQUAL(board.m_rows[0].m_departures.front().m_timeUtc, now + 600, ());
   TEST(!board.m_rows[0].m_nextDay, ());
 }
 
@@ -91,7 +100,7 @@ UNIT_TEST(StopBoard_NextDay)
   TEST_EQUAL(board.m_status, StopBoard::Status::NoMoreToday, ());
   TEST_EQUAL(board.m_rows.size(), 1, ());
   TEST(board.m_rows[0].m_nextDay, ());
-  TEST_EQUAL(board.m_rows[0].m_departures.front(), Utc({2026, 12, 21}, 7 * 3600), ());
+  TEST_EQUAL(board.m_rows[0].m_departures.front().m_timeUtc, Utc({2026, 12, 21}, 7 * 3600), ());
 
   auto const evening = Line("E", {23 * 3600 + 1800});
   board = BuildStopBoard({{"D", "Day", &day, {0}}, {"E", "Evening", &evening, {0}}}, now, ParisOffset);
@@ -148,7 +157,7 @@ UNIT_TEST(StopBoard_StartsTomorrow)
   TEST_EQUAL(board.m_status, StopBoard::Status::NoMoreToday, ());
   TEST_EQUAL(board.m_rows.size(), 1, ());
   TEST(board.m_rows[0].m_nextDay, ());
-  TEST_EQUAL(board.m_rows[0].m_departures[0], Utc({2026, 12, 21}, 7 * 3600), ());
+  TEST_EQUAL(board.m_rows[0].m_departures[0].m_timeUtc, Utc({2026, 12, 21}, 7 * 3600), ());
   TEST(board.m_expired.empty(), ());
 }
 
@@ -179,5 +188,40 @@ UNIT_TEST(StopBoard_TerminusOnly)
   auto const board = BuildStopBoard({{"T", "Test", &tt, {1 /* Y */}}}, Utc({2026, 12, 20}, 6 * 3600), ParisOffset);
   TEST_EQUAL(board.m_rows.size(), 1, ());
   TEST_EQUAL(board.m_rows[0].m_route.m_shortName, "2", ());
+}
+
+UNIT_TEST(StopBoard_CarriesRealtime)
+{
+  Date const sunday{2026, 12, 20};
+  auto const metro = Line("M", {8 * 3600, 8 * 3600 + 600, 8 * 3600 + 1200});
+  auto const coach = Line("C", {8 * 3600 + 30});
+  tests_support::FakeRealtimeLookup lookup(metro);
+  lookup.Set(sunday, "M28800", 0 /* X */, {true /* known */, 60, false /* cancelled */});
+  lookup.Set(sunday, "M29400", 0, {true /* known */, 0, true /* cancelled */});
+  int64_t const now = Utc(sunday, 7 * 3600);
+
+  BoardSource metroSource{"M", "Metro", &metro, {0}};
+  metroSource.m_realtime = &lookup;
+  auto board = BuildStopBoard({{"C", "Coach", &coach, {0}}, metroSource}, now, ParisOffset);
+  TEST_EQUAL(board.m_rows.size(), 2, ());
+  // The coach leaves at 08:00:30, before the delayed metro at 08:01.
+  TEST_EQUAL(board.m_rows[0].m_networkId, "C", ());
+  TEST_EQUAL(board.m_rows[0].m_departures[0], (BoardDeparture{now + 30, now + 30, false, false}), ());
+  auto const & row = board.m_rows[1];
+  TEST_EQUAL(row.m_networkId, "M", ());
+  TEST_EQUAL(row.m_departures.size(), 3, ());
+  TEST_EQUAL(row.m_departures[0], (BoardDeparture{now + 60, now, true /* realtime */, false}), ());
+  TEST_EQUAL(row.m_departures[1], (BoardDeparture{now + 600, now + 600, true /* realtime */, true /* cancelled */}),
+             ());
+  TEST_EQUAL(row.m_departures[2], (BoardDeparture{now + 1200, now + 1200, false, false}), ());
+
+  // With its first departure cancelled, the metro row is placed by its next one, at 08:10.
+  auto const bus = Line("B", {8 * 3600 + 300});
+  lookup.Set(sunday, "M28800", 0, {true /* known */, 0, true /* cancelled */});
+  board = BuildStopBoard({metroSource, {"B", "Bus", &bus, {0}}}, now, ParisOffset);
+  TEST_EQUAL(board.m_rows.size(), 2, ());
+  TEST_EQUAL(board.m_rows[0].m_networkId, "B", ());
+  TEST_EQUAL(board.m_rows[1].m_networkId, "M", ());
+  TEST(board.m_rows[1].m_departures[0].m_cancelled, ());
 }
 }  // namespace stop_board_tests

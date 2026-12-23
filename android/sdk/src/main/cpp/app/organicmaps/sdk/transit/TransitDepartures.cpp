@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -23,10 +24,12 @@ jobject ToJavaRow(JNIEnv * env, timetable::BoardRow const & row)
   jni::TScopedLocalRef const shortName(env, jni::ToJavaString(env, row.m_route.m_shortName));
   jni::TScopedLocalRef const longName(env, jni::ToJavaString(env, row.m_route.m_longName));
   jni::TScopedLocalRef const headsign(env, jni::ToJavaString(env, row.m_headsign));
-  jni::ScopedLocalRef<jlongArray> const departures(env, env->NewLongArray(static_cast<jsize>(row.m_departures.size())));
-  static_assert(sizeof(jlong) == sizeof(int64_t));
-  env->SetLongArrayRegion(departures.get(), 0, static_cast<jsize>(row.m_departures.size()),
-                          reinterpret_cast<jlong const *>(row.m_departures.data()));
+  std::vector<jlong> times;
+  times.reserve(row.m_departures.size());
+  for (timetable::BoardDeparture const & departure : row.m_departures)
+    times.push_back(static_cast<jlong>(departure.m_timeUtc));
+  jni::ScopedLocalRef<jlongArray> const departures(env, env->NewLongArray(static_cast<jsize>(times.size())));
+  env->SetLongArrayRegion(departures.get(), 0, static_cast<jsize>(times.size()), times.data());
   // Route colors are RGB; Android colors carry an alpha byte.
   constexpr uint32_t kOpaque = 0xFF000000;
   return env->NewObject(clazz, ctor, networkId.get(), shortName.get(), longName.get(),
