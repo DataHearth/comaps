@@ -160,6 +160,8 @@ set(SRC
   single_vehicle_world_graph.hpp
   speed_camera.cpp
   speed_camera.hpp
+  speed_camera_announcer.cpp
+  speed_camera_announcer.hpp
   speed_camera_manager.cpp
   speed_camera_manager.hpp
   speed_camera_prohibition.cpp

@@ -1,0 +1,72 @@
+#include "routing/speed_camera_announcer.hpp"
+
+#include "routing/turns_sound_settings.hpp"
+
+#include <algorithm>
+
+namespace routing
+{
+namespace
+{
+double constexpr kFirstVoiceTimeS = 10.0;
+double constexpr kReminderTimeS = 4.0;
+double constexpr kMinVoiceDistanceM = 50.0;
+// Time to pronounce an announcement.
+double constexpr kVoiceDurationS = 3.0;
+// GPS usually gives one measure per second, so the measure nearest to a threshold is within half a second of it.
+double constexpr kHalfMeasurePeriodS = 0.5;
+
+bool IsThresholdReached(double distanceM, double speedMpS, double timeS, measurement_utils::Units units)
+{
+  double const unitsInMeter = units == measurement_utils::Units::Imperial ? measurement_utils::MetersToFeet(1.0) : 1.0;
+  double const thresholdM = std::max(speedMpS * timeS, kMinVoiceDistanceM);
+  double const soundedThresholdM =
+      turns::sound::GetNearestSpeedCameraDist(thresholdM * unitsInMeter, units) / unitsInMeter;
+  return distanceM - speedMpS * kHalfMeasurePeriodS <= soundedThresholdM;
+}
+}  // namespace
+
+void SpeedCameraAnnouncer::Reset()
+{
+  *this = {};
+}
+
+SpeedCameraAnnouncer::Signals SpeedCameraAnnouncer::Update(double distanceM, double speedMpS, bool limitExceeded,
+                                                           measurement_utils::Units units)
+{
+  if (distanceM < 0.0)
+    return {};
+
+  speedMpS = std::max(speedMpS, 0.0);
+
+  if (!m_lastVoiceDistanceM)
+  {
+    if (!IsThresholdReached(distanceM, speedMpS, kFirstVoiceTimeS, units))
+      return {};
+
+    m_lastVoiceDistanceM = distanceM;
+    return {.m_voice = true};
+  }
+
+  bool const isLastVoiceOver =
+      speedMpS > 0.0 && *m_lastVoiceDistanceM - distanceM >= speedMpS * (kVoiceDurationS - kHalfMeasurePeriodS);
+
+  if (!m_reminderDone && IsThresholdReached(distanceM, speedMpS, kReminderTimeS, units))
+  {
+    m_reminderDone = true;
+    if (isLastVoiceOver)
+    {
+      m_lastVoiceDistanceM = distanceM;
+      return {.m_voice = true};
+    }
+  }
+
+  if (!m_beepDone && limitExceeded && isLastVoiceOver)
+  {
+    m_beepDone = true;
+    return {.m_beep = true};
+  }
+
+  return {};
+}
+}  // namespace routing
