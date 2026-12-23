@@ -13,6 +13,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 from array import array
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +23,7 @@ CATALOGUE_URL = "https://raw.githubusercontent.com/public-transport/transitous/m
 USER_AGENT = "CoMaps-transit-directory"
 DOWNLOAD_DEADLINE_SECONDS = 600
 BAND_COUNT = 256
+FEED_FORMATS = {None: "gtfs", "gtfs": "gtfs", "netex": "netex"}
 
 
 class FeedError(Exception):
@@ -129,14 +131,14 @@ def select_feeds(catalogue):
 
     networks = {}
     for s in sources:
-        if s.get("type") != "http" or s.get("skip") or s.get("spec") not in (None, "gtfs"):
+        if s.get("type") != "http" or s.get("skip") or s.get("spec") not in FEED_FORMATS:
             continue
         if s["name"] in networks:
             continue
         lic = s.get("license") or {}
         networks[s["name"]] = {
             "id": s["name"],
-            "format": "gtfs",
+            "format": FEED_FORMATS[s.get("spec")],
             "url": s["url"],
             "realtime": realtime.get(s["name"], []),
             "license": lic.get("spdx-identifier") or "",
@@ -212,6 +214,99 @@ def read_names(zip_source):
             routes_by_name[name] = routes_by_name.get(name, 0) + 1
     publisher = (info[0].get("feed_publisher_name") or "").strip() if info else ""
     return names, publisher or None, routes_by_name
+
+
+def _local_name(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def _child(element, name):
+    return next((c for c in element if _local_name(c.tag) == name), None)
+
+
+def _child_text(element, name):
+    child = _child(element, name)
+    return (child.text or "").strip() if child is not None else ""
+
+
+def _iter_netex(zip_source, wanted):
+    """Yields every element whose local name is in `wanted`, complete, from all the XML members of the archive.
+    Everything else is dropped as soon as it ends, so a member of several hundred megabytes is never held whole."""
+    with _open_zip(zip_source) as z:
+        for member in z.namelist():
+            if not member.lower().endswith(".xml"):
+                continue
+            try:
+                with z.open(member) as f:
+                    stack = []
+                    kept = 0  # how many elements of `stack` are wanted
+                    for event, element in ET.iterparse(f, events=("start", "end")):
+                        if event == "start":
+                            stack.append(element)
+                            if _local_name(element.tag) in wanted:
+                                kept += 1
+                            continue
+                        stack.pop()
+                        if _local_name(element.tag) in wanted:
+                            kept -= 1
+                            yield element
+                        if kept == 0 and stack:
+                            stack[-1].remove(element)
+            except ET.ParseError as e:
+                raise FeedError(f"invalid XML {member}") from e
+            except (zipfile.BadZipFile, NotImplementedError, RuntimeError) as e:
+                raise FeedError(f"unreadable {member}") from e
+
+
+def _netex_location(location):
+    if location is None:
+        return None
+    try:
+        return float(_child_text(location, "Longitude")), float(_child_text(location, "Latitude"))
+    except ValueError:
+        return None
+
+
+def read_stops_netex(zip_source):
+    """Scheduled stop points where they have a position, otherwise the centroids of the stop places."""
+    points, places = [], []
+    for element in _iter_netex(zip_source, {"ScheduledStopPoint", "StopPlace"}):
+        if _local_name(element.tag) == "ScheduledStopPoint":
+            position = _netex_location(_child(element, "Location"))
+            target = points
+        else:
+            centroid = _child(element, "Centroid")
+            position = _netex_location(_child(centroid, "Location") if centroid is not None else None)
+            target = places
+        if position is not None:
+            target.append(position)
+    return points or places
+
+
+def read_names_netex(zip_source):
+    """Same result as read_names: operator names, no publisher, and how many lines each operator name runs."""
+    name_by_id = {}
+    names = []
+    line_operators = []
+    for element in _iter_netex(zip_source, {"Operator", "Line"}):
+        if _local_name(element.tag) == "Operator":
+            name = _child_text(element, "Name")
+            if not name:
+                continue
+            name_by_id[element.get("id")] = name
+            if name not in names:
+                names.append(name)
+        else:
+            ref = _child(element, "OperatorRef")
+            if ref is not None and ref.get("ref"):
+                line_operators.append(ref.get("ref"))
+    routes_by_name = {}
+    # A line may come before the operator it references, even in another member.
+    for operator_id in line_operators:
+        name = name_by_id.get(operator_id)
+        if name:
+            routes_by_name[name] = routes_by_name.get(name, 0) + 1
+    return names, None, routes_by_name
 
 
 def _is_word_boundary(text, i):
@@ -353,8 +448,12 @@ def load_feed(network, cache):
     target = Path(cache) / f"{safe_id}.zip"
     try:
         download(network["url"], target)
-        stops = read_stops(str(target))
-        names = read_names(str(target))
+        if network["format"] == "netex":
+            stops = read_stops_netex(str(target))
+            names = read_names_netex(str(target))
+        else:
+            stops = read_stops(str(target))
+            names = read_names(str(target))
         if not stops:
             raise FeedError("no stops")
         return stops, names, None

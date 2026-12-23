@@ -7,7 +7,9 @@ from build_directory import (
     display_name,
     parse_poly,
     read_names,
+    read_names_netex,
     read_stops,
+    read_stops_netex,
     select_feeds,
 )
 
@@ -23,6 +25,9 @@ CATALOGUE = {
         {"name": "d", "type": "http", "url": "https://gtfs/d.zip", "license": {"spdx-identifier": None}},
     ]
 }
+
+NETEX_NS = 'xmlns="http://www.netex.org.uk/netex"'
+NETEX_PREFIXED_NS = 'xmlns:netex="http://www.netex.org.uk/netex"'
 
 POLY_A = parse_poly("A\n1\n 0 0\n 10 0\n 10 10\n 0 10\nEND\nEND\n")
 POLY_B = parse_poly("B\n1\n 20 0\n 30 0\n 30 10\n 20 10\nEND\nEND\n")
@@ -48,11 +53,22 @@ class BuildDirectoryTest(unittest.TestCase):
 
     def test_static_and_realtime_are_paired_by_name(self):
         nets = select_feeds(CATALOGUE)
-        self.assertEqual([n["id"] for n in nets], ["a", "d"])
+        self.assertEqual([n["id"] for n in nets], ["a", "c", "d"])
         self.assertEqual(nets[0]["realtime"], ["https://rt/a"])
         self.assertEqual(nets[0]["license"], "ODbL-1.0")
         self.assertEqual(nets[0]["license_url"], "https://lic/a")
-        self.assertEqual((nets[1]["license"], nets[1]["license_url"]), ("", ""))
+        self.assertEqual((nets[2]["license"], nets[2]["license_url"]), ("", ""))
+
+    def test_select_feeds_keeps_netex(self):
+        catalogue = {"sources": [
+            {"name": "n", "type": "http", "spec": "netex", "url": "https://netex/n.zip"},
+            {"name": "g", "type": "url", "spec": "gbfs", "url": "https://gbfs/g"},
+            {"name": "s", "type": "url", "spec": "siri", "url": "https://siri/s"},
+            {"name": "s2", "type": "http", "spec": "siri", "url": "https://siri/s2"},
+        ]}
+        nets = select_feeds(catalogue)
+        self.assertEqual([(n["id"], n["format"], n["url"]) for n in nets], [("n", "netex", "https://netex/n.zip")])
+        self.assertEqual([n["format"] for n in select_feeds(CATALOGUE)], ["gtfs", "netex", "gtfs"])
 
     def test_display_name_rules(self):
         self.assertEqual(display_name("x", ["Tisséo"], None), "Tisséo")
@@ -133,6 +149,58 @@ class BuildDirectoryTest(unittest.TestCase):
             "routes.txt": "route_id\nr1\nr2\n",
         })
         self.assertEqual(read_names(data), (["A", "B"], None, {}))
+
+    def test_read_stops_netex(self):
+        first = (
+            f'<PublicationDelivery {NETEX_NS}><dataObjects><ServiceFrame><scheduledStopPoints>'
+            '<ScheduledStopPoint id="p1"><Name>Gare</Name>'
+            '<Location><Longitude>1.45</Longitude><Latitude>43.61</Latitude></Location></ScheduledStopPoint>'
+            '<ScheduledStopPoint id="p2"><Name>Sans position</Name></ScheduledStopPoint>'
+            '<ScheduledStopPoint id="p3"><Location><Longitude>abc</Longitude><Latitude>1</Latitude></Location>'
+            '</ScheduledStopPoint>'
+            '</scheduledStopPoints></ServiceFrame>'
+            '<SiteFrame><StopPlace id="s1"><Centroid><Location><Longitude>1.4</Longitude><Latitude>43.6</Latitude>'
+            '</Location></Centroid></StopPlace></SiteFrame></dataObjects></PublicationDelivery>'
+        )
+        second = (
+            f'<netex:PublicationDelivery {NETEX_PREFIXED_NS}><netex:ScheduledStopPoint id="p4">'
+            '<netex:Location><netex:Longitude>2.35</netex:Longitude><netex:Latitude>48.85</netex:Latitude>'
+            '</netex:Location></netex:ScheduledStopPoint></netex:PublicationDelivery>'
+        )
+        data = make_zip({"a/line1.xml": first, "a/line2.xml": second, "readme.txt": "not xml"})
+        self.assertEqual(sorted(read_stops_netex(data)), [(1.45, 43.61), (2.35, 48.85)])
+
+        places = (
+            f'<PublicationDelivery {NETEX_NS}><SiteFrame><stopPlaces>'
+            '<StopPlace id="s1"><Centroid><Location><Longitude>5.0</Longitude><Latitude>45.0</Latitude></Location>'
+            '</Centroid><Locale><TimeZone>CET</TimeZone></Locale></StopPlace>'
+            '</stopPlaces></SiteFrame>'
+            '<ServiceFrame><ScheduledStopPoint id="p1"><Name>Sans position</Name></ScheduledStopPoint></ServiceFrame>'
+            '</PublicationDelivery>'
+        )
+        self.assertEqual(read_stops_netex(make_zip({"f.xml": places})), [(5.0, 45.0)])
+
+    def test_read_names_netex(self):
+        resources = (
+            f'<netex:PublicationDelivery {NETEX_PREFIXED_NS}><netex:ResourceFrame><netex:organisations>'
+            '<netex:Operator id="o1"><netex:Name>SNCF Voyageurs</netex:Name></netex:Operator>'
+            '<netex:Operator id="o2"><netex:Name>Flixbus</netex:Name></netex:Operator>'
+            '<netex:Operator id="o3"><netex:Name>  </netex:Name></netex:Operator>'
+            '</netex:organisations></netex:ResourceFrame></netex:PublicationDelivery>'
+        )
+        lines = (
+            f'<PublicationDelivery {NETEX_NS}><ServiceFrame><lines>'
+            '<Line id="l1"><Name>Paris - Lyon</Name><OperatorRef ref="o1"/></Line>'
+            '<Line id="l2"><OperatorRef ref="o1"/></Line>'
+            '<Line id="l3"><OperatorRef ref="o2"/></Line>'
+            '<Line id="l4"><OperatorRef ref="unknown"/></Line>'
+            '<Line id="l5"/>'
+            '</lines></ServiceFrame>'
+            '<TimetableFrame><ServiceJourney id="j1"><OperatorRef ref="o2"/></ServiceJourney></TimetableFrame>'
+            '</PublicationDelivery>'
+        )
+        data = make_zip({"lines.xml": lines, "shared.xml": resources})
+        self.assertEqual(read_names_netex(data), (["SNCF Voyageurs", "Flixbus"], None, {"SNCF Voyageurs": 2, "Flixbus": 1}))
 
 
 if __name__ == "__main__":
