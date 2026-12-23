@@ -31,6 +31,8 @@ set(SRC
   realtime.hpp
   realtime_feed.cpp
   realtime_feed.hpp
+  realtime_matcher.cpp
+  realtime_matcher.hpp
   siri_decoder.cpp
   siri_decoder.hpp
   stop_board.cpp

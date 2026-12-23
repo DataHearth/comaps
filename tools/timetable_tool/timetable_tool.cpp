@@ -2,11 +2,14 @@
 #include "timetable/departures.hpp"
 #include "timetable/gtfs_importer.hpp"
 #include "timetable/http_fetcher.hpp"
+#include "timetable/local_time.hpp"
 #include "timetable/network_directory.hpp"
 #include "timetable/network_store.hpp"
 #include "timetable/realtime.hpp"
 #include "timetable/realtime_feed.hpp"
+#include "timetable/realtime_matcher.hpp"
 #include "timetable/siri_decoder.hpp"
+#include "timetable/stop_board.hpp"
 #include "timetable/stop_locator.hpp"
 #include "timetable/timetable_serdes.hpp"
 
@@ -35,11 +38,15 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -50,15 +57,17 @@ using namespace timetable;
 
 int Usage()
 {
-  std::cerr << "Usage:\n"
-               "  timetable_tool import <gtfs-or-netex.zip> <output.cmtt>\n"
-               "  timetable_tool departures <file.cmtt> <lat> <lon> <radius_m> <YYYYMMDD> <HH:MM>\n"
-               "  timetable_tool match <mwm_dir> <map_name> <file.cmtt> <output.csv>\n"
-               "  timetable_tool networks <directory.json> <map_name>\n"
-               "  timetable_tool probe <url>\n"
-               "  timetable_tool install <store_dir> <directory.json> <network_id>\n"
-               "  timetable_tool add <store_dir> <gtfs_url>\n"
-               "  timetable_tool rt-dump gtfs-rt|siri <file>\n";
+  std::cerr
+      << "Usage:\n"
+         "  timetable_tool import <gtfs-or-netex.zip> <output.cmtt>\n"
+         "  timetable_tool departures <file.cmtt> <lat> <lon> <radius_m> <YYYYMMDD> <HH:MM>\n"
+         "  timetable_tool match <mwm_dir> <map_name> <file.cmtt> <output.csv>\n"
+         "  timetable_tool networks <directory.json> <map_name>\n"
+         "  timetable_tool probe <url>\n"
+         "  timetable_tool install <store_dir> <directory.json> <network_id>\n"
+         "  timetable_tool add <store_dir> <gtfs_url>\n"
+         "  timetable_tool rt-dump gtfs-rt|siri <file>\n"
+         "  timetable_tool rt-board <file.cmtt> <lat> <lon> <radius_m> gtfs-rt|siri <feed> [<YYYY-MM-DDTHH:MM:SSZ>]\n";
   return 2;
 }
 
@@ -397,28 +406,39 @@ int AddNetwork(std::string const & storeDir, std::string const & url)
   return code;
 }
 
-int DumpRealtime(std::string const & spec, std::string const & path)
+std::optional<RealtimeFeed::Spec> ParseSpec(std::string const & spec)
 {
-  std::optional<RealtimeFeed::Spec> feedSpec;
   if (spec == "gtfs-rt")
-    feedSpec = RealtimeFeed::Spec::GtfsRt;
-  else if (spec == "siri")
-    feedSpec = RealtimeFeed::Spec::Siri;
-  else
-    return Usage();
+    return RealtimeFeed::Spec::GtfsRt;
+  if (spec == "siri")
+    return RealtimeFeed::Spec::Siri;
+  return {};
+}
 
+// nullopt after saying why on the standard streams.
+std::optional<RtFeed> ReadFeed(RealtimeFeed::Spec spec, std::string const & path)
+{
   if (!std::ifstream(path, std::ios::binary))
   {
     std::cerr << "Cannot read " << path << '\n';
-    return 1;
+    return {};
   }
 
-  auto const feed = DecodeFeedFile(*feedSpec, path);
+  auto feed = DecodeFeedFile(spec, path);
   if (!feed)
-  {
     std::cout << "unreadable\n";
+  return feed;
+}
+
+int DumpRealtime(std::string const & spec, std::string const & path)
+{
+  auto const feedSpec = ParseSpec(spec);
+  if (!feedSpec)
+    return Usage();
+
+  auto const feed = ReadFeed(*feedSpec, path);
+  if (!feed)
     return 1;
-  }
 
   size_t stopUpdates = 0;
   for (auto const & trip : feed->m_trips)
@@ -427,6 +447,109 @@ int DumpRealtime(std::string const & spec, std::string const & path)
             << "\nstop updates: " << stopUpdates
             << "\ncancelled trips: " << std::ranges::count_if(feed->m_trips, &RtTripUpdate::m_cancelled)
             << "\nalerts: " << feed->m_alerts.size() << '\n';
+  return 0;
+}
+
+int32_t SystemUtcOffset(std::string const & timezone, int64_t utcSec)
+{
+  if (!timezone.empty())
+  {
+    setenv("TZ", timezone.c_str(), 1);
+    tzset();
+  }
+  time_t const time = utcSec;
+  tm local;
+  localtime_r(&time, &local);
+  return static_cast<int32_t>(local.tm_gmtoff);
+}
+
+std::optional<int64_t> ParseUtc(std::string const & text)
+{
+  unsigned year, month, day, hours, minutes, seconds;
+  char zone;
+  if (sscanf(text.c_str(), "%4u-%2u-%2uT%2u:%2u:%2u%c", &year, &month, &day, &hours, &minutes, &seconds, &zone) != 7 ||
+      zone != 'Z')
+    return {};
+  Date const date{static_cast<uint16_t>(year), static_cast<uint8_t>(month), static_cast<uint8_t>(day)};
+  return int64_t{date.ToDays()} * 86400 + hours * 3600 + minutes * 60 + seconds;
+}
+
+int PrintRealtimeBoard(std::string const & path, double lat, double lon, double radiusM, std::string const & spec,
+                       std::string const & feedPath, char const * instant)
+{
+  auto const feedSpec = ParseSpec(spec);
+  auto const givenUtc = instant ? ParseUtc(instant) : std::nullopt;
+  if (!feedSpec || (instant && !givenUtc))
+    return Usage();
+
+  Timetable tt;
+  auto const status = LoadFromFile(path, tt);
+  if (status != LoadStatus::Ok)
+  {
+    std::cerr << "Cannot load " << path << ": " << DebugPrint(status) << '\n';
+    return 1;
+  }
+
+  auto feed = ReadFeed(*feedSpec, feedPath);
+  if (!feed)
+    return 1;
+  if (!givenUtc && feed->m_timestampUtc == 0)
+  {
+    std::cerr << "The feed has no timestamp: give the instant\n";
+    return 1;
+  }
+  int64_t const nowUtc = givenUtc.value_or(feed->m_timestampUtc);
+
+  auto const index = std::make_shared<RealtimeIndex const>(std::move(*feed), nowUtc);
+  SharedTripIds const shared(tt);
+  NetworkRealtime const realtime(tt, shared, {index}, nowUtc, SystemUtcOffset);
+
+  auto const stops = StopLocator(tt).FindNear({lat, lon}, radiusM);
+  auto const board = BuildStopBoard({{"", "", &tt, stops, kAllModes, &realtime}}, nowUtc, SystemUtcOffset);
+  auto const now = ToLocal(nowUtc, tt.Timezone(), SystemUtcOffset);
+
+  auto const printClock = [&](int64_t utc)
+  {
+    uint32_t const sec = ToLocal(utc, tt.Timezone(), SystemUtcOffset).m_secOfDay;
+    std::cout << std::setfill('0') << std::setw(2) << sec / 3600 << ':' << std::setw(2) << sec % 3600 / 60;
+  };
+
+  std::cout << "status: " << DebugPrint(board.m_status) << ", stops: " << stops.size() << ", at "
+            << DebugPrint(now.m_date) << ' ';
+  printClock(nowUtc);
+  std::cout << '\n';
+  for (auto const & row : board.m_rows)
+  {
+    std::cout << row.m_route.m_shortName << " -> " << row.m_headsign << ':';
+    for (auto const & departure : row.m_departures)
+    {
+      std::cout << ' ';
+      printClock(departure.m_timeUtc);
+      if (departure.m_cancelled)
+        std::cout << " cancelled";
+      else if (departure.m_realtime)
+        std::cout << " rt " << std::showpos << (departure.m_timeUtc - departure.m_scheduledUtc) / 60 << std::noshowpos;
+    }
+    std::cout << '\n';
+  }
+
+  std::set<RtTripUpdate const *> matched;
+  for (int32_t day = now.m_date.ToDays() - 1; day <= now.m_date.ToDays() + 1; ++day)
+  {
+    Date const date = Date::FromDays(day);
+    for (PatternIdx pattern = 0; pattern < tt.PatternCount(); ++pattern)
+    {
+      auto const trips = tt.TripsOf(pattern);
+      for (uint32_t i = 0; i < trips.size(); ++i)
+      {
+        if (!tt.IsActive(trips[i].m_service, date))
+          continue;
+        if (auto const * update = realtime.MatchedTrip(date, pattern, i))
+          matched.insert(update);
+      }
+    }
+  }
+  std::cout << "feed trips matched: " << matched.size() << " of " << index->Feed().m_trips.size() << '\n';
   return 0;
 }
 }  // namespace
@@ -449,5 +572,8 @@ int main(int argc, char ** argv)
     return AddNetwork(argv[2], argv[3]);
   if (argc == 4 && std::string(argv[1]) == "rt-dump")
     return DumpRealtime(argv[2], argv[3]);
+  if ((argc == 8 || argc == 9) && std::string(argv[1]) == "rt-board")
+    return PrintRealtimeBoard(argv[2], std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]), argv[6], argv[7],
+                              argc == 9 ? argv[8] : nullptr);
   return Usage();
 }

@@ -1,0 +1,119 @@
+#pragma once
+
+#include "timetable/date.hpp"
+#include "timetable/departures.hpp"
+#include "timetable/local_time.hpp"
+#include "timetable/realtime.hpp"
+#include "timetable/timetable.hpp"
+
+#include "base/macros.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <set>
+#include <span>
+#include <string>
+#include <string_view>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+namespace timetable
+{
+// A decoded feed with the lookups the board needs. Immutable; built off the gui thread.
+class RealtimeIndex
+{
+public:
+  // |fetchedAtUtc| stands in for a missing header timestamp.
+  RealtimeIndex(RtFeed feed, int64_t fetchedAtUtc);
+
+  int64_t TimestampUtc() const { return m_timestampUtc; }
+  RtFeed const & Feed() const { return m_feed; }
+  // By exact id, else by technical id when it names one journey only.
+  std::vector<RtTripUpdate const *> TripsById(std::string_view tripId) const;
+
+  struct Call
+  {
+    RtTripUpdate const * m_trip;
+    RtStopUpdate const * m_stop;
+  };
+  // Calls at a stop (by technical id) whose aimed time falls in the minute of |aimedUtc|.
+  std::vector<Call> CallsAt(std::string_view stopId, int64_t aimedUtc) const;
+  // False for a feed without aimed times, which CallsAt cannot serve.
+  bool HasCalls() const { return !m_calls.empty(); }
+
+private:
+  struct IndexedCall
+  {
+    std::string_view m_stop;
+    int64_t m_minute;
+    Call m_call;
+  };
+
+  // The keys and the pointers below point into m_feed.
+  DISALLOW_COPY_AND_MOVE(RealtimeIndex);
+
+  RtFeed const m_feed;
+  int64_t const m_timestampUtc;
+  std::unordered_map<std::string_view, std::vector<RtTripUpdate const *>> m_byId, m_byTechnicalId;
+  // Sorted by technical stop id, then minute.
+  std::vector<IndexedCall> m_calls;
+};
+
+// Trip ids that several trips share (GTFS frequencies.txt).
+class SharedTripIds
+{
+public:
+  explicit SharedTripIds(Timetable const & tt);
+  bool Contains(std::string_view tripId) const { return m_ids.contains(tripId); }
+
+private:
+  std::set<std::string, std::less<>> m_ids;
+};
+
+class NetworkRealtime : public RealtimeLookup
+{
+public:
+  // |tt|, |shared| must outlive the object. |feeds| may be empty.
+  NetworkRealtime(Timetable const & tt, SharedTripIds const & shared,
+                  std::vector<std::shared_ptr<RealtimeIndex const>> feeds, int64_t nowUtc, UtcOffsetFn offset);
+
+  RtPassage Find(Date serviceDate, PatternIdx pattern, uint32_t tripInPattern, uint32_t pos) const override;
+  // The journey matched to a trip, to resolve alerts that name journeys. nullptr when none.
+  RtTripUpdate const * MatchedTrip(Date serviceDate, PatternIdx pattern, uint32_t tripInPattern) const;
+
+  // How many trips were looked for in the feeds, the cached answers left out.
+  size_t MatchSearchesForTesting() const { return m_searches; }
+
+private:
+  struct Match
+  {
+    RtTripUpdate const * m_trip = nullptr;
+    // One per position of the pattern; empty without m_trip.
+    std::vector<RtPassage> m_passages;
+  };
+
+  Match const & MatchOf(Date serviceDate, PatternIdx pattern, uint32_t tripInPattern) const;
+  int64_t DayStartUtc(Date serviceDate) const;
+  bool IsNearestServiceDay(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern,
+                           RtTripUpdate const & update) const;
+  RtTripUpdate const * MatchById(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern) const;
+  RtTripUpdate const * MatchByCalls(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern) const;
+  std::vector<RtPassage> Passages(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern,
+                                  RtTripUpdate const & update) const;
+
+  Timetable const & m_tt;
+  SharedTripIds const & m_shared;
+  // Newest first.
+  std::vector<std::shared_ptr<RealtimeIndex const>> m_feeds;
+  int64_t const m_nowUtc;
+  UtcOffsetFn const m_offset;
+  Date m_today;
+  // Built and read on one thread, the one that builds the board: no lock.
+  mutable std::map<std::tuple<int32_t, PatternIdx, uint32_t>, Match> m_matches;
+  mutable std::map<int32_t, int64_t> m_dayStartUtc;
+  mutable size_t m_searches = 0;
+};
+}  // namespace timetable

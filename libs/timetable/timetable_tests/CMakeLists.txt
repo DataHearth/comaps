@@ -12,6 +12,7 @@ set(SRC
   network_directory_tests.cpp
   network_name_tests.cpp
   network_store_tests.cpp
+  realtime_matcher_tests.cpp
   realtime_tests.cpp
   siri_decoder_tests.cpp
   stop_board_tests.cpp
