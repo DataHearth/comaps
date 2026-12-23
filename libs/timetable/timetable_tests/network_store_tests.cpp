@@ -356,7 +356,7 @@ UNIT_TEST(NetworkStore_ManualAddDetectsNetex)
 
   auto const netex = store.AddCustom(netexUrl, 100);
   TEST_EQUAL(netex.m_status, InstallStatus::Ok, (netex.m_report.m_status, netex.m_report.m_detail));
-  TEST_EQUAL(store.Find(netex.m_id)->m_info.m_format, "gtfs", ());
+  TEST_EQUAL(store.Find(netex.m_id)->m_info.m_format, "netex", ());
   TEST_EQUAL(store.Find(netex.m_id)->m_info.m_name, "Mini Rail", ());
   TEST_EQUAL(DeparturesFromA(store, netex.m_id).m_rows.size(), 1, ());
 

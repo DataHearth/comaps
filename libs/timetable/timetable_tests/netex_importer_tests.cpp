@@ -10,6 +10,7 @@
 
 #include "base/scope_guard.hpp"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -88,6 +89,8 @@ struct Doc
 
   std::string m_patternElement = "ServiceJourneyPattern";
 
+  std::string m_publicationTimestamp;
+
   std::string m_calendar = R"(
           <dayTypes>
             <DayType id="FR:DayType:1:" version="any"/>
@@ -144,7 +147,8 @@ struct Doc
   std::string Xml() const
   {
     return R"(<?xml version="1.0" encoding="utf-8"?>
-<PublicationDelivery version="1.09" xmlns="http://www.netex.org.uk/netex">
+<PublicationDelivery version="1.09" xmlns="http://www.netex.org.uk/netex">)" +
+           m_publicationTimestamp + R"(
   <dataObjects>
     <CompositeFrame id="FR:1:CompositeFrame:1" version="any">
       <FrameDefaults>
@@ -358,6 +362,33 @@ UNIT_TEST(NetexImport_NordicJourneyPattern)
   TEST_EQUAL(tt.Headsign(tt.TripsOf(0)[0]), "Toulouse", ());
 }
 
+UNIT_TEST(NetexImport_NordicDisplayOnTheFirstPoint)
+{
+  Doc doc;
+  UseNordicNames(doc);
+  std::string xml = doc.Xml();
+  std::string const patternDisplay = R"(<DestinationDisplayRef ref="FR:DestinationDisplay::1"/>)";
+  size_t const pos = xml.find(patternDisplay);
+  TEST_NOT_EQUAL(pos, std::string::npos, ());
+  xml.erase(pos, patternDisplay.size());
+  auto const addToPoint = [&xml](std::string const & stopPoint, std::string const & display)
+  {
+    std::string const ref = R"(<ScheduledStopPointRef ref="FR:ScheduledStopPoint::)" + stopPoint + R"("/>)";
+    size_t const at = xml.find(ref);
+    TEST_NOT_EQUAL(at, std::string::npos, ());
+    xml.insert(at + ref.size(), R"(<DestinationDisplayRef ref="FR:DestinationDisplay::)" + display + R"("/>)");
+  };
+  addToPoint("A", "1");
+  // Has no FrontText: taken instead of the first, it would leave the headsign to the last stop.
+  addToPoint("B", "2");
+
+  MemoryNetexSource src({{"export.xml", xml}});
+  Timetable tt;
+  auto const report = ImportNetex(src, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+  TEST_EQUAL(tt.Headsign(tt.TripsOf(0)[0]), "Toulouse", ());
+}
+
 UNIT_TEST(NetexImport_NordicStopsOnQuaysOnly)
 {
   Doc doc;
@@ -427,10 +458,61 @@ UNIT_TEST(NetexImport_NordicCalendar)
   TEST_EQUAL(activeDays(dateAssignment("2026-12-25", "<isAvailable>true</isAvailable>")),
              (std::vector<int>{21, 23, 25}), ());
   TEST_EQUAL(activeDays(dateAssignment("2026-12-23", "<isAvailable>false</isAvailable>")), (std::vector<int>{21}), ());
+  TEST_EQUAL(activeDays(dateAssignment("2026-12-23", "<isAvailable>0</isAvailable>")), (std::vector<int>{21}), ());
+  TEST_EQUAL(activeDays(dateAssignment("2026-12-25", "<isAvailable>1</isAvailable>")), (std::vector<int>{21, 23, 25}),
+             ());
   // Written before the period it takes a day from, the exclusion still wins.
   TEST_EQUAL(
       activeDays(dateAssignment("2026-12-25", "") + dateAssignment("2026-12-21", "<isAvailable>false</isAvailable>")),
       (std::vector<int>{23, 25}), ());
+}
+
+UNIT_TEST(NetexImport_BoundsOpenPeriods)
+{
+  auto const validity = [](std::string const & fromDate, std::string const & toDate, std::string const & published)
+  {
+    Doc doc;
+    if (!published.empty())
+      doc.m_publicationTimestamp = "<PublicationTimestamp>" + published + "</PublicationTimestamp>";
+    doc.m_calendar = R"(
+          <dayTypes>
+            <DayType id="FR:DayType:1:" version="1"/>
+          </dayTypes>
+          <operatingPeriods>
+            <OperatingPeriod id="FR:OperatingPeriod:1" version="1">
+              <FromDate>)" +
+                     fromDate + "</FromDate>" + toDate + R"(
+            </OperatingPeriod>
+          </operatingPeriods>
+          <dayTypeAssignments>
+            <DayTypeAssignment id="FR:DayTypeAssignment:1" version="1" order="1">
+              <OperatingPeriodRef ref="FR:OperatingPeriod:1" />
+              <DayTypeRef ref="FR:DayType:1:" version="1" />
+            </DayTypeAssignment>
+          </dayTypeAssignments>)";
+    Timetable tt;
+    auto const report = Import(doc, tt);
+    TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+    return std::make_pair(tt.ValidFrom(), tt.ValidTo());
+  };
+  auto const daysAfter = [](Date date, int32_t days) { return Date::FromDays(date.ToDays() + days); };
+
+  // Without publication date, from the start of the period.
+  Date const from{2026, 12, 21};
+  TEST_EQUAL(validity("2026-12-21T00:00:00", "<ToDate>2099-12-31T00:00:00</ToDate>", ""),
+             std::make_pair(from, daysAfter(from, 399)), ());
+  TEST_EQUAL(validity("2026-12-21T00:00:00", "", ""), std::make_pair(from, daysAfter(from, 399)), ());
+  TEST_EQUAL(validity("2026-12-21T00:00:00", "<ToDate>2027-03-31T00:00:00</ToDate>", ""),
+             std::make_pair(from, Date{2027, 3, 31}), ());
+
+  // Around the publication, however old the start of the period.
+  Date const published{2026, 12, 22};
+  TEST_EQUAL(validity("2019-01-01T00:00:00", "", "2026-12-22T21:13:05"),
+             std::make_pair(Date{2026, 11, 22}, daysAfter(published, 399)), ());
+  TEST_EQUAL(validity("2019-01-01T00:00:00", "<ToDate>2099-12-31T00:00:00</ToDate>", "2026-12-22T21:13:05Z"),
+             std::make_pair(Date{2026, 11, 22}, daysAfter(published, 399)), ());
+  TEST_EQUAL(validity("2026-12-21T00:00:00", "<ToDate>2027-03-31T00:00:00</ToDate>", "2026-12-22T21:13:05"),
+             std::make_pair(from, Date{2027, 3, 31}), ());
 }
 
 UNIT_TEST(NetexImport_ReferencesAcrossFiles)
@@ -480,10 +562,35 @@ UNIT_TEST(NetexImport_DayOffsetCrossesMidnight)
   TEST_EQUAL(tt.DepartureSec(trip, 1), 87000, ());
 }
 
+UNIT_TEST(NetexImport_TimeFormats)
+{
+  auto const departureSec = [](std::string const & time) -> std::optional<uint32_t>
+  {
+    Doc doc;
+    size_t const pos = doc.m_journeys.find("08:00:00");
+    doc.m_journeys.replace(pos, 8, time);
+    Timetable tt;
+    if (Import(doc, tt).m_status != ImportReport::Status::Ok)
+      return std::nullopt;
+    return tt.DepartureSec(tt.TripsOf(0)[0], 0);
+  };
+
+  uint32_t const eight = 8 * 3600;
+  TEST_EQUAL(departureSec("08:00:00"), eight, ());
+  TEST_EQUAL(departureSec("08:00:00Z"), eight, ());
+  TEST_EQUAL(departureSec("08:00:00+01:00"), eight, ());
+  TEST_EQUAL(departureSec("08:00:00-05:00"), eight, ());
+  TEST_EQUAL(departureSec("08:00:00.750"), eight, ());
+  TEST_EQUAL(departureSec("08:00:00.5+01:00"), eight, ());
+  TEST_EQUAL(departureSec("08:00:00."), std::nullopt, ());
+  TEST_EQUAL(departureSec("08:00:00.5x"), std::nullopt, ());
+  TEST_EQUAL(departureSec("08:00"), std::nullopt, ());
+}
+
 UNIT_TEST(NetexImport_KeepsTheOrderOfPassingTimes)
 {
-  // The second call at Brive reuses the id of the first, as the SNCF export does: the later definition of the
-  // point, with its order, replaces the earlier one.
+  // The second call at Brive reuses the id of the first, as the SNCF export does. The passing times are taken in
+  // the order of the document, whatever the order written on their points.
   Doc doc;
   doc.m_journeys = Doc::Journey("J1", "rail", "planned", R"(
         <TimetabledPassingTime>
@@ -557,6 +664,16 @@ UNIT_TEST(NetexImport_UnknownLineModeTakesJourneyMode)
   };
 
   TEST_EQUAL(routeType("unknown", "coach"), 200, ());
+  // A cancelled journey does not run, so it tells nothing of the line.
+  {
+    Doc doc;
+    doc.m_line = "<Line id=\"FR:Line::K\" version=\"any\"><TransportMode>unknown</TransportMode></Line>";
+    doc.m_journeys = Doc::Journey("J0", "coach", "cancellation", "") + doc.m_journeys;
+    Timetable tt;
+    auto const report = Import(doc, tt);
+    TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+    TEST_EQUAL(tt.Routes()[0].m_type, 2, ());
+  }
   // A line that states its mode keeps it.
   TEST_EQUAL(routeType("rail", "coach"), 2, ());
   TEST_EQUAL(routeType("unknown", "unknown"), 3, ());
@@ -642,6 +759,32 @@ UNIT_TEST(NetexImport_InvalidXml)
   auto const secondReport = ImportNetex(brokenSecond, tt);
   TEST_EQUAL(secondReport.m_status, ImportReport::Status::InvalidXml, ());
   TEST(secondReport.m_detail.starts_with("more.xml: "), (secondReport.m_detail));
+}
+
+UNIT_TEST(NetexImport_StopsReadingAtTheFirstError)
+{
+  class BlockSource : public NetexSource
+  {
+  public:
+    std::vector<std::string> XmlFiles() override { return {"export.xml"}; }
+    void Read(std::string const &, std::function<void(char const *, size_t)> const & onBlock) override
+    {
+      for (std::string const block : {"<PublicationDelivery></Mismatched>", "<more/>", "<more/>"})
+      {
+        ++m_sent;
+        onBlock(block.data(), block.size());
+      }
+    }
+
+    size_t m_sent = 0;
+  };
+
+  BlockSource src;
+  Timetable tt;
+  auto const report = ImportNetex(src, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::InvalidXml, ());
+  TEST(report.m_detail.starts_with("export.xml: XML parse error at line "), (report.m_detail));
+  TEST_EQUAL(src.m_sent, 1, ());
 }
 
 UNIT_TEST(NetexImport_NoXml)

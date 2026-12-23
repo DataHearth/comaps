@@ -5,7 +5,6 @@
 #include "timetable/network_name.hpp"
 #include "timetable/timetable_builder.hpp"
 
-#include "base/assert.hpp"
 #include "base/string_utils.hpp"
 
 #include <algorithm>
@@ -541,20 +540,6 @@ bool ZipGtfsSource::Read(std::string const & file, std::function<void(char const
   BlockDelegate delegate(onBlock);
   ZipFileReader::UnzipFile(m_zipPath, *path, delegate);
   return true;
-}
-
-std::string DebugPrint(ImportReport::Status status)
-{
-  switch (status)
-  {
-  case ImportReport::Status::Ok: return "Ok";
-  case ImportReport::Status::MissingFile: return "MissingFile";
-  case ImportReport::Status::MissingColumn: return "MissingColumn";
-  case ImportReport::Status::NoTrips: return "NoTrips";
-  case ImportReport::Status::MissingStops: return "MissingStops";
-  case ImportReport::Status::InvalidXml: return "InvalidXml";
-  }
-  UNREACHABLE();
 }
 
 ImportReport ImportGtfs(GtfsSource & source, Timetable & out)

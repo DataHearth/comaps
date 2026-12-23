@@ -11,6 +11,8 @@ set(SRC
   gtfs_importer.hpp
   http_fetcher.cpp
   http_fetcher.hpp
+  import_report.cpp
+  import_report.hpp
   local_time.cpp
   local_time.hpp
   name_match.cpp

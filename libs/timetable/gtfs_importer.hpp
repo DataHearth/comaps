@@ -1,5 +1,6 @@
 #pragma once
 
+#include "timetable/import_report.hpp"
 #include "timetable/timetable.hpp"
 
 #include "coding/zip_reader.hpp"
@@ -29,30 +30,6 @@ private:
   std::string m_zipPath;
   ZipFileReader::FileList m_files;
 };
-
-struct ImportReport
-{
-  enum class Status
-  {
-    Ok,
-    MissingFile,
-    MissingColumn,
-    NoTrips,
-    MissingStops,
-    InvalidXml,
-  };
-
-  Status m_status = Status::Ok;
-  // Name of the file or column at fault, id of the first stop without position, or where the XML is invalid.
-  std::string m_detail;
-  // Unknown trip or stop, invalid time.
-  size_t m_skippedStopTimes = 0;
-  // Fewer than two stops, unknown route or service.
-  size_t m_skippedTrips = 0;
-  bool m_stopTimesWereUngrouped = false;
-};
-
-std::string DebugPrint(ImportReport::Status status);
 
 // Leaves |out| untouched unless the status is Ok. Zip errors propagate as ZipFileReader exceptions.
 ImportReport ImportGtfs(GtfsSource & source, Timetable & out);

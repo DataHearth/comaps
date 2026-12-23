@@ -1,6 +1,6 @@
 #pragma once
 
-#include "timetable/gtfs_importer.hpp"
+#include "timetable/import_report.hpp"
 #include "timetable/timetable.hpp"
 
 #include "coding/zip_reader.hpp"
@@ -17,7 +17,8 @@ class NetexSource
 public:
   virtual ~NetexSource() = default;
   virtual std::vector<std::string> XmlFiles() = 0;
-  // Sends the contents of |file|, one of XmlFiles(), block by block.
+  // Sends the contents of |file|, one of XmlFiles(), block by block. An exception thrown by |onBlock| stops the
+  // reading and propagates.
   virtual void Read(std::string const & file, std::function<void(char const *, size_t)> const & onBlock) = 0;
 };
 

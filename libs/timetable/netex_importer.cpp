@@ -19,11 +19,16 @@ namespace timetable
 {
 namespace
 {
-constexpr uint32_t kNone = kInvalidIdx;
-constexpr uint32_t kDayOffsetSec = 24 * 60 * 60;
-constexpr uint16_t kDefaultRouteType = 3;
+constexpr uint32_t kNetexNone = kInvalidIdx;
+constexpr uint32_t kNetexDaySec = 24 * 60 * 60;
+constexpr uint16_t kNetexDefaultRouteType = 3;
+// A Nordic period, which may have no end or a far one (2099), is kept to the days around the export: from
+// kNetexDaysBeforePublication before the publication of the feed to kNetexMaxPeriodDays after it, or, in a feed
+// without publication date, to kNetexMaxPeriodDays from the start of the period.
+constexpr int32_t kNetexDaysBeforePublication = 30;
+constexpr int32_t kNetexMaxPeriodDays = 400;
 
-enum class Tag : uint8_t
+enum class NetexTag : uint8_t
 {
   Other,
   ArrivalDayOffset,
@@ -55,6 +60,8 @@ enum class Tag : uint8_t
   OperatingPeriodRef,
   Operator,
   PassengerStopAssignment,
+  PublicationDelivery,
+  PublicationTimestamp,
   PointInJourneyPatternRef,
   PropertyOfDay,
   PublicCode,
@@ -75,65 +82,67 @@ enum class Tag : uint8_t
 // The French profile writes ServiceJourneyPattern, UicOperatingPeriod and PointInJourneyPatternRef where the
 // Nordic one writes JourneyPattern, OperatingPeriod and StopPointInJourneyPatternRef: each pair is one tag, and
 // the two operating periods are told apart by what they hold.
-Tag ToTag(std::string_view name)
+NetexTag ToNetexTag(std::string_view name)
 {
-  static std::unordered_map<std::string_view, Tag> const kTags = {
-      {"ArrivalDayOffset", Tag::ArrivalDayOffset},
-      {"ArrivalTime", Tag::ArrivalTime},
-      {"Centroid", Tag::Centroid},
-      {"Date", Tag::Date},
-      {"DayType", Tag::DayType},
-      {"DayTypeAssignment", Tag::DayTypeAssignment},
-      {"DayTypeRef", Tag::DayTypeRef},
-      {"DaysOfWeek", Tag::DaysOfWeek},
-      {"DefaultLocale", Tag::DefaultLocale},
-      {"DepartureDayOffset", Tag::DepartureDayOffset},
-      {"DepartureTime", Tag::DepartureTime},
-      {"DestinationDisplay", Tag::DestinationDisplay},
-      {"DestinationDisplayRef", Tag::DestinationDisplayRef},
-      {"FromDate", Tag::FromDate},
-      {"FrontText", Tag::FrontText},
-      {"JourneyPattern", Tag::JourneyPattern},
-      {"JourneyPatternRef", Tag::JourneyPatternRef},
-      {"Latitude", Tag::Latitude},
-      {"Line", Tag::Line},
-      {"LineRef", Tag::LineRef},
-      {"Locale", Tag::Locale},
-      {"Location", Tag::Location},
-      {"Longitude", Tag::Longitude},
-      {"Name", Tag::Name},
-      {"OperatingPeriod", Tag::OperatingPeriod},
-      {"OperatingPeriodRef", Tag::OperatingPeriodRef},
-      {"Operator", Tag::Operator},
-      {"PassengerStopAssignment", Tag::PassengerStopAssignment},
-      {"PointInJourneyPatternRef", Tag::PointInJourneyPatternRef},
-      {"PropertyOfDay", Tag::PropertyOfDay},
-      {"PublicCode", Tag::PublicCode},
-      {"ScheduledStopPoint", Tag::ScheduledStopPoint},
-      {"ScheduledStopPointRef", Tag::ScheduledStopPointRef},
-      {"ServiceAlteration", Tag::ServiceAlteration},
-      {"ServiceJourney", Tag::ServiceJourney},
-      {"ServiceJourneyPattern", Tag::JourneyPattern},
-      {"StopPlace", Tag::StopPlace},
-      {"StopPlaceRef", Tag::StopPlaceRef},
-      {"StopPointInJourneyPattern", Tag::StopPointInJourneyPattern},
-      {"StopPointInJourneyPatternRef", Tag::PointInJourneyPatternRef},
-      {"TimeZone", Tag::TimeZone},
-      {"TimetabledPassingTime", Tag::TimetabledPassingTime},
-      {"ToDate", Tag::ToDate},
-      {"TransportMode", Tag::TransportMode},
-      {"UicOperatingPeriod", Tag::OperatingPeriod},
-      {"ValidDayBits", Tag::ValidDayBits},
-      {"isAvailable", Tag::IsAvailable},
+  static std::unordered_map<std::string_view, NetexTag> const kTags = {
+      {"ArrivalDayOffset", NetexTag::ArrivalDayOffset},
+      {"ArrivalTime", NetexTag::ArrivalTime},
+      {"Centroid", NetexTag::Centroid},
+      {"Date", NetexTag::Date},
+      {"DayType", NetexTag::DayType},
+      {"DayTypeAssignment", NetexTag::DayTypeAssignment},
+      {"DayTypeRef", NetexTag::DayTypeRef},
+      {"DaysOfWeek", NetexTag::DaysOfWeek},
+      {"DefaultLocale", NetexTag::DefaultLocale},
+      {"DepartureDayOffset", NetexTag::DepartureDayOffset},
+      {"DepartureTime", NetexTag::DepartureTime},
+      {"DestinationDisplay", NetexTag::DestinationDisplay},
+      {"DestinationDisplayRef", NetexTag::DestinationDisplayRef},
+      {"FromDate", NetexTag::FromDate},
+      {"FrontText", NetexTag::FrontText},
+      {"JourneyPattern", NetexTag::JourneyPattern},
+      {"JourneyPatternRef", NetexTag::JourneyPatternRef},
+      {"Latitude", NetexTag::Latitude},
+      {"Line", NetexTag::Line},
+      {"LineRef", NetexTag::LineRef},
+      {"Locale", NetexTag::Locale},
+      {"Location", NetexTag::Location},
+      {"Longitude", NetexTag::Longitude},
+      {"Name", NetexTag::Name},
+      {"OperatingPeriod", NetexTag::OperatingPeriod},
+      {"OperatingPeriodRef", NetexTag::OperatingPeriodRef},
+      {"Operator", NetexTag::Operator},
+      {"PassengerStopAssignment", NetexTag::PassengerStopAssignment},
+      {"PublicationDelivery", NetexTag::PublicationDelivery},
+      {"PublicationTimestamp", NetexTag::PublicationTimestamp},
+      {"PointInJourneyPatternRef", NetexTag::PointInJourneyPatternRef},
+      {"PropertyOfDay", NetexTag::PropertyOfDay},
+      {"PublicCode", NetexTag::PublicCode},
+      {"ScheduledStopPoint", NetexTag::ScheduledStopPoint},
+      {"ScheduledStopPointRef", NetexTag::ScheduledStopPointRef},
+      {"ServiceAlteration", NetexTag::ServiceAlteration},
+      {"ServiceJourney", NetexTag::ServiceJourney},
+      {"ServiceJourneyPattern", NetexTag::JourneyPattern},
+      {"StopPlace", NetexTag::StopPlace},
+      {"StopPlaceRef", NetexTag::StopPlaceRef},
+      {"StopPointInJourneyPattern", NetexTag::StopPointInJourneyPattern},
+      {"StopPointInJourneyPatternRef", NetexTag::PointInJourneyPatternRef},
+      {"TimeZone", NetexTag::TimeZone},
+      {"TimetabledPassingTime", NetexTag::TimetabledPassingTime},
+      {"ToDate", NetexTag::ToDate},
+      {"TransportMode", NetexTag::TransportMode},
+      {"UicOperatingPeriod", NetexTag::OperatingPeriod},
+      {"ValidDayBits", NetexTag::ValidDayBits},
+      {"isAvailable", NetexTag::IsAvailable},
   };
   if (auto const colon = name.rfind(':'); colon != std::string_view::npos)
     name.remove_prefix(colon + 1);
   auto const it = kTags.find(name);
-  return it == kTags.end() ? Tag::Other : it->second;
+  return it == kTags.end() ? NetexTag::Other : it->second;
 }
 
 // nullopt for a mode that tells nothing, "unknown" included.
-std::optional<uint16_t> RouteTypeOfMode(std::string_view mode)
+std::optional<uint16_t> RouteTypeOfNetexMode(std::string_view mode)
 {
   if (mode.empty() || mode == "unknown")
     return std::nullopt;
@@ -153,7 +162,7 @@ std::optional<uint16_t> RouteTypeOfMode(std::string_view mode)
     return 200;
   if (mode == "air")
     return 1100;
-  return kDefaultRouteType;
+  return kNetexDefaultRouteType;
 }
 
 // "2026-12-22T00:00:00", "2026-12-22" -> Date.
@@ -166,14 +175,32 @@ std::optional<Date> ParseNetexDate(std::string_view s)
   return ParseGtfsDate(digits);
 }
 
-constexpr uint8_t kEveryDay = 0x7F;
+// xsd:time: "08:00:00", "08:00:00.250", "08:00:00Z", "08:00:00+01:00" -> seconds, fractions dropped. The zone is
+// dropped too: both profiles write local times.
+std::optional<uint32_t> ParseNetexTime(std::string_view s)
+{
+  if (s.ends_with('Z'))
+    s.remove_suffix(1);
+  else if (size_t const n = s.size(); n > 6 && (s[n - 6] == '+' || s[n - 6] == '-') && s[n - 3] == ':')
+    s.remove_suffix(6);
+  if (auto const dot = s.find('.'); dot != std::string_view::npos)
+  {
+    if (dot + 1 == s.size() || s.find_first_not_of("0123456789", dot + 1) != std::string_view::npos)
+      return std::nullopt;
+    s = s.substr(0, dot);
+  }
+  return ParseGtfsTime(s);
+}
+
+constexpr uint8_t kNetexEveryDay = 0x7F;
 
 // "Monday Wednesday" -> bits by Date::Weekday().
-uint8_t ParseDaysOfWeek(std::string_view s)
+uint8_t ParseNetexDaysOfWeek(std::string_view s)
 {
   static std::unordered_map<std::string_view, uint8_t> const kDays = {
-      {"Monday", 1 << 0},   {"Tuesday", 1 << 1}, {"Wednesday", 1 << 2}, {"Thursday", 1 << 3}, {"Friday", 1 << 4},
-      {"Saturday", 1 << 5}, {"Sunday", 1 << 6},  {"Weekdays", 0x1F},    {"Weekend", 0x60},    {"Everyday", kEveryDay},
+      {"Monday", 1 << 0}, {"Tuesday", 1 << 1},          {"Wednesday", 1 << 2}, {"Thursday", 1 << 3},
+      {"Friday", 1 << 4}, {"Saturday", 1 << 5},         {"Sunday", 1 << 6},    {"Weekdays", 0x1F},
+      {"Weekend", 0x60},  {"Everyday", kNetexEveryDay},
   };
   uint8_t days = 0;
   for (auto const day : strings::Tokenize(s, " \t\r\n"))
@@ -191,7 +218,7 @@ struct NetexIdHash
 // The objects of one kind. A reference may come before the object it names, in another file even, so both give
 // the object its index.
 template <typename T>
-class Interned
+class NetexInterned
 {
 public:
   uint32_t Intern(std::string_view id)
@@ -217,7 +244,7 @@ private:
   std::vector<std::string const *> m_ids;
 };
 
-struct Position
+struct NetexPosition
 {
   std::optional<double> m_lat, m_lon;
 
@@ -232,14 +259,14 @@ struct Position
 struct NetexStopPoint
 {
   std::string m_name;
-  Position m_pos;
-  uint32_t m_stopPlace = kNone;
+  NetexPosition m_pos;
+  uint32_t m_stopPlace = kNetexNone;
 };
 
 struct NetexStopPlace
 {
   std::string m_name;
-  Position m_pos;
+  NetexPosition m_pos;
 };
 
 struct NetexLine
@@ -252,25 +279,26 @@ struct NetexLine
 
 struct NetexPattern
 {
-  uint32_t m_display = kNone;
+  uint32_t m_display = kNetexNone;
 };
 
 struct NetexPointInPattern
 {
-  uint32_t m_stopPoint = kNone;
+  uint32_t m_stopPoint = kNetexNone;
 };
 
 struct NetexPeriod
 {
   std::optional<Date> m_from, m_to;
-  // One character per day from m_from. Empty in the Nordic profile, where the period runs to m_to.
+  // One character per day from m_from. Empty in the Nordic profile, where the period runs to m_to within the
+  // bounds of kNetexMaxPeriodDays.
   std::string m_dayBits;
 };
 
-struct DayAssignment
+struct NetexDayAssignment
 {
-  // kNone when the assignment names m_date instead.
-  uint32_t m_period = kNone;
+  // kNetexNone when the assignment names m_date instead.
+  uint32_t m_period = kNetexNone;
   std::optional<Date> m_date;
   bool m_available = true;
 };
@@ -279,10 +307,10 @@ struct NetexDayType
 {
   // Narrows the periods, not the dates assigned one by one.
   std::optional<uint8_t> m_daysOfWeek;
-  std::vector<DayAssignment> m_assignments;
+  std::vector<NetexDayAssignment> m_assignments;
 };
 
-struct PassingTime
+struct NetexPassingTime
 {
   uint32_t m_point;
   uint32_t m_arrivalSec, m_departureSec;
@@ -291,9 +319,9 @@ struct PassingTime
 struct NetexJourney
 {
   std::string m_id;
-  uint32_t m_pattern = kNone;
-  uint32_t m_line = kNone;
-  uint32_t m_display = kNone;
+  uint32_t m_pattern = kNetexNone;
+  uint32_t m_line = kNetexNone;
+  uint32_t m_display = kNetexNone;
   std::vector<uint32_t> m_dayTypes;
   std::optional<uint16_t> m_type;
   bool m_cancelled = false;
@@ -303,18 +331,20 @@ struct NetexJourney
 
 struct NetexData
 {
-  Interned<NetexStopPoint> m_stopPoints;
-  Interned<NetexStopPlace> m_stopPlaces;
-  Interned<NetexLine> m_lines;
-  Interned<std::string> m_displays;
-  Interned<NetexPattern> m_patterns;
-  Interned<NetexPointInPattern> m_points;
-  Interned<NetexPeriod> m_periods;
-  Interned<NetexDayType> m_dayTypes;
+  NetexInterned<NetexStopPoint> m_stopPoints;
+  NetexInterned<NetexStopPlace> m_stopPlaces;
+  NetexInterned<NetexLine> m_lines;
+  NetexInterned<std::string> m_displays;
+  NetexInterned<NetexPattern> m_patterns;
+  NetexInterned<NetexPointInPattern> m_points;
+  NetexInterned<NetexPeriod> m_periods;
+  NetexInterned<NetexDayType> m_dayTypes;
   std::vector<NetexJourney> m_journeys;
   // Hundreds of thousands in a national feed, hence one array and 12 bytes each.
-  std::vector<PassingTime> m_passingTimes;
+  std::vector<NetexPassingTime> m_passingTimes;
   std::string m_operatorName, m_timezone;
+  // The latest of the files.
+  std::optional<Date> m_published;
 };
 
 // Dispatcher of XmlParser. Elements are told apart by their local name and that of their parents, so a
@@ -328,29 +358,29 @@ public:
 
   bool Push(std::string_view name)
   {
-    Tag const tag = ToTag(name);
+    NetexTag const tag = ToNetexTag(name);
     m_path.push_back(tag);
     m_text.clear();
     switch (tag)
     {
-    case Tag::ScheduledStopPoint: m_stopPoint = kNone; break;
-    case Tag::StopPlace: m_stopPlace = kNone; break;
-    case Tag::Line: m_line = kNone; break;
-    case Tag::DestinationDisplay: m_display = kNone; break;
-    case Tag::JourneyPattern: m_pattern = kNone; break;
-    case Tag::OperatingPeriod: m_period = kNone; break;
-    case Tag::DayType: m_dayType = kNone; break;
-    case Tag::StopPointInJourneyPattern: m_point = m_refA = kNone; break;
-    case Tag::PassengerStopAssignment: m_refA = m_refB = kNone; break;
-    case Tag::DayTypeAssignment:
-      m_refB = kNone;
+    case NetexTag::ScheduledStopPoint: m_stopPoint = kNetexNone; break;
+    case NetexTag::StopPlace: m_stopPlace = kNetexNone; break;
+    case NetexTag::Line: m_line = kNetexNone; break;
+    case NetexTag::DestinationDisplay: m_display = kNetexNone; break;
+    case NetexTag::JourneyPattern: m_pattern = kNetexNone; break;
+    case NetexTag::OperatingPeriod: m_period = kNetexNone; break;
+    case NetexTag::DayType: m_dayType = kNetexNone; break;
+    case NetexTag::StopPointInJourneyPattern: m_point = m_refA = kNetexNone; break;
+    case NetexTag::PassengerStopAssignment: m_refA = m_refB = kNetexNone; break;
+    case NetexTag::DayTypeAssignment:
+      m_refB = kNetexNone;
       m_assignment = {};
       break;
-    case Tag::ServiceJourney:
+    case NetexTag::ServiceJourney:
       m_data.m_journeys.emplace_back();
       m_data.m_journeys.back().m_firstPassingTime = static_cast<uint32_t>(m_data.m_passingTimes.size());
       break;
-    case Tag::TimetabledPassingTime: m_passing = {}; break;
+    case NetexTag::TimetabledPassingTime: m_passing = {}; break;
     default: break;
     }
     return true;
@@ -358,7 +388,7 @@ public:
 
   void AddAttr(std::string_view key, std::string_view value)
   {
-    Tag const tag = m_path.back();
+    NetexTag const tag = m_path.back();
     if (key == "id")
       OnId(tag, value);
     else if (key == "ref")
@@ -369,7 +399,7 @@ public:
 
   void Pop(std::string_view)
   {
-    Tag const tag = m_path.back();
+    NetexTag const tag = m_path.back();
     OnEnd(tag);
     m_path.pop_back();
     m_text.clear();
@@ -378,191 +408,204 @@ public:
 private:
   struct PendingPassingTime
   {
-    uint32_t m_point = kNone;
+    uint32_t m_point = kNetexNone;
     std::optional<uint32_t> m_arrivalSec, m_departureSec;
     uint32_t m_arrivalDayOffset = 0, m_departureDayOffset = 0;
   };
 
   // |levels| above the current element.
-  Tag Parent(size_t levels = 1) const
+  NetexTag Parent(size_t levels = 1) const
   {
-    return m_path.size() > levels ? m_path[m_path.size() - 1 - levels] : Tag::Other;
+    return m_path.size() > levels ? m_path[m_path.size() - 1 - levels] : NetexTag::Other;
   }
 
   NetexJourney * Journey() { return m_data.m_journeys.empty() ? nullptr : &m_data.m_journeys.back(); }
 
-  void OnId(Tag tag, std::string_view id)
+  void OnId(NetexTag tag, std::string_view id)
   {
     switch (tag)
     {
-    case Tag::ScheduledStopPoint: m_stopPoint = m_data.m_stopPoints.Intern(id); break;
-    case Tag::StopPlace: m_stopPlace = m_data.m_stopPlaces.Intern(id); break;
-    case Tag::Line:
+    case NetexTag::ScheduledStopPoint: m_stopPoint = m_data.m_stopPoints.Intern(id); break;
+    case NetexTag::StopPlace: m_stopPlace = m_data.m_stopPlaces.Intern(id); break;
+    case NetexTag::Line:
       m_line = m_data.m_lines.Intern(id);
       m_data.m_lines[m_line].m_defined = true;
       break;
-    case Tag::DestinationDisplay: m_display = m_data.m_displays.Intern(id); break;
-    case Tag::JourneyPattern: m_pattern = m_data.m_patterns.Intern(id); break;
-    case Tag::StopPointInJourneyPattern: m_point = m_data.m_points.Intern(id); break;
-    case Tag::OperatingPeriod: m_period = m_data.m_periods.Intern(id); break;
-    case Tag::DayType: m_dayType = m_data.m_dayTypes.Intern(id); break;
-    case Tag::ServiceJourney: Journey()->m_id = id; break;
+    case NetexTag::DestinationDisplay: m_display = m_data.m_displays.Intern(id); break;
+    case NetexTag::JourneyPattern: m_pattern = m_data.m_patterns.Intern(id); break;
+    case NetexTag::StopPointInJourneyPattern: m_point = m_data.m_points.Intern(id); break;
+    case NetexTag::OperatingPeriod: m_period = m_data.m_periods.Intern(id); break;
+    case NetexTag::DayType: m_dayType = m_data.m_dayTypes.Intern(id); break;
+    case NetexTag::ServiceJourney: Journey()->m_id = id; break;
     default: break;
     }
   }
 
-  void OnRef(Tag tag, std::string_view ref)
+  void OnRef(NetexTag tag, std::string_view ref)
   {
-    Tag const parent = Parent();
+    NetexTag const parent = Parent();
     switch (tag)
     {
-    case Tag::ScheduledStopPointRef:
-      if (parent == Tag::StopPointInJourneyPattern || parent == Tag::PassengerStopAssignment)
+    case NetexTag::ScheduledStopPointRef:
+      if (parent == NetexTag::StopPointInJourneyPattern || parent == NetexTag::PassengerStopAssignment)
         m_refA = m_data.m_stopPoints.Intern(ref);
       break;
-    case Tag::StopPlaceRef:
-      if (parent == Tag::PassengerStopAssignment)
+    case NetexTag::StopPlaceRef:
+      if (parent == NetexTag::PassengerStopAssignment)
         m_refB = m_data.m_stopPlaces.Intern(ref);
       break;
-    case Tag::OperatingPeriodRef:
-      if (parent == Tag::DayTypeAssignment)
+    case NetexTag::OperatingPeriodRef:
+      if (parent == NetexTag::DayTypeAssignment)
         m_assignment.m_period = m_data.m_periods.Intern(ref);
       break;
-    case Tag::DayTypeRef:
-      if (parent == Tag::DayTypeAssignment)
+    case NetexTag::DayTypeRef:
+      if (parent == NetexTag::DayTypeAssignment)
         m_refB = m_data.m_dayTypes.Intern(ref);
-      else if (Parent(2) == Tag::ServiceJourney)
+      else if (Parent(2) == NetexTag::ServiceJourney)
         Journey()->m_dayTypes.push_back(m_data.m_dayTypes.Intern(ref));
       break;
-    case Tag::DestinationDisplayRef:
-      if (parent == Tag::JourneyPattern && m_pattern != kNone)
+    case NetexTag::DestinationDisplayRef:
+      if (parent == NetexTag::JourneyPattern && m_pattern != kNetexNone)
+      {
         m_data.m_patterns[m_pattern].m_display = m_data.m_displays.Intern(ref);
-      else if (parent == Tag::ServiceJourney)
+      }
+      // The Nordic profile names the display on the points, from the first one on.
+      else if (parent == NetexTag::StopPointInJourneyPattern && Parent(3) == NetexTag::JourneyPattern &&
+               m_pattern != kNetexNone && m_data.m_patterns[m_pattern].m_display == kNetexNone)
+      {
+        m_data.m_patterns[m_pattern].m_display = m_data.m_displays.Intern(ref);
+      }
+      else if (parent == NetexTag::ServiceJourney)
         Journey()->m_display = m_data.m_displays.Intern(ref);
       break;
-    case Tag::JourneyPatternRef:
-      if (parent == Tag::ServiceJourney)
+    case NetexTag::JourneyPatternRef:
+      if (parent == NetexTag::ServiceJourney)
         Journey()->m_pattern = m_data.m_patterns.Intern(ref);
       break;
-    case Tag::LineRef:
-      if (parent == Tag::ServiceJourney)
+    case NetexTag::LineRef:
+      if (parent == NetexTag::ServiceJourney)
         Journey()->m_line = m_data.m_lines.Intern(ref);
       break;
-    case Tag::PointInJourneyPatternRef:
-      if (parent == Tag::TimetabledPassingTime)
+    case NetexTag::PointInJourneyPatternRef:
+      if (parent == NetexTag::TimetabledPassingTime)
         m_passing.m_point = m_data.m_points.Intern(ref);
       break;
     default: break;
     }
   }
 
-  void OnEnd(Tag tag)
+  void OnEnd(NetexTag tag)
   {
-    Tag const parent = Parent();
+    NetexTag const parent = Parent();
     std::string_view text = m_text;
     strings::Trim(text);
     switch (tag)
     {
-    case Tag::Name:
-      if (parent == Tag::ScheduledStopPoint && m_stopPoint != kNone)
+    case NetexTag::Name:
+      if (parent == NetexTag::ScheduledStopPoint && m_stopPoint != kNetexNone)
         m_data.m_stopPoints[m_stopPoint].m_name = text;
-      else if (parent == Tag::StopPlace && m_stopPlace != kNone)
+      else if (parent == NetexTag::StopPlace && m_stopPlace != kNetexNone)
         m_data.m_stopPlaces[m_stopPlace].m_name = text;
-      else if (parent == Tag::Line && m_line != kNone)
+      else if (parent == NetexTag::Line && m_line != kNetexNone)
         m_data.m_lines[m_line].m_name = text;
-      else if (parent == Tag::Operator && m_data.m_operatorName.empty())
+      else if (parent == NetexTag::Operator && m_data.m_operatorName.empty())
         m_data.m_operatorName = text;
       break;
-    case Tag::PublicCode:
-      if (parent == Tag::Line && m_line != kNone)
+    case NetexTag::PublicCode:
+      if (parent == NetexTag::Line && m_line != kNetexNone)
         m_data.m_lines[m_line].m_code = text;
       break;
-    case Tag::TransportMode:
-      if (parent == Tag::Line && m_line != kNone)
-        m_data.m_lines[m_line].m_type = RouteTypeOfMode(text);
-      else if (parent == Tag::ServiceJourney)
-        Journey()->m_type = RouteTypeOfMode(text);
+    case NetexTag::TransportMode:
+      if (parent == NetexTag::Line && m_line != kNetexNone)
+        m_data.m_lines[m_line].m_type = RouteTypeOfNetexMode(text);
+      else if (parent == NetexTag::ServiceJourney)
+        Journey()->m_type = RouteTypeOfNetexMode(text);
       break;
-    case Tag::FrontText:
-      if (parent == Tag::DestinationDisplay && m_display != kNone)
+    case NetexTag::FrontText:
+      if (parent == NetexTag::DestinationDisplay && m_display != kNetexNone)
         m_data.m_displays[m_display] = text;
       break;
-    case Tag::Longitude:
-    case Tag::Latitude:
-      if (Position * pos = CurrentPosition())
+    case NetexTag::Longitude:
+    case NetexTag::Latitude:
+      if (NetexPosition * pos = CurrentPosition())
       {
         double value;
         if (strings::to_double(text, value))
-          (tag == Tag::Latitude ? pos->m_lat : pos->m_lon) = value;
+          (tag == NetexTag::Latitude ? pos->m_lat : pos->m_lon) = value;
       }
       break;
-    case Tag::TimeZone:
-      if ((parent == Tag::Locale || parent == Tag::DefaultLocale) && m_data.m_timezone.empty())
+    case NetexTag::PublicationTimestamp:
+      if (parent == NetexTag::PublicationDelivery)
+        if (auto const date = ParseNetexDate(text); date && (!m_data.m_published || *date > *m_data.m_published))
+          m_data.m_published = date;
+      break;
+    case NetexTag::TimeZone:
+      if ((parent == NetexTag::Locale || parent == NetexTag::DefaultLocale) && m_data.m_timezone.empty())
         m_data.m_timezone = text;
       break;
-    case Tag::FromDate:
-      if (parent == Tag::OperatingPeriod && m_period != kNone)
+    case NetexTag::FromDate:
+      if (parent == NetexTag::OperatingPeriod && m_period != kNetexNone)
         m_data.m_periods[m_period].m_from = ParseNetexDate(text);
       break;
-    case Tag::ToDate:
-      if (parent == Tag::OperatingPeriod && m_period != kNone)
+    case NetexTag::ToDate:
+      if (parent == NetexTag::OperatingPeriod && m_period != kNetexNone)
         m_data.m_periods[m_period].m_to = ParseNetexDate(text);
       break;
-    case Tag::ValidDayBits:
-      if (parent == Tag::OperatingPeriod && m_period != kNone)
+    case NetexTag::ValidDayBits:
+      if (parent == NetexTag::OperatingPeriod && m_period != kNetexNone)
         m_data.m_periods[m_period].m_dayBits = text;
       break;
-    case Tag::DaysOfWeek:
+    case NetexTag::DaysOfWeek:
       // DayType/properties/PropertyOfDay/DaysOfWeek; a day type may hold several properties.
-      if (parent == Tag::PropertyOfDay && Parent(3) == Tag::DayType && m_dayType != kNone)
+      if (parent == NetexTag::PropertyOfDay && Parent(3) == NetexTag::DayType && m_dayType != kNetexNone)
       {
         auto & days = m_data.m_dayTypes[m_dayType].m_daysOfWeek;
-        days = days.value_or(0) | ParseDaysOfWeek(text);
+        days = days.value_or(0) | ParseNetexDaysOfWeek(text);
       }
       break;
-    case Tag::Date:
-      if (parent == Tag::DayTypeAssignment)
+    case NetexTag::Date:
+      if (parent == NetexTag::DayTypeAssignment)
         m_assignment.m_date = ParseNetexDate(text);
       break;
-    case Tag::IsAvailable:
-      if (parent == Tag::DayTypeAssignment)
-        m_assignment.m_available = text != "false";
+    case NetexTag::IsAvailable:
+      if (parent == NetexTag::DayTypeAssignment)
+        m_assignment.m_available = text != "false" && text != "0";
       break;
-    case Tag::StopPointInJourneyPattern:
-      if (m_point != kNone)
+    case NetexTag::StopPointInJourneyPattern:
+      if (m_point != kNetexNone)
         m_data.m_points[m_point].m_stopPoint = m_refA;
-      m_refA = kNone;
+      m_refA = kNetexNone;
       break;
-    case Tag::PassengerStopAssignment:
-      if (m_refA != kNone && m_refB != kNone)
+    case NetexTag::PassengerStopAssignment:
+      if (m_refA != kNetexNone && m_refB != kNetexNone)
         m_data.m_stopPoints[m_refA].m_stopPlace = m_refB;
       break;
-    case Tag::DayTypeAssignment:
-      if (m_refB != kNone && (m_assignment.m_period != kNone || m_assignment.m_date))
+    case NetexTag::DayTypeAssignment:
+      if (m_refB != kNetexNone && (m_assignment.m_period != kNetexNone || m_assignment.m_date))
         m_data.m_dayTypes[m_refB].m_assignments.push_back(m_assignment);
       break;
-    case Tag::ServiceAlteration:
-      if (parent == Tag::ServiceJourney)
+    case NetexTag::ServiceAlteration:
+      if (parent == NetexTag::ServiceJourney)
         Journey()->m_cancelled = text == "cancellation";
       break;
-    case Tag::ArrivalTime:
-      if (parent == Tag::TimetabledPassingTime)
-        m_passing.m_arrivalSec = ParseGtfsTime(text);
+    case NetexTag::ArrivalTime:
+      if (parent == NetexTag::TimetabledPassingTime)
+        m_passing.m_arrivalSec = ParseNetexTime(text);
       break;
-    case Tag::DepartureTime:
-      if (parent == Tag::TimetabledPassingTime)
-        m_passing.m_departureSec = ParseGtfsTime(text);
+    case NetexTag::DepartureTime:
+      if (parent == NetexTag::TimetabledPassingTime)
+        m_passing.m_departureSec = ParseNetexTime(text);
       break;
-    case Tag::ArrivalDayOffset:
-      if (parent == Tag::TimetabledPassingTime && !strings::to_uint(text, m_passing.m_arrivalDayOffset))
+    case NetexTag::ArrivalDayOffset:
+      if (parent == NetexTag::TimetabledPassingTime && !strings::to_uint(text, m_passing.m_arrivalDayOffset))
         m_passing.m_arrivalDayOffset = 0;
       break;
-    case Tag::DepartureDayOffset:
-      if (parent == Tag::TimetabledPassingTime && !strings::to_uint(text, m_passing.m_departureDayOffset))
+    case NetexTag::DepartureDayOffset:
+      if (parent == NetexTag::TimetabledPassingTime && !strings::to_uint(text, m_passing.m_departureDayOffset))
         m_passing.m_departureDayOffset = 0;
       break;
-    case Tag::TimetabledPassingTime:
-      if (Parent(2) == Tag::ServiceJourney)
+    case NetexTag::TimetabledPassingTime:
+      if (Parent(2) == NetexTag::ServiceJourney)
         EndPassingTime();
       break;
     default: break;
@@ -570,13 +613,13 @@ private:
   }
 
   // Where the Location being read belongs, nullptr if nowhere of interest.
-  Position * CurrentPosition()
+  NetexPosition * CurrentPosition()
   {
-    if (Parent() != Tag::Location)
+    if (Parent() != NetexTag::Location)
       return nullptr;
-    if (Parent(2) == Tag::ScheduledStopPoint && m_stopPoint != kNone)
+    if (Parent(2) == NetexTag::ScheduledStopPoint && m_stopPoint != kNetexNone)
       return &m_data.m_stopPoints[m_stopPoint].m_pos;
-    if (Parent(2) == Tag::Centroid && Parent(3) == Tag::StopPlace && m_stopPlace != kNone)
+    if (Parent(2) == NetexTag::Centroid && Parent(3) == NetexTag::StopPlace && m_stopPlace != kNetexNone)
       return &m_data.m_stopPlaces[m_stopPlace].m_pos;
     return nullptr;
   }
@@ -586,66 +629,77 @@ private:
     auto & journey = *Journey();
     // Counted even when it holds no time, so that the journey is known to have lost a stop.
     ++journey.m_passingTimeCount;
-    PassingTime passing{m_passing.m_point, kNone, kNone};
+    NetexPassingTime passing{m_passing.m_point, kNetexNone, kNetexNone};
     // An offset comes with its own time only: the terminus has an arrival and no departure.
     if (m_passing.m_arrivalSec)
-      passing.m_arrivalSec = *m_passing.m_arrivalSec + m_passing.m_arrivalDayOffset * kDayOffsetSec;
+      passing.m_arrivalSec = *m_passing.m_arrivalSec + m_passing.m_arrivalDayOffset * kNetexDaySec;
     if (m_passing.m_departureSec)
-      passing.m_departureSec = *m_passing.m_departureSec + m_passing.m_departureDayOffset * kDayOffsetSec;
-    if (passing.m_arrivalSec == kNone)
+      passing.m_departureSec = *m_passing.m_departureSec + m_passing.m_departureDayOffset * kNetexDaySec;
+    if (passing.m_arrivalSec == kNetexNone)
       passing.m_arrivalSec = passing.m_departureSec;
-    if (passing.m_departureSec == kNone)
+    if (passing.m_departureSec == kNetexNone)
       passing.m_departureSec = passing.m_arrivalSec;
     m_data.m_passingTimes.push_back(passing);
   }
 
   NetexData & m_data;
-  std::vector<Tag> m_path;
+  std::vector<NetexTag> m_path;
   std::string m_text;
-  // The object being read, of each kind that has children to collect; kNone when it has no id.
-  uint32_t m_stopPoint = kNone, m_stopPlace = kNone, m_line = kNone, m_display = kNone, m_pattern = kNone,
-           m_point = kNone, m_period = kNone, m_dayType = kNone;
+  // The object being read, of each kind that has children to collect; kNetexNone when it has no id.
+  uint32_t m_stopPoint = kNetexNone, m_stopPlace = kNetexNone, m_line = kNetexNone, m_display = kNetexNone,
+           m_pattern = kNetexNone, m_point = kNetexNone, m_period = kNetexNone, m_dayType = kNetexNone;
   // The two references of a stop assignment, the stop point of a point in a pattern (A), the day type of a
   // day type assignment (B).
-  uint32_t m_refA = kNone, m_refB = kNone;
-  DayAssignment m_assignment;
+  uint32_t m_refA = kNetexNone, m_refB = kNetexNone;
+  NetexDayAssignment m_assignment;
   PendingPassingTime m_passing;
 };
 
+struct NetexParseError
+{
+  std::string m_message;
+};
+
 // Empty if |file| is well-formed, else where it is not.
-std::string ParseFile(NetexSource & source, std::string const & file, NetexReader & reader)
+std::string ParseNetexFile(NetexSource & source, std::string const & file, NetexReader & reader)
 {
   // A source may hand over a whole file as one block, and the parser copies what it is given.
   size_t constexpr kChunkSize = 64 * 1024;
 
   reader.StartFile();
   XmlParser<NetexReader> parser(reader, true /* enableCharHandler */);
-  std::string error;
-  auto const onError = [&]
+  auto const errorMessage = [&]
   {
-    error = parser.GetErrorMessage();
-    if (error.empty())
-      error = "XML parser out of memory";
+    std::string message = parser.GetErrorMessage();
+    return message.empty() ? std::string("XML parser out of memory") : message;
   };
 
-  source.Read(file, [&](char const * data, size_t size)
+  try
   {
-    while (size != 0 && error.empty())
+    // The error is thrown through the source to stop it: a zip member would otherwise be inflated to its end.
+    source.Read(file, [&](char const * data, size_t size)
     {
-      int const chunk = static_cast<int>(std::min(size, kChunkSize));
-      void * buffer = parser.GetBuffer(chunk);
-      if (!buffer)
-        return onError();
-      memcpy(buffer, data, chunk);
-      if (parser.ParseBuffer(chunk, false /* isFinal */) == XML_STATUS_ERROR)
-        return onError();
-      data += chunk;
-      size -= chunk;
-    }
-  });
-  if (error.empty() && parser.ParseBuffer(0, true /* isFinal */) == XML_STATUS_ERROR)
-    onError();
-  return error;
+      while (size != 0)
+      {
+        int const chunk = static_cast<int>(std::min(size, kChunkSize));
+        void * buffer = parser.GetBuffer(chunk);
+        if (!buffer)
+          throw NetexParseError{errorMessage()};
+        memcpy(buffer, data, chunk);
+        if (parser.ParseBuffer(chunk, false /* isFinal */) == XML_STATUS_ERROR)
+          throw NetexParseError{errorMessage()};
+        data += chunk;
+        size -= chunk;
+      }
+    });
+  }
+  catch (NetexParseError const & e)
+  {
+    return e.m_message;
+  }
+  if (parser.ParseBuffer(0, true /* isFinal */) == XML_STATUS_ERROR)
+    return errorMessage();
+  return {};
 }
 
 class NetexImporter
@@ -661,7 +715,7 @@ public:
 
     NetexReader reader(m_data);
     for (auto const & file : files)
-      if (auto const error = ParseFile(m_source, file, reader); !error.empty())
+      if (auto const error = ParseNetexFile(m_source, file, reader); !error.empty())
         return Fail(ImportReport::Status::InvalidXml, file + ": " + error);
 
     m_builder.SetAgency(m_data.m_operatorName, m_data.m_timezone);
@@ -674,7 +728,7 @@ public:
     Timetable tt = m_builder.Build();
     if (tt.PatternCount() != 0)
       out = std::move(tt);
-    else if (m_firstStopWithoutPosition != kNone)
+    else if (m_firstStopWithoutPosition != kNetexNone)
       return Fail(ImportReport::Status::MissingStops, m_data.m_stopPoints.Id(m_firstStopWithoutPosition));
     else
       m_report.m_status = ImportReport::Status::NoTrips;
@@ -697,7 +751,8 @@ private:
     for (uint32_t i = 0; i < stopPoints.Size(); ++i)
     {
       auto const & point = stopPoints[i];
-      NetexStopPlace const * place = point.m_stopPlace == kNone ? nullptr : &m_data.m_stopPlaces[point.m_stopPlace];
+      NetexStopPlace const * place =
+          point.m_stopPlace == kNetexNone ? nullptr : &m_data.m_stopPlaces[point.m_stopPlace];
       auto pos = point.m_pos.Get();
       if (!pos && place)
         pos = place->m_pos.Get();
@@ -714,7 +769,7 @@ private:
   {
     for (auto const & journey : m_data.m_journeys)
     {
-      if (journey.m_line == kNone || !journey.m_type)
+      if (journey.m_cancelled || journey.m_line == kNetexNone || !journey.m_type)
         continue;
       auto & line = m_data.m_lines[journey.m_line];
       if (!line.m_type)
@@ -731,7 +786,7 @@ private:
       route.m_id = m_data.m_lines.Id(lineIdx);
       route.m_shortName = line.m_code;
       route.m_longName = line.m_name;
-      route.m_type = line.m_type.value_or(kDefaultRouteType);
+      route.m_type = line.m_type.value_or(kNetexDefaultRouteType);
       line.m_route = m_builder.AddRoute(std::move(route));
     }
     return line.m_route;
@@ -763,36 +818,51 @@ private:
       auto & days = assignment.m_available ? available : unavailable;
       if (assignment.m_date)
         days.push_back(assignment.m_date->ToDays());
-      if (assignment.m_period != kNone)
-        AddDaysOfPeriod(m_data.m_periods[assignment.m_period], dayType.m_daysOfWeek.value_or(kEveryDay), days);
+      if (assignment.m_period != kNetexNone)
+        AddDaysOfPeriod(m_data.m_periods[assignment.m_period], dayType.m_daysOfWeek.value_or(kNetexEveryDay), days);
     }
     std::ranges::sort(unavailable);
     std::erase_if(available, [&](int32_t day) { return std::ranges::binary_search(unavailable, day); });
     return available;
   }
 
-  static void AddDaysOfPeriod(NetexPeriod const & period, uint8_t daysOfWeek, std::vector<int32_t> & days)
+  void AddDaysOfPeriod(NetexPeriod const & period, uint8_t daysOfWeek, std::vector<int32_t> & days) const
   {
     if (!period.m_from)
       return;
-    int32_t const first = period.m_from->ToDays();
-    int32_t count = static_cast<int32_t>(period.m_dayBits.size());
-    if (period.m_dayBits.empty() && period.m_to)
-      count = period.m_to->ToDays() - first + 1;
-    for (int32_t i = 0; i < count; ++i)
+    auto const add = [&](int32_t day)
     {
-      if (!period.m_dayBits.empty() && period.m_dayBits[i] != '1')
-        continue;
-      int32_t const day = first + i;
       if (daysOfWeek & (1 << Date::FromDays(day).Weekday()))
         days.push_back(day);
+    };
+
+    int32_t const from = period.m_from->ToDays();
+    if (!period.m_dayBits.empty())
+    {
+      for (size_t i = 0; i < period.m_dayBits.size(); ++i)
+        if (period.m_dayBits[i] == '1')
+          add(from + static_cast<int32_t>(i));
+      return;
     }
+
+    int32_t first = from;
+    int32_t last = from + kNetexMaxPeriodDays - 1;
+    if (m_data.m_published)
+    {
+      int32_t const published = m_data.m_published->ToDays();
+      first = std::max(from, published - kNetexDaysBeforePublication);
+      last = published + kNetexMaxPeriodDays - 1;
+    }
+    if (period.m_to)
+      last = std::min(last, period.m_to->ToDays());
+    for (int32_t day = first; day <= last; ++day)
+      add(day);
   }
 
   // false if the journey makes no trip.
   bool AddTrip(NetexJourney const & journey)
   {
-    if (journey.m_cancelled || journey.m_line == kNone || !m_data.m_lines[journey.m_line].m_defined ||
+    if (journey.m_cancelled || journey.m_line == kNetexNone || !m_data.m_lines[journey.m_line].m_defined ||
         journey.m_dayTypes.empty())
     {
       return false;
@@ -802,15 +872,16 @@ private:
     // the order written on the points of the pattern cannot sort them.
     std::vector<StopTime> stopTimes;
     stopTimes.reserve(journey.m_passingTimeCount);
-    uint32_t lastStopPoint = kNone;
+    uint32_t lastStopPoint = kNetexNone;
     for (uint32_t i = 0; i < journey.m_passingTimeCount; ++i)
     {
       auto const & passing = m_data.m_passingTimes[journey.m_firstPassingTime + i];
-      uint32_t const stopPoint = passing.m_point == kNone ? kNone : m_data.m_points[passing.m_point].m_stopPoint;
-      StopIdx const stop = stopPoint == kNone ? kInvalidIdx : m_stops[stopPoint];
-      if (stop == kInvalidIdx || passing.m_arrivalSec == kNone)
+      uint32_t const stopPoint =
+          passing.m_point == kNetexNone ? kNetexNone : m_data.m_points[passing.m_point].m_stopPoint;
+      StopIdx const stop = stopPoint == kNetexNone ? kInvalidIdx : m_stops[stopPoint];
+      if (stop == kInvalidIdx || passing.m_arrivalSec == kNetexNone)
       {
-        if (stopPoint != kNone && stop == kInvalidIdx && m_firstStopWithoutPosition == kNone)
+        if (stopPoint != kNetexNone && stop == kInvalidIdx && m_firstStopWithoutPosition == kNetexNone)
           m_firstStopWithoutPosition = stopPoint;
         ++m_report.m_skippedStopTimes;
         continue;
@@ -827,9 +898,9 @@ private:
       return false;
 
     uint32_t display = journey.m_display;
-    if (display == kNone && journey.m_pattern != kNone)
+    if (display == kNetexNone && journey.m_pattern != kNetexNone)
       display = m_data.m_patterns[journey.m_pattern].m_display;
-    std::string headsign = display == kNone ? std::string() : m_data.m_displays[display];
+    std::string headsign = display == kNetexNone ? std::string() : m_data.m_displays[display];
     if (headsign.empty())
       headsign = m_stopNames[lastStopPoint];
 
@@ -846,13 +917,13 @@ private:
   std::vector<StopIdx> m_stops;
   std::vector<std::string> m_stopNames;
   std::map<std::vector<uint32_t>, ServiceIdx> m_services;
-  uint32_t m_firstStopWithoutPosition = kNone;
+  uint32_t m_firstStopWithoutPosition = kNetexNone;
 };
 
-class UnzippedBlocks : public ZipFileReader::Delegate
+class NetexUnzippedBlocks : public ZipFileReader::Delegate
 {
 public:
-  explicit UnzippedBlocks(std::function<void(char const *, size_t)> const & onBlock) : m_onBlock(onBlock) {}
+  explicit NetexUnzippedBlocks(std::function<void(char const *, size_t)> const & onBlock) : m_onBlock(onBlock) {}
 
   void OnBlockUnzipped(size_t size, char const * data) override { m_onBlock(data, size); }
 
@@ -877,7 +948,7 @@ std::vector<std::string> ZipNetexSource::XmlFiles()
 
 void ZipNetexSource::Read(std::string const & file, std::function<void(char const *, size_t)> const & onBlock)
 {
-  UnzippedBlocks delegate(onBlock);
+  NetexUnzippedBlocks delegate(onBlock);
   ZipFileReader::UnzipFile(m_zipPath, file, delegate);
 }
 

@@ -1,8 +1,9 @@
 #pragma once
 
 #include "timetable/date.hpp"
-#include "timetable/gtfs_importer.hpp"
+#include "timetable/import_report.hpp"
 #include "timetable/network_directory.hpp"
+#include "timetable/timetable.hpp"
 
 #include <cstdint>
 #include <string>

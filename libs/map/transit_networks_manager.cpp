@@ -287,7 +287,6 @@ void TransitNetworksManager::AddCustom(std::string const & gtfsUrl)
     timetable::NetworkInfo info;
     info.m_id = id;
     info.m_name = url;
-    info.m_format = "gtfs";
     info.m_url = url;
     m_customRequests[id] = std::move(info);
   }

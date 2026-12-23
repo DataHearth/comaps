@@ -1,5 +1,6 @@
 #include "timetable/network_store.hpp"
 
+#include "timetable/gtfs_importer.hpp"
 #include "timetable/netex_importer.hpp"
 #include "timetable/timetable.hpp"
 #include "timetable/timetable_serdes.hpp"
@@ -63,11 +64,49 @@ std::string FormatDate(Date date)
   return text;
 }
 
-bool Import(std::string const & zipPath, Timetable & out, ImportReport & report)
+// "gtfs" when the archive has a stops.txt where ZipGtfsSource looks for it, else "netex" when it has an XML file, else
+// empty.
+std::string ArchiveFormat(std::string const & zipPath)
+{
+  ZipFileReader::FileList files;
+  ZipFileReader::FilesList(zipPath, files);
+  bool const hasStops = std::any_of(files.begin(), files.end(), [](auto const & entry)
+  {
+    std::string_view const name = entry.first;
+    auto const slash = name.find('/');
+    return name == "stops.txt" || (slash != std::string_view::npos && name.substr(slash + 1) == "stops.txt");
+  });
+  if (hasStops)
+    return "gtfs";
+  if (!ZipNetexSource(zipPath).XmlFiles().empty())
+    return "netex";
+  return {};
+}
+
+ImportReport ImportAs(std::string const & zipPath, std::string_view format, Timetable & out)
+{
+  if (format == "gtfs")
+  {
+    ZipGtfsSource source(zipPath);
+    return ImportGtfs(source, out);
+  }
+  if (format == "netex")
+  {
+    ZipNetexSource source(zipPath);
+    return ImportNetex(source, out);
+  }
+  ImportReport report;
+  report.m_status = ImportReport::Status::MissingFile;
+  report.m_detail = "stops.txt or *.xml";
+  return report;
+}
+
+bool Import(std::string const & zipPath, Timetable & out, ImportReport & report, std::string & format)
 {
   try
   {
-    report = ImportArchive(zipPath, out);
+    format = ArchiveFormat(zipPath);
+    report = ImportAs(zipPath, format, out);
   }
   catch (std::exception const & e)
   {
@@ -147,29 +186,7 @@ std::optional<InstalledNetwork> FromJson(json_t const * obj)
 
 ImportReport ImportArchive(std::string const & zipPath, Timetable & out)
 {
-  ZipFileReader::FileList files;
-  ZipFileReader::FilesList(zipPath, files);
-  bool const hasStops = std::any_of(files.begin(), files.end(), [](auto const & entry)
-  {
-    std::string_view const name = entry.first;
-    auto const slash = name.find('/');
-    return name == "stops.txt" || (slash != std::string_view::npos && name.substr(slash + 1) == "stops.txt");
-  });
-  if (hasStops)
-  {
-    ZipGtfsSource source(zipPath);
-    return ImportGtfs(source, out);
-  }
-
-  ZipNetexSource source(zipPath);
-  if (source.XmlFiles().empty())
-  {
-    ImportReport report;
-    report.m_status = ImportReport::Status::MissingFile;
-    report.m_detail = "stops.txt or *.xml";
-    return report;
-  }
-  return ImportNetex(source, out);
+  return ImportAs(zipPath, ArchiveFormat(zipPath), out);
 }
 
 std::string MakeSignature(std::string const & etag, std::string const & lastModified, std::string const & requestedUrl,
@@ -268,7 +285,6 @@ InstallResult NetworkStore::AddCustom(std::string const & gtfsUrl, uint64_t nowS
 
   NetworkInfo info;
   info.m_id = CustomId(url);
-  info.m_format = "gtfs";
   info.m_url = std::move(url);
   return Fetch(std::move(info), true /* custom */, nowSec);
 }
@@ -365,14 +381,18 @@ InstallResult NetworkStore::Fetch(NetworkInfo info, bool custom, uint64_t nowSec
   }
 
   Timetable tt;
-  if (!Import(zipPath, tt, result.m_report))
+  std::string format;
+  if (!Import(zipPath, tt, result.m_report, format))
   {
     result.m_status = InstallStatus::ImportFailed;
     return result;
   }
 
   if (custom)
+  {
     info.m_name = tt.AgencyName().empty() ? info.m_url : tt.AgencyName();
+    info.m_format = std::move(format);
+  }
 
   auto networks = m_installed;
   auto it = std::find_if(networks.begin(), networks.end(), [&](auto const & n) { return n.m_info.m_id == info.m_id; });
