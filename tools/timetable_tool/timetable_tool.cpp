@@ -1,11 +1,12 @@
 #include "timetable/date.hpp"
 #include "timetable/departures.hpp"
 #include "timetable/gtfs_importer.hpp"
-#include "timetable/gtfs_rt_decoder.hpp"
 #include "timetable/http_fetcher.hpp"
 #include "timetable/network_directory.hpp"
 #include "timetable/network_store.hpp"
 #include "timetable/realtime.hpp"
+#include "timetable/realtime_feed.hpp"
+#include "timetable/siri_decoder.hpp"
 #include "timetable/stop_locator.hpp"
 #include "timetable/timetable_serdes.hpp"
 
@@ -38,6 +39,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -56,7 +58,7 @@ int Usage()
                "  timetable_tool probe <url>\n"
                "  timetable_tool install <store_dir> <directory.json> <network_id>\n"
                "  timetable_tool add <store_dir> <gtfs_url>\n"
-               "  timetable_tool rt-dump gtfs-rt <file>\n";
+               "  timetable_tool rt-dump gtfs-rt|siri <file>\n";
   return 2;
 }
 
@@ -397,18 +399,21 @@ int AddNetwork(std::string const & storeDir, std::string const & url)
 
 int DumpRealtime(std::string const & spec, std::string const & path)
 {
-  if (spec != "gtfs-rt")
+  std::optional<RealtimeFeed::Spec> feedSpec;
+  if (spec == "gtfs-rt")
+    feedSpec = RealtimeFeed::Spec::GtfsRt;
+  else if (spec == "siri")
+    feedSpec = RealtimeFeed::Spec::Siri;
+  else
     return Usage();
 
-  std::ifstream in(path, std::ios::binary);
-  if (!in)
+  if (!std::ifstream(path, std::ios::binary))
   {
     std::cerr << "Cannot read " << path << '\n';
     return 1;
   }
-  std::string const bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 
-  auto const feed = DecodeGtfsRt(bytes);
+  auto const feed = DecodeFeedFile(*feedSpec, path);
   if (!feed)
   {
     std::cout << "unreadable\n";

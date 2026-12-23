@@ -13,6 +13,7 @@ set(SRC
   network_name_tests.cpp
   network_store_tests.cpp
   realtime_tests.cpp
+  siri_decoder_tests.cpp
   stop_board_tests.cpp
   stop_locator_tests.cpp
   timetable_builder_tests.cpp
