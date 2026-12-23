@@ -33,7 +33,8 @@ public class PlacePageTransitFragmentTest
 
   private static TransitNetwork network(String id, int state)
   {
-    return new TransitNetwork(id, id, "", "", "", new String[0], state, true, false, false, true, 0, 0);
+    return new TransitNetwork(id, id, "", "", "", new String[0], state, true, false, false, true, 0, 0, new int[0],
+                              new int[0]);
   }
 
   @Test

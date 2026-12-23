@@ -48,5 +48,9 @@ public final class TransitNetworks
   public static native String[] nativeTakeRemovedWithMaps();
   public static native void nativeAddCustom(@NonNull String gtfsUrl);
   public static native int nativeCheckUpdatesSync();
+  public static native void nativeSetRealtimePolicy(boolean enabled, boolean saveData);
+  /// |access| is one of TransitNetwork.ACCESS_*; an empty |secret| erases the key.
+  public static native void nativeSetRealtimeKey(@NonNull String networkId, int access, @NonNull String user,
+                                                 @NonNull String secret);
   private static native void nativeSetListener(@Nullable Listener listener);
 }

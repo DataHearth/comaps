@@ -16,6 +16,7 @@ import app.organicmaps.R;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.transit.TransitNetwork;
 import com.google.android.material.color.MaterialColors;
+import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -37,6 +38,9 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     void onOpenLicense(@NonNull TransitNetwork network);
     void onAddCustom();
     void onOpenCatalogue();
+    void onRealtimeEnabled(boolean enabled);
+    void onSaveData(boolean saveData);
+    void onEditKey(@NonNull TransitNetwork network);
   }
 
   // Ordinals of timetable::InstallStatus.
@@ -49,6 +53,8 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
   private static final int TYPE_NETWORK = 1;
   private static final int TYPE_TEXT = 2;
   private static final int TYPE_BUTTON = 3;
+  // TYPE_BUTTON + 1 is the catalogue button.
+  private static final int TYPE_SWITCH = 5;
 
   private static final class Row
   {
@@ -72,6 +78,8 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
   @NonNull
   private final Callbacks mCallbacks;
   private final List<Row> mRows = new ArrayList<>();
+  private boolean mRealtimeEnabled = true;
+  private boolean mSaveData = true;
 
   TransitNetworksAdapter(@NonNull Callbacks callbacks)
   {
@@ -83,6 +91,13 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
   {
     setRows(networks);
     notifyDataSetChanged();
+  }
+
+  void setRealtimeSettings(boolean enabled, boolean saveData)
+  {
+    mRealtimeEnabled = enabled;
+    mSaveData = saveData;
+    notifyItemRangeChanged(0, 2);
   }
 
   private void setRows(@NonNull TransitNetwork[] networks)
@@ -114,12 +129,15 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     }
 
     mRows.clear();
+    mRows.add(new Row(TYPE_SWITCH, R.string.transit_realtime, null, null));
+    mRows.add(new Row(TYPE_SWITCH, R.string.transit_realtime_save_data, null, null));
+    final int switchRows = mRows.size();
     addSection(R.string.transit_networks_installed, null, installed);
     for (Map.Entry<String, List<TransitNetwork>> entry : byMap.entrySet())
       addSection(0, entry.getKey(), entry.getValue());
     addSection(R.string.transit_networks_several_maps, null, severalMaps);
     addSection(R.string.transit_networks_other, null, others);
-    if (mRows.isEmpty())
+    if (mRows.size() == switchRows)
       mRows.add(new Row(TYPE_TEXT, R.string.transit_networks_empty, null, null));
     mRows.add(new Row(TYPE_BUTTON, R.string.transit_network_add_custom, null, null));
     mRows.add(new Row(TYPE_BUTTON, R.string.transit_networks_catalogue, null, null));
@@ -170,6 +188,8 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     final LayoutInflater inflater = LayoutInflater.from(parent.getContext());
     if (viewType == TYPE_NETWORK)
       return new NetworkHolder(inflater.inflate(R.layout.item_transit_network, parent, false));
+    if (viewType == TYPE_SWITCH)
+      return new SwitchHolder(inflater.inflate(R.layout.item_transit_switch, parent, false));
 
     final TextView text = (TextView) inflater.inflate(R.layout.item_language, parent, false);
     if (viewType == TYPE_HEADER)
@@ -197,6 +217,18 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
       ((NetworkHolder) holder).bind(row.network);
       return;
     }
+    if (holder instanceof SwitchHolder)
+    {
+      if (row.textRes == R.string.transit_realtime)
+        ((SwitchHolder) holder)
+            .bind(R.string.transit_realtime, R.string.transit_realtime_summary, mRealtimeEnabled, true,
+                  mCallbacks::onRealtimeEnabled);
+      else
+        ((SwitchHolder) holder)
+            .bind(R.string.transit_realtime_save_data, R.string.transit_realtime_save_data_summary, mSaveData,
+                  mRealtimeEnabled, mCallbacks::onSaveData);
+      return;
+    }
 
     final TextView text = ((TextHolder) holder).mText;
     if (row.text != null)
@@ -222,11 +254,53 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     }
   }
 
+  private interface OnToggle
+  {
+    void onToggle(boolean checked);
+  }
+
+  private static final class SwitchHolder extends RecyclerView.ViewHolder
+  {
+    // Material's opacity for disabled content.
+    private static final float DISABLED_ALPHA = 0.38f;
+
+    private final TextView mTitle;
+    private final TextView mSummary;
+    private final MaterialSwitch mToggle;
+
+    SwitchHolder(@NonNull View itemView)
+    {
+      super(itemView);
+      mTitle = itemView.findViewById(R.id.title);
+      mSummary = itemView.findViewById(R.id.summary);
+      mToggle = itemView.findViewById(R.id.toggle);
+    }
+
+    void bind(@StringRes int title, @StringRes int summary, boolean checked, boolean enabled,
+              @NonNull OnToggle onToggle)
+    {
+      mTitle.setText(title);
+      mSummary.setText(summary);
+      mToggle.setChecked(checked);
+      itemView.setEnabled(enabled);
+      final float textAlpha = enabled ? 1f : DISABLED_ALPHA;
+      mTitle.setAlpha(textAlpha);
+      mSummary.setAlpha(textAlpha);
+      mToggle.setEnabled(enabled);
+      itemView.setOnClickListener(enabled ? v -> {
+        mToggle.toggle();
+        onToggle.onToggle(mToggle.isChecked());
+      } : null);
+      itemView.setClickable(enabled);
+    }
+  }
+
   private final class NetworkHolder extends RecyclerView.ViewHolder
   {
     private final TextView mName;
     private final TextView mDetail;
     private final TextView mStatus;
+    private final TextView mRealtime;
     private final TextView mLicense;
     private final CircularProgressIndicator mProgress;
     private final TextView mAction;
@@ -238,6 +312,7 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
       mName = itemView.findViewById(R.id.name);
       mDetail = itemView.findViewById(R.id.detail);
       mStatus = itemView.findViewById(R.id.status);
+      mRealtime = itemView.findViewById(R.id.realtime);
       mLicense = itemView.findViewById(R.id.license);
       mProgress = itemView.findViewById(R.id.progress);
       mAction = itemView.findViewById(R.id.action);
@@ -280,6 +355,15 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
         mStatus.setTextColor(network.expired ? errorColor : normalColor);
       }
       mStatus.setVisibility(busy || failed || installed ? View.VISIBLE : View.GONE);
+
+      final int realtime = installed ? realtimeStatus(network.realtimeKeyState) : 0;
+      mRealtime.setVisibility(realtime == 0 ? View.GONE : View.VISIBLE);
+      if (realtime != 0)
+      {
+        mRealtime.setText(realtime);
+        mRealtime.setTextColor(realtime == R.string.transit_realtime_key_refused ? errorColor : normalColor);
+        mRealtime.setOnClickListener(v -> mCallbacks.onEditKey(network));
+      }
 
       mLicense.setText(network.license);
       mLicense.setVisibility(network.license.isEmpty() ? View.GONE : View.VISIBLE);
@@ -326,6 +410,23 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
       });
       menu.show();
     }
+  }
+
+  /// The real-time line of a network from the states of its keys, worst first; 0 when it has no closed feed.
+  @StringRes
+  static int realtimeStatus(@NonNull int[] keyStates)
+  {
+    if (keyStates.length == 0)
+      return 0;
+    boolean required = false;
+    for (int state : keyStates)
+    {
+      if (state == TransitNetwork.KEY_REFUSED)
+        return R.string.transit_realtime_key_refused;
+      if (state == TransitNetwork.KEY_REQUIRED)
+        required = true;
+    }
+    return required ? R.string.transit_realtime_key_required : R.string.transit_realtime_key_saved;
   }
 
   @StringRes

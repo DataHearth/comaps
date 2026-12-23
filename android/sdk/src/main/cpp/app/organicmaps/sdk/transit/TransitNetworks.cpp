@@ -23,7 +23,7 @@ jobject ToJavaTransitNetwork(JNIEnv * env, TransitNetworksManager::Item const & 
   static jmethodID const ctor = jni::GetConstructorID(env, clazz,
                                                       "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;"
                                                       "Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;"
-                                                      "IZZZZII)V");
+                                                      "IZZZZII[I[I)V");
 
   jni::TScopedLocalRef const id(env, jni::ToJavaString(env, item.m_info.m_id));
   jni::TScopedLocalRef const name(env, jni::ToJavaString(env, item.m_info.m_name));
@@ -31,11 +31,21 @@ jobject ToJavaTransitNetwork(JNIEnv * env, TransitNetworksManager::Item const & 
   jni::TScopedLocalRef const licenseUrl(env, jni::ToJavaString(env, item.m_info.m_licenseUrl));
   jni::TScopedLocalRef const url(env, jni::ToJavaString(env, item.m_info.m_url));
   jni::TScopedLocalObjectArrayRef const localMaps(env, jni::ToJavaStringArray(env, item.m_localMaps));
+  auto const keyCount = static_cast<jsize>(item.m_realtimeKeys.size());
+  jni::TScopedLocalIntArrayRef const realtimeAccess(env, env->NewIntArray(keyCount));
+  jni::TScopedLocalIntArrayRef const realtimeKeyState(env, env->NewIntArray(keyCount));
+  for (jsize i = 0; i < keyCount; ++i)
+  {
+    auto const access = static_cast<jint>(item.m_realtimeKeys[i].m_access);
+    auto const state = static_cast<jint>(item.m_realtimeKeys[i].m_state);
+    env->SetIntArrayRegion(realtimeAccess.get(), i, 1, &access);
+    env->SetIntArrayRegion(realtimeKeyState.get(), i, 1, &state);
+  }
   return env->NewObject(clazz, ctor, id.get(), name.get(), license.get(), licenseUrl.get(), url.get(), localMaps.get(),
                         static_cast<jint>(item.m_state), static_cast<jboolean>(item.m_installed),
                         static_cast<jboolean>(item.m_custom), static_cast<jboolean>(item.m_suggested),
                         static_cast<jboolean>(item.m_expired), static_cast<jint>(item.m_validTo.ToDays()),
-                        static_cast<jint>(item.m_lastStatus));
+                        static_cast<jint>(item.m_lastStatus), realtimeAccess.get(), realtimeKeyState.get());
 }
 
 void NetworksChanged(std::shared_ptr<jobject> const & listener)
@@ -96,6 +106,25 @@ JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nativeAd
 JNIEXPORT jint JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nativeCheckUpdatesSync(JNIEnv *, jclass)
 {
   return static_cast<jint>(Manager().CheckUpdatesSync());
+}
+
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nativeSetRealtimePolicy(JNIEnv *, jclass,
+                                                                                                jboolean enabled,
+                                                                                                jboolean saveData)
+{
+  Manager().SetRealtimePolicy(enabled, saveData);
+}
+
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nativeSetRealtimeKey(JNIEnv * env, jclass,
+                                                                                             jstring networkId,
+                                                                                             jint access, jstring user,
+                                                                                             jstring secret)
+{
+  using Access = timetable::RealtimeFeed::Access;
+  if (access <= static_cast<jint>(Access::Open) || access > static_cast<jint>(Access::Query))
+    return;
+  Manager().SetRealtimeKey(jni::ToNativeString(env, networkId), static_cast<Access>(access),
+                           jni::ToNativeString(env, user), jni::ToNativeString(env, secret));
 }
 
 JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitNetworks_nativeSetListener(JNIEnv *, jclass,

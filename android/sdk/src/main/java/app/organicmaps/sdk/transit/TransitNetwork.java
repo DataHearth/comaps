@@ -12,6 +12,16 @@ public final class TransitNetwork
   public static final int STATE_INSTALLED = 3;
   public static final int STATE_FAILED = 4;
 
+  // Ordinals of timetable::RealtimeFeed::Access; Open never comes with a key.
+  public static final int ACCESS_BASIC = 1;
+  public static final int ACCESS_HEADER = 2;
+  public static final int ACCESS_QUERY = 3;
+
+  // Ordinals of TransitRealtime::KeyState.
+  public static final int KEY_REQUIRED = 0;
+  public static final int KEY_SAVED = 1;
+  public static final int KEY_REFUSED = 2;
+
   @NonNull
   public final String id;
   @NonNull
@@ -35,10 +45,17 @@ public final class TransitNetwork
   public final int validToDays;
   // Ordinal of timetable::InstallStatus for the last operation.
   public final int lastStatus;
+  // One entry per closed access type of the network's real-time feeds, with the state of its key at the same index.
+  @NonNull
+  public final int[] realtimeAccess;
+  @NonNull
+  public final int[] realtimeKeyState;
 
   @Keep
   public TransitNetwork(@NonNull String id, @NonNull String name, @NonNull String license, @NonNull String licenseUrl,
-                        @NonNull String url, @NonNull String[] localMaps, int state, boolean installed, boolean custom, boolean suggested, boolean expired, int validToDays, int lastStatus)
+                        @NonNull String url, @NonNull String[] localMaps, int state, boolean installed, boolean custom,
+                        boolean suggested, boolean expired, int validToDays, int lastStatus,
+                        @NonNull int[] realtimeAccess, @NonNull int[] realtimeKeyState)
   {
     this.id = id;
     this.name = name;
@@ -53,5 +70,7 @@ public final class TransitNetwork
     this.expired = expired;
     this.validToDays = validToDays;
     this.lastStatus = lastStatus;
+    this.realtimeAccess = realtimeAccess;
+    this.realtimeKeyState = realtimeKeyState;
   }
 }
