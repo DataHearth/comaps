@@ -2,11 +2,13 @@
 
 #include "timetable/departures.hpp"
 #include "timetable/local_time.hpp"
+#include "timetable/realtime_matcher.hpp"
 #include "timetable/timetable.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace timetable
@@ -18,6 +20,7 @@ struct BoardSource
   std::vector<StopIdx> m_stops;
   Modes m_modes = kAllModes;
   RealtimeLookup const * m_realtime = nullptr;
+  NetworkRealtime const * m_alertSource = nullptr;
 };
 
 struct BoardDeparture
@@ -62,11 +65,13 @@ struct StopBoard
   // Sorted by first departure that is not cancelled.
   std::vector<BoardRow> m_rows;
   std::vector<ExpiredNetwork> m_expired;
+  // Stop, then Line, then Network; one per title and text across networks.
+  std::vector<BoardAlert> m_alerts;
 };
 
 std::string DebugPrint(StopBoard::Status status);
 std::string DebugPrint(BoardDeparture const & departure);
 
 StopBoard BuildStopBoard(std::vector<BoardSource> const & sources, int64_t nowUtc, UtcOffsetFn const & offset,
-                         size_t maxPerRow = 3);
+                         size_t maxPerRow = 3, std::string_view lang = {});
 }  // namespace timetable

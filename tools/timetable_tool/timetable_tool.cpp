@@ -57,17 +57,17 @@ using namespace timetable;
 
 int Usage()
 {
-  std::cerr
-      << "Usage:\n"
-         "  timetable_tool import <gtfs-or-netex.zip> <output.cmtt>\n"
-         "  timetable_tool departures <file.cmtt> <lat> <lon> <radius_m> <YYYYMMDD> <HH:MM>\n"
-         "  timetable_tool match <mwm_dir> <map_name> <file.cmtt> <output.csv>\n"
-         "  timetable_tool networks <directory.json> <map_name>\n"
-         "  timetable_tool probe <url>\n"
-         "  timetable_tool install <store_dir> <directory.json> <network_id>\n"
-         "  timetable_tool add <store_dir> <gtfs_url>\n"
-         "  timetable_tool rt-dump gtfs-rt|siri <file>\n"
-         "  timetable_tool rt-board <file.cmtt> <lat> <lon> <radius_m> gtfs-rt|siri <feed> [<YYYY-MM-DDTHH:MM:SSZ>]\n";
+  std::cerr << "Usage:\n"
+               "  timetable_tool import <gtfs-or-netex.zip> <output.cmtt>\n"
+               "  timetable_tool departures <file.cmtt> <lat> <lon> <radius_m> <YYYYMMDD> <HH:MM>\n"
+               "  timetable_tool match <mwm_dir> <map_name> <file.cmtt> <output.csv>\n"
+               "  timetable_tool networks <directory.json> <map_name>\n"
+               "  timetable_tool probe <url>\n"
+               "  timetable_tool install <store_dir> <directory.json> <network_id>\n"
+               "  timetable_tool add <store_dir> <gtfs_url>\n"
+               "  timetable_tool rt-dump gtfs-rt|siri <file>\n"
+               "  timetable_tool rt-board <file.cmtt> <lat> <lon> <radius_m> gtfs-rt|siri <feed>[,<feed>...]\n"
+               "                          [<YYYY-MM-DDTHH:MM:SSZ> [<lang>]]\n";
   return 2;
 }
 
@@ -475,7 +475,7 @@ std::optional<int64_t> ParseUtc(std::string const & text)
 }
 
 int PrintRealtimeBoard(std::string const & path, double lat, double lon, double radiusM, std::string const & spec,
-                       std::string const & feedPath, char const * instant)
+                       std::string const & feedPaths, char const * instant, std::string const & lang)
 {
   auto const feedSpec = ParseSpec(spec);
   auto const givenUtc = instant ? ParseUtc(instant) : std::nullopt;
@@ -490,22 +490,37 @@ int PrintRealtimeBoard(std::string const & path, double lat, double lon, double 
     return 1;
   }
 
-  auto feed = ReadFeed(*feedSpec, feedPath);
-  if (!feed)
-    return 1;
-  if (!givenUtc && feed->m_timestampUtc == 0)
+  std::vector<RtFeed> feeds;
+  int64_t newestUtc = 0;
+  for (auto const & feedPath : strings::Tokenize<std::string>(feedPaths, ","))
   {
-    std::cerr << "The feed has no timestamp: give the instant\n";
+    auto feed = ReadFeed(*feedSpec, feedPath);
+    if (!feed)
+      return 1;
+    newestUtc = std::max(newestUtc, feed->m_timestampUtc);
+    feeds.push_back(std::move(*feed));
+  }
+  if (!givenUtc && newestUtc == 0)
+  {
+    std::cerr << "The feeds have no timestamp: give the instant\n";
     return 1;
   }
-  int64_t const nowUtc = givenUtc.value_or(feed->m_timestampUtc);
+  int64_t const nowUtc = givenUtc.value_or(newestUtc);
 
-  auto const index = std::make_shared<RealtimeIndex const>(std::move(*feed), nowUtc);
+  std::vector<std::shared_ptr<RealtimeIndex const>> indexes;
+  size_t feedTrips = 0, feedAlerts = 0;
+  for (RtFeed & feed : feeds)
+  {
+    feedTrips += feed.m_trips.size();
+    feedAlerts += feed.m_alerts.size();
+    indexes.push_back(std::make_shared<RealtimeIndex const>(std::move(feed), nowUtc));
+  }
   SharedTripIds const shared(tt);
-  NetworkRealtime const realtime(tt, shared, {index}, nowUtc, SystemUtcOffset);
+  NetworkRealtime const realtime(tt, shared, std::move(indexes), nowUtc, SystemUtcOffset);
 
   auto const stops = StopLocator(tt).FindNear({lat, lon}, radiusM);
-  auto const board = BuildStopBoard({{"", "", &tt, stops, kAllModes, &realtime}}, nowUtc, SystemUtcOffset);
+  auto const board =
+      BuildStopBoard({{"", "", &tt, stops, kAllModes, &realtime, &realtime}}, nowUtc, SystemUtcOffset, 3, lang);
   auto const now = ToLocal(nowUtc, tt.Timezone(), SystemUtcOffset);
 
   auto const printClock = [&](int64_t utc)
@@ -533,6 +548,17 @@ int PrintRealtimeBoard(std::string const & path, double lat, double lon, double 
     std::cout << '\n';
   }
 
+  std::map<BoardAlert::Scope, size_t> alertsByScope;
+  for (auto const & alert : board.m_alerts)
+  {
+    ++alertsByScope[alert.m_scope];
+    std::cout << "alert " << DebugPrint(alert.m_scope) << ": " << alert.m_title << '\n';
+  }
+  std::cout << "alerts: " << board.m_alerts.size() << " of " << feedAlerts << " in force here";
+  for (auto const & [scope, count] : alertsByScope)
+    std::cout << ", " << DebugPrint(scope) << ' ' << count;
+  std::cout << '\n';
+
   std::set<RtTripUpdate const *> matched;
   for (int32_t day = now.m_date.ToDays() - 1; day <= now.m_date.ToDays() + 1; ++day)
   {
@@ -549,7 +575,7 @@ int PrintRealtimeBoard(std::string const & path, double lat, double lon, double 
       }
     }
   }
-  std::cout << "feed trips matched: " << matched.size() << " of " << index->Feed().m_trips.size() << '\n';
+  std::cout << "feed trips matched: " << matched.size() << " of " << feedTrips << '\n';
   return 0;
 }
 }  // namespace
@@ -572,8 +598,8 @@ int main(int argc, char ** argv)
     return AddNetwork(argv[2], argv[3]);
   if (argc == 4 && std::string(argv[1]) == "rt-dump")
     return DumpRealtime(argv[2], argv[3]);
-  if ((argc == 8 || argc == 9) && std::string(argv[1]) == "rt-board")
+  if (argc >= 8 && argc <= 10 && std::string(argv[1]) == "rt-board")
     return PrintRealtimeBoard(argv[2], std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]), argv[6], argv[7],
-                              argc == 9 ? argv[8] : nullptr);
+                              argc >= 9 ? argv[8] : nullptr, argc == 10 ? argv[9] : "");
   return Usage();
 }

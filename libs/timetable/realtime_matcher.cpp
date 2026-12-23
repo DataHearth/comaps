@@ -1,5 +1,6 @@
 #include "timetable/realtime_matcher.hpp"
 
+#include "base/assert.hpp"
 #include "base/string_utils.hpp"
 
 #include <algorithm>
@@ -142,7 +143,86 @@ RtTripUpdate const * PickJourney(Timetable const & tt, Trip const & trip,
   }
   return found;
 }
+bool InForce(RtAlert const & alert, int64_t nowUtc)
+{
+  if (alert.m_periods.empty())
+    return true;
+  return std::ranges::any_of(alert.m_periods, [nowUtc](auto const & period)
+  {
+    auto const [start, end] = period;
+    return (start == 0 || start <= nowUtc) && (end == 0 || nowUtc < end);
+  });
+}
+
+bool SameLanguage(std::string_view a, std::string_view b)
+{
+  if (a.size() < 2 || b.size() < 2)
+    return false;
+  return strings::MakeLowerCase(std::string(a.substr(0, 2))) == strings::MakeLowerCase(std::string(b.substr(0, 2)));
+}
+
+std::string Translation(std::vector<RtText> const & texts, std::string_view lang)
+{
+  RtText const * first = nullptr;
+  for (RtText const & text : texts)
+  {
+    if (text.m_text.empty())
+      continue;
+    if (SameLanguage(text.m_lang, lang))
+      return text.m_text;
+    if (!first)
+      first = &text;
+  }
+  return first ? first->m_text : std::string{};
+}
+
+BoardAlert::Scope ScopeOf(RtSelector const & selector)
+{
+  if (!selector.m_stopId.empty())
+    return BoardAlert::Scope::Stop;
+  if (!selector.m_routeId.empty() || selector.m_routeType >= 0 || !selector.m_tripRefs.empty())
+    return BoardAlert::Scope::Line;
+  return BoardAlert::Scope::Network;
+}
+
+bool SameNonEmptyRef(std::string_view a, std::string_view b)
+{
+  return !a.empty() && !b.empty() && SameRef(a, b);
+}
+
+// Routes of |modes| with a trip that calls at one of |stops|.
+std::vector<RouteIdx> RoutesAt(Timetable const & tt, std::vector<StopIdx> const & stops, Modes modes)
+{
+  std::vector<bool> seen(tt.Routes().size(), false);
+  std::vector<RouteIdx> routes;
+  for (StopIdx const stop : stops)
+  {
+    for (StopVisit const & visit : tt.VisitsOf(stop))
+    {
+      for (Trip const & trip : tt.TripsOf(visit.m_pattern))
+      {
+        if (seen[trip.m_route])
+          continue;
+        seen[trip.m_route] = true;
+        if (Has(modes, ModeOfRouteType(tt.Routes()[trip.m_route].m_type)))
+          routes.push_back(trip.m_route);
+      }
+    }
+  }
+  return routes;
+}
 }  // namespace
+
+std::string DebugPrint(BoardAlert::Scope scope)
+{
+  switch (scope)
+  {
+  case BoardAlert::Scope::Stop: return "Stop";
+  case BoardAlert::Scope::Line: return "Line";
+  case BoardAlert::Scope::Network: return "Network";
+  }
+  UNREACHABLE();
+}
 
 RealtimeIndex::RealtimeIndex(RtFeed feed, int64_t fetchedAtUtc)
   : m_feed(std::move(feed))
@@ -243,6 +323,87 @@ NetworkRealtime::Match const & NetworkRealtime::MatchOf(Date serviceDate, Patter
   if (match.m_trip)
     match.m_passages = Passages(serviceDate, trip, stops, *match.m_trip);
   return match;
+}
+
+std::vector<BoardAlert> NetworkRealtime::Alerts(std::vector<StopIdx> const & stops, Modes modes,
+                                                std::vector<BoardTrip> const & shown, std::string_view lang) const
+{
+  std::vector<BoardAlert> alerts;
+  std::optional<std::vector<RouteIdx>> routes;
+  for (auto const & feed : m_feeds)
+  {
+    for (RtAlert const & alert : feed->Feed().m_alerts)
+    {
+      if (!InForce(alert, m_nowUtc))
+        continue;
+
+      std::optional<BoardAlert::Scope> scope;
+      if (alert.m_selectors.empty())
+        scope = BoardAlert::Scope::Network;
+      for (RtSelector const & selector : alert.m_selectors)
+      {
+        if (!routes && (!selector.m_routeId.empty() || selector.m_routeType >= 0))
+          routes = RoutesAt(m_tt, stops, modes);
+        if (Holds(selector, stops, routes ? *routes : std::vector<RouteIdx>{}, shown))
+          scope = std::min(scope.value_or(BoardAlert::Scope::Network), ScopeOf(selector));
+      }
+      if (!scope)
+        continue;
+
+      BoardAlert out{{}, *scope, Translation(alert.m_title, lang), Translation(alert.m_text, lang)};
+      if (out.m_title.empty())
+        std::swap(out.m_title, out.m_text);
+      if (!out.m_title.empty())
+        alerts.push_back(std::move(out));
+    }
+  }
+  return alerts;
+}
+
+bool NetworkRealtime::Holds(RtSelector const & selector, std::vector<StopIdx> const & stops,
+                            std::vector<RouteIdx> const & routes, std::vector<BoardTrip> const & shown) const
+{
+  if (!selector.m_stopId.empty())
+  {
+    bool const atStop = std::ranges::any_of(stops, [&](StopIdx stop)
+    {
+      StopIdx const parent = m_tt.StopParent(stop);
+      return SameRef(selector.m_stopId, m_tt.StopId(stop)) ||
+             (parent != kInvalidIdx && SameRef(selector.m_stopId, m_tt.StopId(parent)));
+    });
+    if (!atStop)
+      return false;
+  }
+  if (!selector.m_routeId.empty() &&
+      !std::ranges::any_of(routes, [&](RouteIdx r) { return SameRef(selector.m_routeId, m_tt.Routes()[r].m_id); }))
+  {
+    return false;
+  }
+  if (selector.m_routeType >= 0 &&
+      !std::ranges::any_of(routes, [&](RouteIdx r) { return m_tt.Routes()[r].m_type == selector.m_routeType; }))
+  {
+    return false;
+  }
+  if (!selector.m_tripRefs.empty())
+  {
+    bool const isShown = std::ranges::any_of(shown, [&](BoardTrip const & trip)
+    {
+      auto const id = m_tt.TripId(m_tt.TripsOf(trip.m_pattern)[trip.m_tripInPattern]);
+      RtTripUpdate const * matched = MatchedTrip(trip.m_serviceDate, trip.m_pattern, trip.m_tripInPattern);
+      return std::ranges::any_of(selector.m_tripRefs, [&](std::string const & ref)
+      {
+        if (SameNonEmptyRef(ref, id))
+          return true;
+        if (!matched)
+          return false;
+        return SameNonEmptyRef(ref, matched->m_tripId) ||
+               std::ranges::any_of(matched->m_refs, [&](std::string const & r) { return SameNonEmptyRef(ref, r); });
+      });
+    });
+    if (!isShown)
+      return false;
+  }
+  return true;
 }
 
 int64_t NetworkRealtime::DayStartUtc(Date serviceDate) const

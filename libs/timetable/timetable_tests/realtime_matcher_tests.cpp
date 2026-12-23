@@ -583,4 +583,208 @@ UNIT_TEST(Matcher_MatchedTrip)
   TEST(!m.Matched("T2"), ());
   TEST(!m.Matched("T1", kDayAfter), ());
 }
+RtSelector StopSelector(std::string stopId)
+{
+  RtSelector selector;
+  selector.m_stopId = std::move(stopId);
+  return selector;
+}
+
+RtSelector RouteSelector(std::string routeId)
+{
+  RtSelector selector;
+  selector.m_routeId = std::move(routeId);
+  return selector;
+}
+
+RtSelector RouteTypeSelector(int32_t routeType)
+{
+  RtSelector selector;
+  selector.m_routeType = routeType;
+  return selector;
+}
+
+RtSelector TripSelector(std::string ref)
+{
+  RtSelector selector;
+  selector.m_tripRefs.push_back(std::move(ref));
+  return selector;
+}
+
+RtAlert Alert(std::string title, std::vector<RtSelector> selectors)
+{
+  RtAlert alert;
+  alert.m_title.push_back({"", std::move(title)});
+  alert.m_selectors = std::move(selectors);
+  return alert;
+}
+
+std::shared_ptr<RealtimeIndex const> AlertIndex(std::vector<RtAlert> alerts, std::vector<RtTripUpdate> trips = {})
+{
+  return std::make_shared<RealtimeIndex const>(RtFeed{kNow, std::move(trips), std::move(alerts)}, kNow);
+}
+
+// "title/Scope" for each alert of |stops|.
+std::vector<std::string> AlertsAt(Matcher const & m, std::vector<StopIdx> const & stops, Modes modes = kAllModes,
+                                  std::vector<BoardTrip> const & shown = {}, std::string_view lang = {})
+{
+  std::vector<std::string> out;
+  for (BoardAlert const & alert : m.m_realtime.Alerts(stops, modes, shown, lang))
+  {
+    TEST(alert.m_networkId.empty(), ());
+    out.push_back(alert.m_title + "/" + DebugPrint(alert.m_scope));
+  }
+  return out;
+}
+
+using Strings = std::vector<std::string>;
+
+BoardTrip Shown(Timetable const & tt, std::string_view tripId)
+{
+  auto const trip = Locate(tt, tripId);
+  return {kDay, trip.m_pattern, trip.m_tripInPattern};
+}
+
+UNIT_TEST(Alerts_ByStop)
+{
+  auto const tt = Network();
+  Matcher const m(tt, {AlertIndex({Alert("works", {StopSelector("B")})})});
+  TEST_EQUAL(AlertsAt(m, {kB}), Strings{"works/Stop"}, ());
+  TEST_EQUAL(AlertsAt(m, {kA, kB}), Strings{"works/Stop"}, ());
+  TEST_EQUAL(AlertsAt(m, {kA}), Strings{}, ());
+}
+
+UNIT_TEST(Alerts_ByParentStation)
+{
+  TimetableBuilder b;
+  b.SetAgency("Test", kTimezone);
+  auto const station = b.AddStop({"FR:StopArea:P", "P", {}, kInvalidIdx});
+  auto const quay = b.AddStop({"Q", "Q", {}, station});
+  auto const next = b.AddStop({"R", "R", {}, kInvalidIdx});
+  b.AddRoute({"R14", "14", "Line 14"});
+  auto const service = b.AddService("S");
+  b.AddServiceDate(service, kDay);
+  b.AddTrip("T1", "R", 0, service, {{quay, kT1Start, kT1Start, false}, {next, kT1Start + 60, kT1Start + 60, false}});
+  auto const tt = b.Build();
+
+  Matcher const m(tt, {AlertIndex({Alert("lift", {StopSelector("FR:StopArea:P")}), Alert("quay", {StopSelector("Q")}),
+                                   Alert("next", {StopSelector("R")})})});
+  TEST_EQUAL(AlertsAt(m, {quay}), (Strings{"lift/Stop", "quay/Stop"}), ());
+  TEST_EQUAL(AlertsAt(m, {next}), Strings{"next/Stop"}, ());
+}
+
+UNIT_TEST(Alerts_ByLineAtTheStop)
+{
+  auto b = EmptyNetwork();
+  auto const other = b.AddRoute({"R15", "15", "Line 15"});
+  AddTrip(b, "T1", kT1Start, {kA, kB, kC, kD});
+  AddTrip(b, "T9", kT1Start, {kC, kD}, other);
+  auto const tt = b.Build();
+  Matcher const m(tt, {AlertIndex({Alert("14", {RouteSelector("R14")}), Alert("15", {RouteSelector("R15")})})});
+  TEST_EQUAL(AlertsAt(m, {kA}), Strings{"14/Line"}, ());
+  TEST_EQUAL(AlertsAt(m, {kC}), (Strings{"14/Line", "15/Line"}), ());
+}
+
+UNIT_TEST(Alerts_ByRouteType)
+{
+  auto const tt = Network();
+  Matcher const m(tt, {AlertIndex({Alert("buses", {RouteTypeSelector(3)}), Alert("metro", {RouteTypeSelector(1)})})});
+  TEST_EQUAL(AlertsAt(m, {kA}), Strings{"buses/Line"}, ());
+}
+
+UNIT_TEST(Alerts_WholeNetwork)
+{
+  auto const tt = Network();
+  Matcher const m(tt, {AlertIndex({Alert("strike", {}), Alert("weather", {RtSelector{}})})});
+  TEST_EQUAL(AlertsAt(m, {kA}), (Strings{"strike/Network", "weather/Network"}), ());
+}
+
+UNIT_TEST(Alerts_AllSelectorFieldsMustHold)
+{
+  auto const tt = Network();
+  auto elsewhere = RouteSelector("R14");
+  elsewhere.m_stopId = "Z";
+  auto here = RouteSelector("R14");
+  here.m_stopId = "A";
+  // The most precise selector that holds gives the scope.
+  Matcher const m(tt, {AlertIndex({Alert("elsewhere", {elsewhere}), Alert("here", {RtSelector{}, here}),
+                                   Alert("line", {elsewhere, RouteSelector("R14")})})});
+  TEST_EQUAL(AlertsAt(m, {kA}), (Strings{"here/Stop", "line/Line"}), ());
+}
+
+UNIT_TEST(Alerts_TripOnlyWhenShown)
+{
+  auto const tt = Network();
+  {
+    Matcher const m(tt, {AlertIndex({Alert("T1 late", {TripSelector("T1")})})});
+    TEST_EQUAL(AlertsAt(m, {kA}, kAllModes, {Shown(tt, "T1")}), Strings{"T1 late/Line"}, ());
+    TEST_EQUAL(AlertsAt(m, {kA}, kAllModes, {Shown(tt, "T2")}), Strings{}, ());
+    TEST_EQUAL(AlertsAt(m, {kA}), Strings{}, ());
+  }
+  {
+    auto update = Update("T2", {Delay("B", 60)});
+    update.m_refs = {"849418"};
+    Matcher const m(tt, {AlertIndex({Alert("train", {TripSelector("849418")})}, {update})});
+    TEST_EQUAL(AlertsAt(m, {kA}, kAllModes, {Shown(tt, "T2")}), Strings{"train/Line"}, ());
+    TEST_EQUAL(AlertsAt(m, {kA}, kAllModes, {Shown(tt, "T1")}), Strings{}, ());
+  }
+}
+
+UNIT_TEST(Alerts_Periods)
+{
+  auto const tt = Network();
+  auto const alert = [](std::string title, std::vector<std::pair<int64_t, int64_t>> periods)
+  {
+    auto a = Alert(std::move(title), {});
+    a.m_periods = std::move(periods);
+    return a;
+  };
+  Matcher const m(tt, {AlertIndex({
+                          alert("before", {{kNow + 60, kNow + 3600}}),
+                          alert("after", {{kNow - 3600, kNow}}),
+                          alert("second", {{kNow - 7200, kNow - 3600}, {kNow - 60, kNow + 60}}),
+                          alert("none", {}),
+                          alert("open end", {{kNow - 60, 0}}),
+                          alert("open start", {{0, kNow + 1}}),
+                      })});
+  TEST_EQUAL(AlertsAt(m, {kA}), (Strings{"second/Network", "none/Network", "open end/Network", "open start/Network"}),
+             ());
+}
+
+UNIT_TEST(Alerts_Language)
+{
+  auto const tt = Network();
+  RtAlert alert;
+  alert.m_title = {{"en", "Strike"}, {"FR", "Grève"}};
+  alert.m_text = {{"en", "No metro"}, {"fr-FR", "Pas de métro"}};
+  RtAlert textOnly;
+  textOnly.m_text = {{"en", "Lift out of order"}};
+  RtAlert empty;
+  empty.m_title = {{"en", ""}};
+  Matcher const m(tt, {AlertIndex({alert, textOnly, empty})});
+
+  auto const texts = [&](std::string_view lang)
+  {
+    std::vector<std::string> out;
+    for (BoardAlert const & a : m.m_realtime.Alerts({kA}, kAllModes, {}, lang))
+      out.push_back(a.m_title + "|" + a.m_text);
+    return out;
+  };
+  TEST_EQUAL(texts("fr"), (Strings{"Grève|Pas de métro", "Lift out of order|"}), ());
+  TEST_EQUAL(texts("de"), (Strings{"Strike|No metro", "Lift out of order|"}), ());
+  TEST_EQUAL(texts(""), (Strings{"Strike|No metro", "Lift out of order|"}), ());
+}
+
+UNIT_TEST(Alerts_ModesFilterLines)
+{
+  auto b = EmptyNetwork();
+  auto const metro = b.AddRoute({"M1", "1", "Metro 1", 0xFFFFFF, 0, 1});
+  AddTrip(b, "T1", kT1Start, {kA, kB});
+  AddTrip(b, "M", kT1Start, {kA, kB}, metro);
+  auto const tt = b.Build();
+  Matcher const m(tt, {AlertIndex({Alert("bus 14", {RouteSelector("R14")}), Alert("buses", {RouteTypeSelector(3)}),
+                                   Alert("metro 1", {RouteSelector("M1")})})});
+  TEST_EQUAL(AlertsAt(m, {kA}, ModeBit(Mode::Metro)), Strings{"metro 1/Line"}, ());
+  TEST_EQUAL(AlertsAt(m, {kA}), (Strings{"bus 14/Line", "buses/Line", "metro 1/Line"}), ());
+}
 }  // namespace realtime_matcher_tests

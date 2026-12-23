@@ -22,6 +22,29 @@
 
 namespace timetable
 {
+struct BoardAlert
+{
+  enum class Scope : uint8_t
+  {
+    Stop,
+    Line,
+    Network
+  };
+  std::string m_networkId;
+  Scope m_scope = Scope::Network;
+  std::string m_title, m_text;
+};
+
+std::string DebugPrint(BoardAlert::Scope scope);
+
+// A trip departing on the board.
+struct BoardTrip
+{
+  Date m_serviceDate;
+  PatternIdx m_pattern;
+  uint32_t m_tripInPattern;
+};
+
 // A decoded feed with the lookups the board needs. Immutable; built off the gui thread.
 class RealtimeIndex
 {
@@ -83,6 +106,10 @@ public:
   RtPassage Find(Date serviceDate, PatternIdx pattern, uint32_t tripInPattern, uint32_t pos) const override;
   // The journey matched to a trip, to resolve alerts that name journeys. nullptr when none.
   RtTripUpdate const * MatchedTrip(Date serviceDate, PatternIdx pattern, uint32_t tripInPattern) const;
+  // Alerts in force at the |nowUtc| of the constructor that concern |stops|, the lines of |modes| that call there, or
+  // the trips of |shown|, each with the most precise scope that holds. In feed order; m_networkId is left empty.
+  std::vector<BoardAlert> Alerts(std::vector<StopIdx> const & stops, Modes modes, std::vector<BoardTrip> const & shown,
+                                 std::string_view lang) const;
 
   // How many trips were looked for in the feeds, the cached answers left out.
   size_t MatchSearchesForTesting() const { return m_searches; }
@@ -101,6 +128,8 @@ private:
                            RtTripUpdate const & update) const;
   RtTripUpdate const * MatchById(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern) const;
   RtTripUpdate const * MatchByCalls(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern) const;
+  bool Holds(RtSelector const & selector, std::vector<StopIdx> const & stops, std::vector<RouteIdx> const & routes,
+             std::vector<BoardTrip> const & shown) const;
   std::vector<RtPassage> Passages(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern,
                                   RtTripUpdate const & update) const;
 

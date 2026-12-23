@@ -1,9 +1,11 @@
 #include "testing/testing.hpp"
 
+#include "timetable/realtime_matcher.hpp"
 #include "timetable/stop_board.hpp"
 #include "timetable/timetable_builder.hpp"
 #include "timetable/timetable_tests_support/fake_realtime_lookup.hpp"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -223,5 +225,129 @@ UNIT_TEST(StopBoard_CarriesRealtime)
   TEST_EQUAL(board.m_rows[0].m_networkId, "B", ());
   TEST_EQUAL(board.m_rows[1].m_networkId, "M", ());
   TEST(board.m_rows[1].m_departures[0].m_cancelled, ());
+}
+RtAlert Alert(std::string title, std::string text, RtSelector selector = {})
+{
+  RtAlert alert;
+  alert.m_title.push_back({"", std::move(title)});
+  alert.m_text.push_back({"", std::move(text)});
+  alert.m_selectors.push_back(std::move(selector));
+  return alert;
+}
+
+std::vector<std::shared_ptr<RealtimeIndex const>> Alerts(std::vector<RtAlert> alerts, int64_t nowUtc)
+{
+  return {std::make_shared<RealtimeIndex const>(RtFeed{nowUtc, {}, std::move(alerts)}, nowUtc)};
+}
+
+// "network/scope/title" for each alert of |board|.
+std::vector<std::string> Describe(StopBoard const & board)
+{
+  std::vector<std::string> out;
+  for (BoardAlert const & alert : board.m_alerts)
+    out.push_back(alert.m_networkId + "/" + DebugPrint(alert.m_scope) + "/" + alert.m_title);
+  return out;
+}
+
+using Strings = std::vector<std::string>;
+
+UNIT_TEST(StopBoard_AlertsOrderAndDuplicates)
+{
+  auto const metro = Line("A", {8 * 3600});
+  auto const coach = Line("352", {8 * 3600 + 300});
+  int64_t const now = Utc({2026, 12, 20}, 7 * 3600);
+  RtSelector atX, lineA, line352;
+  atX.m_stopId = "X";
+  lineA.m_routeId = "A";
+  line352.m_routeId = "352";
+
+  SharedTripIds const metroShared(metro), coachShared(coach);
+  NetworkRealtime const metroRt(
+      metro, metroShared,
+      Alerts({Alert("strike", "all day"), Alert("slow", "works", lineA), Alert("lift", "broken", atX)}, now), now,
+      ParisOffset);
+  NetworkRealtime const coachRt(
+      coach, coachShared,
+      Alerts({Alert("detour", "via Z", line352), Alert("strike", "all day"), Alert("crowd", "event")}, now), now,
+      ParisOffset);
+
+  BoardSource metroSource{"M", "Metro", &metro, {0}};
+  metroSource.m_alertSource = &metroRt;
+  BoardSource coachSource{"C", "Coach", &coach, {0}};
+  coachSource.m_alertSource = &coachRt;
+  auto const board = BuildStopBoard({metroSource, coachSource}, now, ParisOffset);
+  TEST_EQUAL(Describe(board),
+             (Strings{"M/Stop/lift", "M/Line/slow", "C/Line/detour", "M/Network/strike", "C/Network/crowd"}), ());
+  TEST_EQUAL(board.m_alerts[0].m_text, "broken", ());
+}
+
+UNIT_TEST(StopBoard_TripAlertsFollowShownDepartures)
+{
+  auto const metro = Line("A", {8 * 3600, 8 * 3600 + 600});
+  int64_t const now = Utc({2026, 12, 20}, 7 * 3600);
+  RtSelector first, second;
+  first.m_tripRefs = {"A28800"};
+  second.m_tripRefs = {"A29400"};
+  SharedTripIds const shared(metro);
+  NetworkRealtime const rt(metro, shared, Alerts({Alert("first", "", first), Alert("second", "", second)}, now), now,
+                           ParisOffset);
+  BoardSource source{"M", "Metro", &metro, {0}};
+  source.m_alertSource = &rt;
+  TEST_EQUAL(Describe(BuildStopBoard({source}, now, ParisOffset, 1 /* maxPerRow */)), Strings{"M/Line/first"}, ());
+  TEST_EQUAL(Describe(BuildStopBoard({source}, now, ParisOffset)), (Strings{"M/Line/first", "M/Line/second"}), ());
+}
+
+UNIT_TEST(StopBoard_AlertsLanguage)
+{
+  auto const metro = Line("A", {8 * 3600});
+  int64_t const now = Utc({2026, 12, 20}, 7 * 3600);
+  RtAlert alert;
+  alert.m_title = {{"en", "Strike"}, {"fr", "Grève"}};
+  SharedTripIds const shared(metro);
+  NetworkRealtime const rt(metro, shared, Alerts({alert}, now), now, ParisOffset);
+  BoardSource source{"M", "Metro", &metro, {0}};
+  source.m_alertSource = &rt;
+  TEST_EQUAL(Describe(BuildStopBoard({source}, now, ParisOffset, 3, "fr")), Strings{"M/Network/Grève"}, ());
+}
+
+UNIT_TEST(StopBoard_ExpiredNetworkHasNoAlerts)
+{
+  auto const old = Line("O", {8 * 3600}, Days({2026, 11, 1}, {2026, 11, 30}));
+  int64_t const now = Utc({2026, 12, 20}, 6 * 3600);
+  SharedTripIds const shared(old);
+  NetworkRealtime const rt(old, shared, Alerts({Alert("strike", "all day")}, now), now, ParisOffset);
+  BoardSource source{"O", "Old", &old, {0}};
+  source.m_realtime = &rt;
+  source.m_alertSource = &rt;
+  auto const board = BuildStopBoard({source}, now, ParisOffset);
+  TEST_EQUAL(board.m_status, StopBoard::Status::Expired, ());
+  TEST(board.m_alerts.empty(), ());
+
+  // A network that has not started yet is not out of date: its alerts count.
+  auto const future = Line("F", {8 * 3600}, Days({2027, 1, 4}, {2027, 6, 30}));
+  SharedTripIds const futureShared(future);
+  NetworkRealtime const futureRt(future, futureShared, Alerts({Alert("new network", "from January")}, now), now,
+                                 ParisOffset);
+  BoardSource futureSource{"F", "Future", &future, {0}};
+  futureSource.m_alertSource = &futureRt;
+  auto const futureBoard = BuildStopBoard({futureSource}, now, ParisOffset);
+  TEST_EQUAL(futureBoard.m_status, StopBoard::Status::NoService, ());
+  TEST_EQUAL(Describe(futureBoard), Strings{"F/Network/new network"}, ());
+}
+
+UNIT_TEST(StopBoard_NoRealtimeIsUnchanged)
+{
+  auto const metro = Line("A", {8 * 3600 + 120, 8 * 3600 + 540});
+  auto const coach = Line("352", {8 * 3600 + 300});
+  int64_t const now = Utc({2026, 12, 20}, 7 * 3600);
+  auto const board = BuildStopBoard({{"L", "Coach", &coach, {0}}, {"M", "Metro", &metro, {0}}}, now, ParisOffset);
+  TEST(board.m_alerts.empty(), ());
+  TEST_EQUAL(board.m_status, StopBoard::Status::Ok, ());
+  TEST_EQUAL(board.m_rows.size(), 2, ());
+  TEST_EQUAL(board.m_rows[0].m_networkId, "M", ());
+  TEST_EQUAL(board.m_rows[0].m_departures[0], (BoardDeparture{now + 120, now + 120, false, false}), ());
+  TEST_EQUAL(board.m_rows[0].m_departures[1], (BoardDeparture{now + 540, now + 540, false, false}), ());
+  TEST_EQUAL(board.m_rows[1].m_networkId, "L", ());
+  TEST_EQUAL(board.m_rows[1].m_departures[0], (BoardDeparture{now + 300, now + 300, false, false}), ());
 }
 }  // namespace stop_board_tests
