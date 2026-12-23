@@ -118,6 +118,9 @@ private:
   // Distance that we use for look ahead to search camera on the route.
   static double constexpr kLookAheadDistanceMeters = 2000.0;
 
+  // Cameras closer to each other than this distance are one camera.
+  static double constexpr kSameCameraDistanceM = 1.0;
+
   static double constexpr kDistanceEpsilonMeters = 10.0;
   static double constexpr kDistToReduceSpeedBeforeUnknownCameraM = 150.0;
   static double constexpr kInfluenceZoneMeters = 450.0;  // Influence zone of speed camera.
@@ -136,11 +139,6 @@ private:
 
   bool SetNotificationFlags(double passedDistanceMeters, double speedMpS, SpeedCameraOnRoute const & camera);
   bool IsSpeedHigh(double distanceToCameraMeters, double speedMpS, SpeedCameraOnRoute const & camera) const;
-
-  /// \brief Returns true if we should change |m_closestCamera| to |nextCamera|. False otherwise.
-  bool NeedToUpdateClosestCamera(double passedDistanceMeters, double speedMpS, SpeedCameraOnRoute const & nextCamera);
-  bool IsHighlightedCameraExpired(double distToCameraMeters) const;
-  bool IsCameraCloseEnough(double distToCameraMeters) const;
 
   /// \brief Send stat to aloha.
   void SendNotificationStat(double passedDistanceMeters, double speedMpS, SpeedCameraOnRoute const & camera);

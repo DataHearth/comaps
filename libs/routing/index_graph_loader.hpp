@@ -41,4 +41,13 @@ uint32_t DeserializeIndexGraphNumRoads(MwmValue const & mwmValue, VehicleType ve
 
 bool ReadRoadAccessFromMwm(MwmValue const & mwmValue, VehicleType vehicleType, RoadAccess & roadAccess);
 bool ReadSpeedCamsFromMwm(MwmValue const & mwmValue, SpeedCamerasMapT & camerasMap);
+
+/// @return |cameras| in the driving order, with coefficients measured from the point where the segment is entered.
+std::vector<RouteSegment::SpeedCamera> GetCamerasAlongSegment(std::vector<RouteSegment::SpeedCamera> cameras,
+                                                              bool isForward);
+
+/// @param cameras Cameras along the whole segment of |segmentLengthM|.
+/// @return Cameras between |partStartM| and |partEndM|, with coefficients measured along this part.
+std::vector<RouteSegment::SpeedCamera> GetCamerasOnPart(std::vector<RouteSegment::SpeedCamera> cameras,
+                                                        double segmentLengthM, double partStartM, double partEndM);
 }  // namespace routing

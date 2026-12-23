@@ -14,6 +14,7 @@
 #include "base/assert.hpp"
 #include "base/string_utils.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace routing
@@ -56,14 +57,14 @@ void SpeedCameraManager::OnLocationPositionChanged(location::GpsInfo const & inf
   // Step 1. Find new cameras and cache them.
   FindCamerasOnRouteAndCache(passedDistanceMeters);
 
-  double distFromCurrentPosAndClosestCam = -1.0;
   m_speedLimitExceeded = false;
   if (m_closestCamera.IsValid())
   {
-    distFromCurrentPosAndClosestCam = m_closestCamera.m_distFromBeginMeters - passedDistanceMeters;
-    if (distFromCurrentPosAndClosestCam < -kInfluenceZoneMeters)
+    double const distFromCurrentPosAndClosestCam = m_closestCamera.m_distFromBeginMeters - passedDistanceMeters;
+    if (distFromCurrentPosAndClosestCam < 0)
     {
       m_closestCamera.Invalidate();
+      ResetNotifications();
       m_speedCamClearCallback();
     }
     else if (!m_closestCamera.NoSpeed())
@@ -73,19 +74,15 @@ void SpeedCameraManager::OnLocationPositionChanged(location::GpsInfo const & inf
   }
 
   // Step 2. Check cached cameras. Do it only after pass through closest camera.
-  if (!m_cachedSpeedCameras.empty() && distFromCurrentPosAndClosestCam < 0)
-  {
-    // Do not use reference here, because ProcessCameraWarning() can
-    // invalidate |closestSpeedCam|.
-    auto const closestSpeedCam = m_cachedSpeedCameras.front();
+  while (!m_cachedSpeedCameras.empty() && m_cachedSpeedCameras.front().m_distFromBeginMeters < passedDistanceMeters)
+    m_cachedSpeedCameras.pop();
 
-    if (NeedToUpdateClosestCamera(passedDistanceMeters, info.m_speed, closestSpeedCam))
-    {
-      m_closestCamera = closestSpeedCam;
-      ResetNotifications();
-      m_cachedSpeedCameras.pop();
-      PassClosestCameraToUI();
-    }
+  if (!m_closestCamera.IsValid() && !m_cachedSpeedCameras.empty() &&
+      m_cachedSpeedCameras.front().m_distFromBeginMeters - passedDistanceMeters < kShowCameraDistanceM)
+  {
+    m_closestCamera = m_cachedSpeedCameras.front();
+    m_cachedSpeedCameras.pop();
+    PassClosestCameraToUI();
   }
 
   if (m_closestCamera.IsValid() && SetNotificationFlags(passedDistanceMeters, info.m_speed, m_closestCamera))
@@ -187,7 +184,7 @@ void SpeedCameraManager::FindCamerasOnRouteAndCache(double passedDistanceMeters)
 
   CHECK_LESS(firstNotChecked, segments.size(), ());
 
-  double distToPrevSegment = segments[firstNotChecked].GetDistFromBeginningMeters();
+  double distToPrevSegment = segments[firstNotChecked - 1].GetDistFromBeginningMeters();
   double distFromCurPosToLatestCheckedSegmentM = distToPrevSegment - passedDistanceMeters;
 
   while (firstNotChecked < segments.size() && distFromCurPosToLatestCheckedSegmentM < kLookAheadDistanceMeters)
@@ -202,13 +199,24 @@ void SpeedCameraManager::FindCamerasOnRouteAndCache(double passedDistanceMeters)
     auto const direction = endPoint - startPoint;
 
     auto const & speedCamsVector = lastSegment.GetSpeedCams();
-    double segmentLength = m_route.lock()->GetSegLenMeters(firstNotChecked);
+    double const segmentLength = m_route.lock()->GetSegLenMeters(firstNotChecked);
 
     for (auto const & speedCam : speedCamsVector)
     {
-      segmentLength *= speedCam.m_coef;
-      m_cachedSpeedCameras.emplace(distToPrevSegment + segmentLength, speedCam.m_maxSpeedKmPH,
-                                   startPoint + direction * speedCam.m_coef);
+      double const distFromBegin = distToPrevSegment + segmentLength * speedCam.m_coef;
+
+      // A camera on a point shared by two segments belongs to both of them. The first copy is still in the queue
+      // here, because kLookAheadDistanceMeters is greater than kShowCameraDistanceM.
+      if (!m_cachedSpeedCameras.empty() &&
+          distFromBegin - m_cachedSpeedCameras.back().m_distFromBeginMeters < kSameCameraDistanceM)
+      {
+        // kNoSpeedInfo is greater than any known limit.
+        auto & maxSpeedKmH = m_cachedSpeedCameras.back().m_maxSpeedKmH;
+        maxSpeedKmH = std::min(maxSpeedKmH, speedCam.m_maxSpeedKmPH);
+        continue;
+      }
+
+      m_cachedSpeedCameras.emplace(distFromBegin, speedCam.m_maxSpeedKmPH, startPoint + direction * speedCam.m_coef);
     }
 
     distToPrevSegment = lastSegment.GetDistFromBeginningMeters();
@@ -335,31 +343,6 @@ bool SpeedCameraManager::SetNotificationFlags(double passedDistanceMeters, doubl
   }
 
   UNREACHABLE();
-}
-
-bool SpeedCameraManager::NeedToUpdateClosestCamera(double passedDistanceMeters, double speedMpS,
-                                                   SpeedCameraOnRoute const & nextCamera)
-{
-  auto const distToNewCameraMeters = nextCamera.m_distFromBeginMeters - passedDistanceMeters;
-  if (m_closestCamera.IsValid())
-  {
-    auto const distToOldCameraMeters = m_closestCamera.m_distFromBeginMeters - passedDistanceMeters;
-
-    // If we passed the previous nextCamera and the next is close enough to work with it.
-    return distToOldCameraMeters < 0 && IsCameraCloseEnough(distToNewCameraMeters);
-  }
-
-  return IsCameraCloseEnough(distToNewCameraMeters);
-}
-
-bool SpeedCameraManager::IsHighlightedCameraExpired(double distToCameraMeters) const
-{
-  return distToCameraMeters < -kInfluenceZoneMeters;
-}
-
-bool SpeedCameraManager::IsCameraCloseEnough(double distToCameraMeters) const
-{
-  return -kInfluenceZoneMeters < distToCameraMeters && distToCameraMeters < kShowCameraDistanceM;
 }
 
 void SpeedCameraManager::SendNotificationStat(double passedDistanceMeters, double speedMpS,

@@ -163,6 +163,23 @@ void PushPassedSubroutes(Checkpoints const & checkpoints, vector<Route::Subroute
   }
 }
 
+/// @param real Real segment that |segment| belongs to. They are equal when |segment| is real.
+vector<RouteSegment::SpeedCamera> GetSpeedCameras(IndexGraphStarter const & starter, Segment const & segment,
+                                                  Segment const & real)
+{
+  auto cameras = starter.GetGraph().GetSpeedCamInfo(real);
+  if (segment == real)
+    return cameras;
+
+  auto const & realStart = starter.GetPoint(real, false /* front */);
+  auto const distFromRealStartM = [&](Segment const & s, bool front)
+  { return ms::DistanceOnEarth(realStart, starter.GetPoint(s, front)); };
+
+  return GetCamerasOnPart(std::move(cameras), distFromRealStartM(real, true /* front */),
+                          distFromRealStartM(segment, false /* front */),
+                          distFromRealStartM(segment, true /* front */));
+}
+
 bool GetLastRealOrPart(IndexGraphStarter const & starter, vector<Segment> const & route, Segment & real)
 {
   for (auto rit = route.rbegin(); rit != route.rend(); ++rit)
@@ -1709,11 +1726,13 @@ RouterResultCode IndexRouter::RedressRoute(vector<Segment> const & segments, bas
 
     if (m_vehicleType == VehicleType::Car)
     {
+      Segment real = segment;
+      starter.ConvertToReal(real);
+      if (real.IsRealSegment() && !AreSpeedCamerasProhibited(real.GetMwmId()))
+        routeSegment.SetSpeedCameraInfo(GetSpeedCameras(starter, segment, real));
+
       if (segment.IsRealSegment())
       {
-        if (!AreSpeedCamerasProhibited(segment.GetMwmId()))
-          routeSegment.SetSpeedCameraInfo(worldGraph.GetSpeedCamInfo(segment));
-
         if (m_trafficStash)
           routeSegment.SetTraffic(m_trafficStash->GetSpeedGroup(segment));
 
@@ -1722,7 +1741,7 @@ RouterResultCode IndexRouter::RedressRoute(vector<Segment> const & segments, bas
     }
 
     /// @todo By VNG: I suspect that we should convert the |segment| to a real one first, and fetch
-    /// MaxSpeed, SpeedCamera, SpeedGroup, RoadTypes then, but current speed camera tests fail:
+    /// MaxSpeed, SpeedGroup, RoadTypes then, but current speed camera tests fail:
     /// speed_camera_notifications_tests.cpp
     if (!segment.IsRealSegment())
       starter.ConvertToReal(segment);

@@ -13,6 +13,7 @@
 #include "platform/location.hpp"
 #include "platform/measurement_utils.hpp"
 
+#include "geometry/distance_on_sphere.hpp"
 #include "geometry/point2d.hpp"
 
 #include "base/assert.hpp"
@@ -456,5 +457,24 @@ UNIT_TEST(SpeedCameraNotification_CameraOnMiniRoundabout)
   double const speedKmPH = 100.0;
   ChangePosition({41.201998, 69.109587}, speedKmPH, routingSession);
   TEST(!NoCameraFound(routingSession), ());
+}
+
+// The route starts, and in the second case also finishes, in the middle of the segment with the camera.
+UNIT_TEST(SpeedCameraNotification_CameraOnPartOfSegment)
+{
+  // D 632 near Toulouse, against the direction of the OSM way.
+  ms::LatLon const start(43.5495765, 1.2579206);
+  ms::LatLon const camera(43.5490008, 1.2565425);
+
+  for (auto const & finish : {ms::LatLon(43.5469105, 1.2515389), ms::LatLon(43.5489222, 1.2563544)})
+  {
+    RoutingSession routingSession;
+    InitRoutingSession(start, finish, routingSession, SpeedCameraManagerMode::Always);
+    ChangePosition(start, 50.0 /* speedKmPH */, routingSession);
+
+    TEST(!NoCameraFound(routingSession), (finish));
+    TEST_ALMOST_EQUAL_ABS(routingSession.GetSpeedCamManager().GetClosestCamForTests().m_distFromBeginMeters,
+                          ms::DistanceOnEarth(start, camera), 1.0, (finish));
+  }
 }
 }  // namespace speed_camera_notifications_tests
