@@ -12,6 +12,7 @@ import socket
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -32,6 +33,22 @@ NETEX_WEEKDAYS = {
     "Weekdays": {0, 1, 2, 3, 4}, "Weekend": {5, 6}, "Everyday": {0, 1, 2, 3, 4, 5, 6},
 }
 FEED_FORMATS = {None: "gtfs", "gtfs": "gtfs", "netex": "netex"}
+REALTIME_SPECS = ("gtfs-rt", "siri")
+SIRI_KINDS = (
+    ("estimated-timetable", re.compile(r"estimated-timetables?|siri-et\b")),
+    ("situation-exchange", re.compile(r"situation-exchange")),
+    ("general-message", re.compile(r"general-message")),
+    (None, re.compile(r"stop-monitoring|vehicle-monitoring|lines-discovery|stoppoints-discovery|check-status")),
+)
+SIRI_DELIVERIES = (
+    ("estimated-timetable", b"estimatedtimetabledelivery"),
+    ("situation-exchange", b"situationexchangedelivery"),
+    ("general-message", b"generalmessagedelivery"),
+)
+KEY_PARAMETERS = {"api-key", "apikey", "api_key", "key", "token"}
+PROBE_TIMEOUT_SECONDS = 60
+PROBE_SIZE_LIMIT = 64 << 20
+PROBE_HEAD_SIZE = 64 << 10
 
 
 class FeedError(Exception):
@@ -134,8 +151,8 @@ def select_feeds(catalogue):
     sources = catalogue["sources"]
     realtime = {}
     for s in sources:
-        if s.get("spec") == "gtfs-rt" and not s.get("skip"):
-            realtime.setdefault(s["name"], []).append(s["url"])
+        if s.get("spec") in REALTIME_SPECS and not s.get("skip"):
+            realtime.setdefault(s["name"], []).append(s)
 
     networks = {}
     for s in sources:
@@ -153,6 +170,89 @@ def select_feeds(catalogue):
             "license_url": lic.get("url") or "",
         }
     return [networks[k] for k in sorted(networks)]
+
+
+def siri_kind(title, url, final_url, head=b""):
+    """The SIRI service type, "" when nothing tells it, None for a type the app does not use."""
+    for text in (title, url, final_url):
+        text = (text or "").lower()
+        for kind, pattern in SIRI_KINDS:
+            if pattern.search(text):
+                return kind
+    head = (head or b"").lower()
+    for kind, element in SIRI_DELIVERIES:
+        if element in head:
+            return kind
+    return ""
+
+
+def feed_access(status, www_authenticate, final_url):
+    """How the app reaches the feed: ("open"|"basic"|"header"|"query", query parameter), None if unusable."""
+    if status not in (401, 403):
+        return ("open", None)
+    if status == 403:
+        return None
+    scheme = (www_authenticate or "").strip().lower()
+    if scheme.startswith("basic"):
+        return ("basic", None)
+    if scheme.startswith("key"):
+        return ("header", None)
+    for name, _ in urllib.parse.parse_qsl(urllib.parse.urlsplit(final_url or "").query, keep_blank_values=True):
+        if name.lower() in KEY_PARAMETERS:
+            return ("query", name)
+    return None
+
+
+def describe_realtime(source, probe):
+    spec = source["spec"]
+    kind = None
+    if spec == "siri":
+        kind = siri_kind(source.get("x-data-gov-fr-res-title"), source["url"], probe["final_url"], probe["head"])
+        if kind is None:
+            return None
+    access = feed_access(probe["status"], probe["www_authenticate"], probe["final_url"])
+    if access is None:
+        return None
+    # A keyed feed of unknown type is kept: its type only shows once a user's key opens it.
+    if kind == "" and access[0] == "open":
+        return None
+    feed = {"url": source["url"], "spec": spec}
+    if kind:
+        feed["kind"] = kind
+    feed["access"] = access[0]
+    if access[1] is not None:
+        feed["param"] = access[1]
+    if probe["status"] == 200 and probe["size"] is not None:
+        feed["size"] = probe["size"]
+    return feed
+
+
+def _read_counted(response):
+    head = bytearray()
+    size = 0
+    while size < PROBE_SIZE_LIMIT and (chunk := response.read(1 << 20)):
+        if len(head) < PROBE_HEAD_SIZE:
+            head += chunk[:PROBE_HEAD_SIZE - len(head)]
+        size += len(chunk)
+    return bytes(head), size
+
+
+def probe_realtime(url):
+    """GET the feed once, without any key. The only real-time function that touches the network."""
+    probe = {"status": None, "www_authenticate": None, "final_url": url, "size": None, "head": b""}
+    try:
+        with urllib.request.urlopen(_request(url), timeout=PROBE_TIMEOUT_SECONDS) as r:
+            probe.update(status=r.status, final_url=r.geturl())
+            probe["head"], probe["size"] = _read_counted(r)
+    except urllib.error.HTTPError as e:
+        probe.update(status=e.code, www_authenticate=e.headers.get("WWW-Authenticate"), final_url=e.geturl() or url)
+        try:
+            probe["head"] = e.read(PROBE_HEAD_SIZE)
+        except Exception:
+            pass
+    except Exception:  # a probe failure never stops the run
+        pass
+    return probe
 
 
 def _open_zip(source):
@@ -626,8 +726,21 @@ def main():
     polys = load_borders(args.borders)
     print(f"{len(polys)} borders loaded", file=sys.stderr)
 
+    realtime_urls = sorted({source["url"] for network in networks for source in network["realtime"]})
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        probes = dict(zip(realtime_urls, pool.map(probe_realtime, realtime_urls)))
         results = list(pool.map(lambda n: load_feed(n, cache), networks))
+
+    realtime_report = defaultdict(lambda: [0, 0])
+    for network in networks:
+        feeds = []
+        for source in network["realtime"]:
+            probe = probes[source["url"]]
+            feed = describe_realtime(source, probe)
+            realtime_report[(source["spec"], probe["status"])][0 if feed else 1] += 1
+            if feed:
+                feeds.append(feed)
+        network["realtime"] = feeds
 
     failures = {}
     out_networks = []
@@ -659,7 +772,7 @@ def main():
         })
 
     Path(args.out).write_text(
-        json.dumps({"version": 1, "networks": out_networks}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        json.dumps({"version": 2, "networks": out_networks}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
     if args.report:
         with open(args.report, "w", encoding="utf-8", newline="") as f:
@@ -672,6 +785,9 @@ def main():
           f"{len(out_networks)} written, {time.monotonic() - started:.0f}s", file=sys.stderr)
     for reason, ids in sorted(failures.items(), key=lambda kv: -len(kv[1])):
         print(f"  {len(ids):4d} {reason}", file=sys.stderr)
+    print("real-time feeds (spec, status: kept, dropped):", file=sys.stderr)
+    for (spec, status), (kept, dropped) in sorted(realtime_report.items(), key=lambda kv: (kv[0][0], kv[0][1] or 0)):
+        print(f"  {spec:7s} {status or 'no response'!s:>11s}: {kept:4d} kept, {dropped:4d} dropped", file=sys.stderr)
 
 
 if __name__ == "__main__":

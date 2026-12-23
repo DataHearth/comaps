@@ -4,13 +4,16 @@ import zipfile
 
 from build_directory import (
     attach,
+    describe_realtime,
     display_name,
+    feed_access,
     parse_poly,
     read_departures,
     read_names,
     read_netex,
     read_stops,
     select_feeds,
+    siri_kind,
 )
 
 CATALOGUE = {
@@ -61,7 +64,7 @@ class BuildDirectoryTest(unittest.TestCase):
     def test_static_and_realtime_are_paired_by_name(self):
         nets = select_feeds(CATALOGUE)
         self.assertEqual([n["id"] for n in nets], ["a", "c", "d"])
-        self.assertEqual(nets[0]["realtime"], ["https://rt/a"])
+        self.assertEqual([r["url"] for r in nets[0]["realtime"]], ["https://rt/a"])
         self.assertEqual(nets[0]["license"], "ODbL-1.0")
         self.assertEqual(nets[0]["license_url"], "https://lic/a")
         self.assertEqual((nets[2]["license"], nets[2]["license_url"]), ("", ""))
@@ -76,6 +79,114 @@ class BuildDirectoryTest(unittest.TestCase):
         nets = select_feeds(catalogue)
         self.assertEqual([(n["id"], n["format"], n["url"]) for n in nets], [("n", "netex", "https://netex/n.zip")])
         self.assertEqual([n["format"] for n in select_feeds(CATALOGUE)], ["gtfs", "netex", "gtfs"])
+
+    def test_select_feeds_pairs_siri_by_name(self):
+        catalogue = {"sources": [
+            {"name": "n", "type": "http", "url": "https://gtfs/n.zip"},
+            {"name": "n", "type": "url", "spec": "gtfs-rt", "url": "https://rt/n"},
+            {"name": "n", "type": "url", "spec": "siri", "url": "https://siri/n"},
+            {"name": "n", "type": "url", "spec": "siri", "url": "https://siri/skipped", "skip": True},
+            {"name": "n", "type": "url", "spec": "gbfs", "url": "https://gbfs/n"},
+            {"name": "other", "type": "url", "spec": "siri", "url": "https://siri/other"},
+        ]}
+        nets = select_feeds(catalogue)
+        self.assertEqual([n["id"] for n in nets], ["n"])
+        self.assertEqual([(r["spec"], r["url"]) for r in nets[0]["realtime"]],
+                         [("gtfs-rt", "https://rt/n"), ("siri", "https://siri/n")])
+
+    def test_siri_kind_reads_title_then_addresses(self):
+        self.assertEqual(siri_kind("Horaires en temps réel : API SIRI-lite estimated-timetable",
+                                   "https://www.data.gouv.fr/r/1", "https://api.cts-strasbourg.eu/v1/siri/2.0/x"),
+                         "estimated-timetable")
+        self.assertEqual(siri_kind("Horaires théoriques du réseau", "https://www.data.gouv.fr/r/2",
+                                   "https://data.grandlyon.com/siri-lite/2.0/estimated-timetables.json"),
+                         "estimated-timetable")
+        self.assertEqual(siri_kind("", "https://cdn.k118.de/siri-et/fr/cts/latest.xml",
+                                   "https://cdn.k118.de/siri-et/fr/cts/latest.xml"), "estimated-timetable")
+        self.assertEqual(siri_kind("Infos trafic : general-message", "https://www.data.gouv.fr/r/3",
+                                   "https://h/x"), "general-message")
+        self.assertEqual(siri_kind("https://proxy.transport.data.gouv.fr/resource/sncf-siri-lite-situation-exchange",
+                                   "https://proxy.transport.data.gouv.fr/resource/sncf-siri-lite-situation-exchange",
+                                   "https://proxy.transport.data.gouv.fr/resource/sncf-siri-lite-situation-exchange"),
+                         "situation-exchange")
+
+    def test_siri_kind_drops_useless_types(self):
+        for kind in ("stop-monitoring", "vehicle-monitoring", "lines-discovery", "stoppoints-discovery",
+                     "check-status"):
+            with self.subTest(kind=kind):
+                self.assertIsNone(siri_kind(f"SIRI-Lite {kind}", "https://h/f", "https://h/f"))
+                self.assertIsNone(siri_kind("", f"https://h/siri-lite/2.0/{kind}.json", "https://h/g"))
+
+    def test_siri_kind_falls_back_to_content(self):
+        url = "https://api.okina.fr/gateway/sem/realtime/siri"
+        self.assertEqual(siri_kind("Siri-lite", url, url, b'<?xml version="1.0"?><Siri><ServiceDelivery>'
+                                   b"<SituationExchangeDelivery>"), "situation-exchange")
+        self.assertEqual(siri_kind("Siri-lite", url, url, b""), "")
+        self.assertEqual(siri_kind("Siri-lite", url, url), "")
+
+    def test_feed_access_from_recorded_responses(self):
+        self.assertEqual(feed_access(401, 'Basic realm=""',
+                                     "https://api.cts-strasbourg.eu/v1/siri/2.0/estimated-timetable"),
+                         ("basic", None))
+        self.assertEqual(feed_access(401, "Key", "https://prim.iledefrance-mobilites.fr/marketplace/x"),
+                         ("header", None))
+        self.assertEqual(feed_access(401, None, "https://api.okina.fr/gateway/sem/realtime/siri?api-key=x"),
+                         ("query", "api-key"))
+        self.assertIsNone(feed_access(401, None, "https://h/f"))
+        self.assertIsNone(feed_access(403, None, "https://h/f"))
+        self.assertEqual(feed_access(200, None, "https://h/f.json?AccountKey=abc"), ("open", None))
+        self.assertIsNone(feed_access(401, None, "https://h/f.json?AccountKey=abc"))
+        for status in (404, 500, 204, None):
+            with self.subTest(status=status):
+                self.assertEqual(feed_access(status, None, "https://h/f"), ("open", None))
+
+    def test_feed_access_keeps_the_parameter_name_as_written(self):
+        self.assertEqual(feed_access(401, None, "https://h/f?format=xml&Token=x"), ("query", "Token"))
+        self.assertIsNone(feed_access(401, None, "https://h/f?my-api-key=x"))
+
+    def test_describe_realtime(self):
+        gtfs_rt = {"name": "t", "type": "url", "spec": "gtfs-rt", "url": "https://rt/t"}
+        self.assertEqual(
+            describe_realtime(gtfs_rt, {"status": 200, "www_authenticate": None, "final_url": "https://cdn/t.pb",
+                                        "size": 121000, "head": b"\x0a\x0d"}),
+            {"url": "https://rt/t", "spec": "gtfs-rt", "access": "open", "size": 121000})
+        self.assertEqual(
+            describe_realtime(gtfs_rt, {"status": 404, "www_authenticate": None, "final_url": "https://rt/t",
+                                        "size": None, "head": b""}),
+            {"url": "https://rt/t", "spec": "gtfs-rt", "access": "open"})
+        self.assertEqual(
+            describe_realtime(gtfs_rt, {"status": None, "www_authenticate": None, "final_url": "https://rt/t",
+                                        "size": None, "head": b""}),
+            {"url": "https://rt/t", "spec": "gtfs-rt", "access": "open"})
+        self.assertIsNone(
+            describe_realtime(gtfs_rt, {"status": 403, "www_authenticate": None, "final_url": "https://rt/t",
+                                        "size": None, "head": b""}))
+
+        nantes = {"name": "n", "type": "url", "spec": "siri", "x-data-gov-fr-res-title": "Siri-lite",
+                  "url": "https://proxy.transport.data.gouv.fr/resource/naolib-siri"}
+        self.assertEqual(
+            describe_realtime(nantes, {"status": 401, "www_authenticate": None,
+                                       "final_url": "https://api.okina.fr/gateway/sem/realtime/siri?api-key=x",
+                                       "size": None, "head": b'{"error": "unauthorized"}'}),
+            {"url": "https://proxy.transport.data.gouv.fr/resource/naolib-siri", "spec": "siri",
+             "access": "query", "param": "api-key"})
+        self.assertIsNone(
+            describe_realtime(nantes, {"status": 200, "www_authenticate": None, "final_url": "https://h/siri",
+                                       "size": 5000, "head": b"{}"}))
+
+        cts = {"name": "c", "type": "url", "spec": "siri",
+               "x-data-gov-fr-res-title": "Horaires en temps réel : API SIRI-lite estimated-timetable",
+               "url": "https://www.data.gouv.fr/r/cts-et"}
+        self.assertEqual(
+            describe_realtime(cts, {"status": 401, "www_authenticate": 'Basic realm=""',
+                                    "final_url": "https://api.cts-strasbourg.eu/v1/siri/2.0/estimated-timetable",
+                                    "size": None, "head": b""}),
+            {"url": "https://www.data.gouv.fr/r/cts-et", "spec": "siri", "kind": "estimated-timetable",
+             "access": "basic"})
+        self.assertIsNone(
+            describe_realtime(dict(cts, **{"x-data-gov-fr-res-title": "SIRI-lite stop-monitoring"}),
+                              {"status": 200, "www_authenticate": None, "final_url": "https://h/x",
+                               "size": 10, "head": b""}))
 
     def test_display_name_rules(self):
         self.assertEqual(display_name("x", ["Tisséo"], None), "Tisséo")
