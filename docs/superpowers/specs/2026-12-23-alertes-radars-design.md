@@ -173,9 +173,10 @@ Le cœur transmet la distance et la limite du radar à l'interface.
 
 ## Android Auto et iOS
 
-- **Android Auto** : l'alerte native de la voiture (`AppManager.showAlert`),
-  avec les mêmes informations. Elle demande le niveau 5 de l'API voiture, déjà
-  exigé par l'app.
+- **Android Auto** : le même bandeau, dessiné sur la carte de la voiture, où
+  l'app affiche déjà la limite de vitesse. L'alerte native
+  (`AppManager.showAlert`) est écartée : une fois affichée, elle ne se met pas
+  à jour, donc sa distance resterait figée.
 - **iOS** : la voix et le bip viennent du cœur partagé. Le même bandeau est
   ajouté à l'écran de navigation. Il ne se compile que par la vérification iOS
   du fork sur GitHub (`.github/workflows/ios-check.yaml`), donc après un push
