@@ -527,4 +527,329 @@ UNIT_TEST(Siri_DecodeFeedFileReadsGtfsRt)
   TEST_EQUAL(feed->m_trips.size(), 1, ());
   TEST_EQUAL(feed->m_trips[0].m_tripId, "T1", ());
 }
+
+std::string SxDocument(std::string const & situations)
+{
+  return R"(<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Siri xmlns="http://www.siri.org.uk/siri" version="2.0"><ServiceDelivery>
+<ResponseTimestamp>2026-12-23T19:08:52.427Z</ResponseTimestamp>
+<ProducerRef>PIV_SXlite</ProducerRef>
+<SituationExchangeDelivery version="2.0">
+<ResponseTimestamp>2026-12-23T19:08:52.427Z</ResponseTimestamp>
+<Situations>)" +
+         situations + "</Situations></SituationExchangeDelivery></ServiceDelivery></Siri>\n";
+}
+
+std::string const kStopSituation = R"(<PtSituationElement><CreationTime>2026-12-23T05:10:42.891Z</CreationTime>
+<ParticipantRef>CSO PGE</ParticipantRef>
+<SituationNumber>QOM:Broadcast::7106569055745246804:LOC</SituationNumber><Version>2026122305104289</Version>
+<Source><SourceType>text</SourceType></Source><Progress>published</Progress>
+<ValidityPeriod><StartTime>2026-12-23T06:10:00+01:00</StartTime><EndTime>2026-12-23T23:59:00+01:00</EndTime></ValidityPeriod>
+<UndefinedReason /><Severity>slight</Severity><ScopeType>stopPoint</ScopeType>
+<Summary xml:lang="FR">Ascenseur hors service à Saint-Dizier.</Summary>
+<Description xml:lang="FR">L'ascenseur est hors service dans la gare de Saint-Dizier.</Description>
+<Detail xml:lang="FR">&lt;p&gt;L'ascenseur est hors service …&lt;/p&gt;</Detail>
+<Consequences><Consequence><Severity>slight</Severity><Affects><StopPoints><AffectedStopPoint>
+<StopPointRef>87175000</StopPointRef></AffectedStopPoint></StopPoints></Affects></Consequence></Consequences></PtSituationElement>)";
+
+// A situation with a French summary "S" whose affects are |affects|.
+std::string SituationWithAffects(std::string const & affects)
+{
+  return R"(<PtSituationElement><SituationNumber>N1</SituationNumber><Progress>published</Progress>
+<Summary xml:lang="FR">S</Summary>)" +
+         affects + "</PtSituationElement>";
+}
+
+std::string Describe(std::vector<RtText> const & texts)
+{
+  std::string res;
+  for (auto const & text : texts)
+    res += text.m_lang + "=" + text.m_text + ";";
+  return res;
+}
+
+std::string Describe(RtSelector const & selector)
+{
+  std::string res = "route=" + selector.m_routeId + " stop=" + selector.m_stopId + " trips=";
+  for (auto const & ref : selector.m_tripRefs)
+    res += ref + ",";
+  return res + " type=" + std::to_string(selector.m_routeType);
+}
+
+std::vector<std::string> DescribeSelectors(RtAlert const & alert)
+{
+  std::vector<std::string> res;
+  for (auto const & selector : alert.m_selectors)
+    res.push_back(Describe(selector));
+  return res;
+}
+
+void CheckStopSituation(std::optional<RtFeed> const & feed)
+{
+  TEST(feed, ());
+  TEST_EQUAL(feed->m_timestampUtc, Utc(19, 8, 52), ());
+  TEST(feed->m_trips.empty(), ());
+  TEST_EQUAL(feed->m_alerts.size(), 1, ());
+  auto const & alert = feed->m_alerts[0];
+  TEST_EQUAL(alert.m_periods, (std::vector<std::pair<int64_t, int64_t>>{{Utc(5, 10), Utc(22, 59)}}), ());
+  TEST_EQUAL(DescribeSelectors(alert), std::vector<std::string>{"route= stop=87175000 trips= type=-1"}, ());
+  TEST_EQUAL(Describe(alert.m_title), "FR=Ascenseur hors service à Saint-Dizier.;", ());
+  TEST_EQUAL(Describe(alert.m_text), "FR=L'ascenseur est hors service dans la gare de Saint-Dizier.;", ());
+}
+
+UNIT_TEST(Siri_SituationForAStop)
+{
+  CheckStopSituation(DecodeSiri(SxDocument(kStopSituation)));
+}
+
+UNIT_TEST(Siri_SituationLanguages)
+{
+  auto const feed = DecodeSiri(SxDocument(R"(<PtSituationElement><SituationNumber>N1</SituationNumber>
+<Summary xml:lang="FR">Voitures &lt;b&gt;Hors&lt;/b&gt;   Quai</Summary><Summary xml:lang="EN">Coaches Off Platform</Summary>
+<Summary xml:lang="DE"> </Summary><Affects><Operators><AllOperators/></Operators></Affects></PtSituationElement>)"));
+  TEST(feed, ());
+  TEST_EQUAL(feed->m_alerts.size(), 1, ());
+  TEST_EQUAL(Describe(feed->m_alerts[0].m_title), "FR=Voitures Hors Quai;EN=Coaches Off Platform;", ());
+  TEST(feed->m_alerts[0].m_text.empty(), ());
+  TEST(feed->m_alerts[0].m_periods.empty(), ());
+}
+
+UNIT_TEST(Siri_SituationForJourneys)
+{
+  auto const feed = DecodeSiri(SxDocument(SituationWithAffects(R"(<Consequences><Consequence><Affects>
+<VehicleJourneys><AffectedVehicleJourney><VehicleJourneyRef>876366</VehicleJourneyRef>
+<Operator><OperatorRef>1187</OperatorRef></Operator><LineRef>FR:Line::L1:</LineRef>
+<TrainNumbers><TrainNumberRef>876366</TrainNumberRef></TrainNumbers>
+<Route><StopPoints><AffectedOnly>true</AffectedOnly><AffectedStopPoint><StopPointRef>87773002</StopPointRef>
+</AffectedStopPoint></StopPoints></Route></AffectedVehicleJourney>
+<AffectedVehicleJourney><FramedVehicleJourneyRef><DataFrameRef>2026-12-23</DataFrameRef>
+<DatedVehicleJourneyRef>FR:VehicleJourney::9:LOC</DatedVehicleJourneyRef></FramedVehicleJourneyRef>
+<TrainNumbers><TrainNumberRef>9</TrainNumberRef><TrainNumberRef>10</TrainNumberRef></TrainNumbers>
+</AffectedVehicleJourney></VehicleJourneys></Affects></Consequence></Consequences>)")));
+  TEST(feed, ());
+  TEST(feed->m_trips.empty(), ());
+  TEST_EQUAL(feed->m_alerts.size(), 1, ());
+  TEST_EQUAL(DescribeSelectors(feed->m_alerts[0]),
+             (std::vector<std::string>{"route= stop= trips=876366, type=-1",
+                                       "route= stop= trips=FR:VehicleJourney::9:LOC,9,10, type=-1"}),
+             ());
+}
+
+UNIT_TEST(Siri_SituationForLinesAndNetwork)
+{
+  auto const lines = DecodeSiri(SxDocument(SituationWithAffects(R"(<Affects><Networks><AffectedNetwork>
+<NetworkRef>N</NetworkRef><AffectedLine><LineRef>FR:Line::A:</LineRef>
+<Routes><AffectedRoute><StopPoints><AffectedStopPoint><StopPointRef>X</StopPointRef></AffectedStopPoint></StopPoints>
+</AffectedRoute></Routes></AffectedLine>
+<AffectedLine><LineRef>FR:Line::B:</LineRef></AffectedLine></AffectedNetwork></Networks></Affects>)")));
+  TEST(lines, ());
+  TEST_EQUAL(lines->m_alerts.size(), 1, ());
+  TEST_EQUAL(
+      DescribeSelectors(lines->m_alerts[0]),
+      (std::vector<std::string>{"route=FR:Line::A: stop= trips= type=-1", "route=FR:Line::B: stop= trips= type=-1"}),
+      ());
+
+  std::string const kWholeNetwork = "route= stop= trips= type=-1";
+  for (std::string const affects :
+       {"<Affects><Operators><AllOperators/></Operators></Affects>",
+        "<Affects><Networks><AffectedNetwork><AllLines/></AffectedNetwork></Networks></Affects>",
+        "<Affects><VehicleJourneys><AffectedVehicleJourney/></VehicleJourneys></Affects>"})
+  {
+    auto const network = DecodeSiri(SxDocument(SituationWithAffects(affects)));
+    TEST(network, (affects));
+    TEST_EQUAL(network->m_alerts.size(), 1, (affects));
+    TEST_EQUAL(DescribeSelectors(network->m_alerts[0]), std::vector<std::string>{kWholeNetwork}, (affects));
+  }
+
+  // What the app cannot read must not widen to the whole network, nor a situation that names no scope.
+  for (std::string const affects :
+       {"<Affects/>", "",
+        "<Affects><StopPlaces><AffectedStopPlace><StopPlaceRef>P</StopPlaceRef></AffectedStopPlace></StopPlaces>"
+        "</Affects>",
+        "<Affects><VehicleJourneys><AffectedVehicleJourney><JourneyName>Le train</JourneyName>"
+        "</AffectedVehicleJourney></VehicleJourneys></Affects>"})
+  {
+    auto const unreadable = DecodeSiri(SxDocument(SituationWithAffects(affects)));
+    TEST(unreadable, (affects));
+    TEST(unreadable->m_alerts.empty(), (affects));
+  }
+}
+
+UNIT_TEST(Siri_SituationsDropped)
+{
+  auto const feed = DecodeSiri(SxDocument(
+      SituationWithAffects("<Affects><Operators><AllOperators/></Operators></Affects>") +
+      R"(<PtSituationElement><Progress>closed</Progress><Summary xml:lang="FR">Fini</Summary></PtSituationElement>
+<PtSituationElement><Summary xml:lang="FR">  </Summary><Detail xml:lang="FR">Seulement le détail</Detail></PtSituationElement>
+<PtSituationElement/>)"));
+  TEST(feed, ());
+  TEST_EQUAL(feed->m_alerts.size(), 1, ());
+  TEST_EQUAL(Describe(feed->m_alerts[0].m_title), "FR=S;", ());
+
+  auto const empty = DecodeSiri(SxDocument(""));
+  TEST(empty, ());
+  TEST(empty->m_alerts.empty(), ());
+}
+
+UNIT_TEST(Siri_SituationJson)
+{
+  CheckStopSituation(DecodeSiri(R"({"Siri": {"ServiceDelivery": {
+    "ResponseTimestamp": "2026-12-23T19:08:52.427Z",
+    "SituationExchangeDelivery": [{
+      "ResponseTimestamp": "2026-12-23T19:08:52.427Z",
+      "Situations": {"PtSituationElement": [{
+        "CreationTime": "2026-12-23T05:10:42.891Z",
+        "SituationNumber": {"value": "QOM:Broadcast::7106569055745246804:LOC"},
+        "Progress": "published",
+        "ValidityPeriod": [{"StartTime": "2026-12-23T06:10:00+01:00", "EndTime": "2026-12-23T23:59:00+01:00"}],
+        "Severity": "slight",
+        "Summary": [{"value": "Ascenseur hors service à Saint-Dizier.", "lang": "FR"}],
+        "Description": [{"value": "L'ascenseur est hors service dans la gare de Saint-Dizier.", "lang": "FR"}],
+        "Detail": [{"value": "<p>L'ascenseur est hors service …</p>", "lang": "FR"}],
+        "Consequences": {"Consequence": [{"Severity": "slight", "Affects": {
+          "StopPoints": {"AffectedStopPoint": [{"StopPointRef": {"value": "87175000"}}]},
+          "VehicleJourneys": {"AffectedVehicleJourney": []}}}]}
+      }]}
+    }]
+  }}})"));
+
+  // camelCase, without the Siri wrapper.
+  CheckStopSituation(DecodeSiri(R"({
+    "responseTimestamp": "2026-12-23T19:08:52.427Z",
+    "situationExchangeDelivery": [{"situations": {"ptSituationElement": [{
+      "validityPeriod": [{"startTime": "2026-12-23T06:10:00+01:00", "endTime": "2026-12-23T23:59:00+01:00"}],
+      "summary": [{"value": "Ascenseur hors service à Saint-Dizier.", "lang": "FR"}],
+      "description": [{"value": "L'ascenseur est hors service dans la gare de Saint-Dizier.", "lang": "FR"}],
+      "affects": {"stopPoints": {"affectedStopPoint": [{"stopPointRef": {"value": "87175000"}}]}}
+    }]}}]
+  })"));
+}
+
+std::string const kTbmMessages = R"({"Siri": {"ServiceDelivery": {"Version": "2.0", "ProducerRef": "bordeaux",
+  "GeneralMessageDelivery": [{"ResponseTimestamp": "2026-12-23T19:09:56Z", "Version": "2.0", "Status": false,
+    "GeneralMessage": [
+      {"InfoMessageIdentifier": {"value": "bordeaux:InfoMessage:28357:LOC"}, "InfoMessageVersion": 1797951893,
+       "InfoChannelRef": {"value": "Perturbation"}, "ValidUntilTime": "2026-12-23T22:59:00Z",
+       "Content": {"LineRef": [{"value": "bordeaux:Line:01:LOC"}, {"value": "bordeaux:Line:16:LOC"}],
+         "StopPointRef": [],
+         "Message": [
+           {"MessageType": "shortMessage", "MessageText": {"value": "Bordeaux : Travaux rue Judaique", "lang": "fr"}},
+           {"MessageType": "longMessage",
+            "MessageText": {"value": "Du lundi 4 au\n\tvendredi 15 janvier <b>inclus</b>", "lang": "fr"}}]},
+       "formatRef": "France"},
+      {"InfoMessageIdentifier": {"value": "bordeaux:InfoMessage:2:LOC"}, "InfoChannelRef": {"value": "Information"},
+       "Content": {"LineRef": [], "StopPointRef": [{"value": "bordeaux:StopPoint:BP:9829:LOC"}],
+         "Message": [{"MessageType": "longMessage", "MessageText": {"value": "Arrêt déplacé", "lang": "fr"}}]}},
+      {"InfoChannelRef": {"value": "Commercial"},
+       "Content": {"Message": [{"MessageType": "shortMessage", "MessageText": {"value": "Promo", "lang": "fr"}}]}},
+      {"Content": {"LineRef": [], "StopPointRef": [],
+         "Message": [{"MessageType": "shortMessage", "MessageText": {"value": "Tout le réseau", "lang": "fr"}}]}}
+    ]}]}}})";
+
+void CheckTbmMessages(std::optional<RtFeed> const & feed)
+{
+  TEST(feed, ());
+  TEST_EQUAL(feed->m_timestampUtc, Utc(19, 9, 56), ());
+  TEST(feed->m_trips.empty(), ());
+  TEST_EQUAL(feed->m_alerts.size(), 3, ());
+
+  auto const & lines = feed->m_alerts[0];
+  TEST_EQUAL(lines.m_periods, (std::vector<std::pair<int64_t, int64_t>>{{0, Utc(22, 59)}}), ());
+  TEST_EQUAL(DescribeSelectors(lines),
+             (std::vector<std::string>{"route=bordeaux:Line:01:LOC stop= trips= type=-1",
+                                       "route=bordeaux:Line:16:LOC stop= trips= type=-1"}),
+             ());
+  TEST_EQUAL(Describe(lines.m_title), "fr=Bordeaux : Travaux rue Judaique;", ());
+  TEST_EQUAL(Describe(lines.m_text), "fr=Du lundi 4 au vendredi 15 janvier inclus;", ());
+
+  auto const & stop = feed->m_alerts[1];
+  TEST(stop.m_periods.empty(), ());
+  TEST_EQUAL(DescribeSelectors(stop),
+             std::vector<std::string>{"route= stop=bordeaux:StopPoint:BP:9829:LOC trips= type=-1"}, ());
+  TEST_EQUAL(Describe(stop.m_title), "fr=Arrêt déplacé;", ());
+  TEST(stop.m_text.empty(), ());
+
+  auto const & network = feed->m_alerts[2];
+  TEST_EQUAL(DescribeSelectors(network), std::vector<std::string>{"route= stop= trips= type=-1"}, ());
+  TEST_EQUAL(Describe(network.m_title), "fr=Tout le réseau;", ());
+}
+
+UNIT_TEST(Siri_GeneralMessageJson)
+{
+  CheckTbmMessages(DecodeSiri(kTbmMessages));
+}
+
+UNIT_TEST(Siri_GeneralMessageXml)
+{
+  std::string const xml = R"(<?xml version="1.0" encoding="UTF-8"?>
+<Siri xmlns="http://www.siri.org.uk/siri" version="2.0"><ServiceDelivery>
+<ResponseTimestamp>2026-12-23T19:09:56Z</ResponseTimestamp>
+<GeneralMessageDelivery version="2.0"><ResponseTimestamp>2026-12-23T19:09:56Z</ResponseTimestamp>
+<InfoMessage formatRef="France"><InfoMessageIdentifier>bordeaux:InfoMessage:28357:LOC</InfoMessageIdentifier>
+<InfoChannelRef>Perturbation</InfoChannelRef><ValidUntilTime>2026-12-23T22:59:00Z</ValidUntilTime>
+<Content><LineRef>bordeaux:Line:01:LOC</LineRef><LineRef>bordeaux:Line:16:LOC</LineRef>
+<Message><MessageType>shortMessage</MessageType><MessageText xml:lang="fr">Bordeaux : Travaux rue Judaique</MessageText></Message>
+<Message><MessageType>longMessage</MessageType><MessageText xml:lang="fr">Du lundi 4 au
+	vendredi 15 janvier &lt;b&gt;inclus&lt;/b&gt;</MessageText></Message></Content></InfoMessage>
+<GeneralMessage><InfoChannelRef>Information</InfoChannelRef>
+<Content><StopPointRef>bordeaux:StopPoint:BP:9829:LOC</StopPointRef>
+<Message><MessageType>longMessage</MessageType><MessageText xml:lang="fr">Arrêt déplacé</MessageText></Message>
+</Content></GeneralMessage>
+<InfoMessage><InfoChannelRef>Commercial</InfoChannelRef><Content><Message><MessageType>shortMessage</MessageType>
+<MessageText xml:lang="fr">Promo</MessageText></Message></Content></InfoMessage>
+<InfoMessage><Content><Message><MessageType>shortMessage</MessageType>
+<MessageText xml:lang="fr">Tout le réseau</MessageText></Message></Content></InfoMessage>
+</GeneralMessageDelivery></ServiceDelivery></Siri>
+)";
+  CheckTbmMessages(DecodeSiri(xml));
+}
+
+UNIT_TEST(Siri_GeneralMessageChannels)
+{
+  auto const message = [](std::string const & channel)
+  {
+    return R"({"GeneralMessageDelivery": [{"GeneralMessage": [{)" + channel +
+           R"("Content": {"Message": [{"MessageType": "shortMessage", "MessageText": {"value": "M"}}]}}]}]})";
+  };
+  auto const count = [&message](std::string const & channel)
+  {
+    auto const feed = DecodeSiri(message(channel));
+    TEST(feed, (channel));
+    return feed->m_alerts.size();
+  };
+  TEST_EQUAL(count(R"("InfoChannelRef": {"value": "Perturbation"},)"), 1, ());
+  TEST_EQUAL(count(R"("InfoChannelRef": {"value": "Information"},)"), 1, ());
+  TEST_EQUAL(count(""), 1, ());
+  TEST_EQUAL(count(R"("InfoChannelRef": {"value": "Commercial"},)"), 0, ());
+
+  auto const feed = DecodeSiri(message(""));
+  TEST_EQUAL(Describe(feed->m_alerts[0].m_title), "=M;", ());
+}
+
+UNIT_TEST(Siri_MixedDeliveries)
+{
+  std::string const xml = R"(<?xml version="1.0" encoding="UTF-8"?>
+<Siri xmlns="http://www.siri.org.uk/siri" version="2.0"><ServiceDelivery>
+<ResponseTimestamp>2026-12-23T18:44:53.422Z</ResponseTimestamp>
+<EstimatedTimetableDelivery version="2.0"><EstimatedJourneyVersionFrame>)" +
+                          kJourney + R"(</EstimatedJourneyVersionFrame></EstimatedTimetableDelivery>
+<SituationExchangeDelivery version="2.0"><Situations>)" +
+                          kStopSituation + R"(</Situations></SituationExchangeDelivery>
+</ServiceDelivery></Siri>)";
+  auto const feed = DecodeSiri(xml);
+  TEST(feed, ());
+  TEST_EQUAL(feed->m_trips.size(), 1, ());
+  TEST_EQUAL(feed->m_trips[0].m_tripId, "FR:VehicleJourney::8494:LOC", ());
+  TEST_EQUAL(feed->m_trips[0].m_stops.size(), 2, ());
+  TEST_EQUAL(feed->m_alerts.size(), 1, ());
+  TEST_EQUAL(DescribeSelectors(feed->m_alerts[0]), std::vector<std::string>{"route= stop=87175000 trips= type=-1"}, ());
+}
+
+UNIT_TEST(Siri_SituationFileMatchesString)
+{
+  std::string const xml = SxDocument(kStopSituation);
+  std::string const path = WriteTmpFile("siri_sx_test.xml", xml);
+  SCOPE_GUARD(removeFile, [&path] { base::DeleteFileX(path); });
+  CheckStopSituation(DecodeSiriFile(path));
+}
 }  // namespace siri_decoder_tests
