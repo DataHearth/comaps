@@ -612,6 +612,8 @@ UNIT_TEST(TransitFeatureModes_FromOsmTypes)
              ModeBit(Mode::Metro) | ModeBit(Mode::Bus), ());
   TEST_EQUAL(modesOf({{"amenity", "cafe"}}), timetable::kAllModes, ());
   TEST_EQUAL(modesOf({{"aerialway", "station"}}), ModeBit(Mode::AerialLift), ());
+  TEST_EQUAL(modesOf({{"railway", "subway_entrance"}}), ModeBit(Mode::Metro), ());
+  TEST_EQUAL(modesOf({{"railway", "subway_entrance", "paris"}}), ModeBit(Mode::Metro), ());
 }
 
 UNIT_TEST(TransitFeatureModes_TransitPlace)
@@ -627,6 +629,8 @@ UNIT_TEST(TransitFeatureModes_TransitPlace)
   TEST_EQUAL(placeOf({"railway", "station", "subway"}), TransitPlace::Station, ());
   TEST_EQUAL(placeOf({"building", "train_station"}), TransitPlace::Station, ());
   TEST_EQUAL(placeOf({"aerialway", "station"}), TransitPlace::Station, ());
+  TEST_EQUAL(placeOf({"railway", "subway_entrance"}), TransitPlace::Station, ());
+  TEST_EQUAL(placeOf({"railway", "subway_entrance", "paris"}), TransitPlace::Station, ());
   TEST_EQUAL(placeOf({"highway", "bus_stop"}), TransitPlace::Stop, ());
   TEST_EQUAL(placeOf({"railway", "tram_stop"}), TransitPlace::Stop, ());
   TEST_EQUAL(placeOf({"amenity", "cafe"}), TransitPlace::None, ());

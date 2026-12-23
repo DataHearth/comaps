@@ -6,6 +6,7 @@
 
 #include "base/assert.hpp"
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -22,10 +23,17 @@ std::string DebugPrint(TransitPlace place)
 
 TransitPlace TransitPlaceOf(feature::TypesHolder const & types)
 {
+  // An entrance takes the departures of its station, whose platforms lie some way off.
   static uint32_t const kAerialwayStation = classif().GetTypeByPath({"aerialway", "station"});
+  static uint32_t const kSubwayEntrance = classif().GetTypeByPath({"railway", "subway_entrance"});
+  bool const otherStation = std::ranges::any_of(types, [](uint32_t type)
+  {
+    uint32_t const twoLevels = ftype::Trunc(type, 2);
+    return twoLevels == kAerialwayStation || twoLevels == kSubwayEntrance;
+  });
 
   // IsRailwayStationChecker compares types truncated to two levels, so it also covers railway-station-subway.
-  if (ftypes::IsRailwayStationChecker::Instance()(types) || types.Has(kAerialwayStation))
+  if (otherStation || ftypes::IsRailwayStationChecker::Instance()(types))
     return TransitPlace::Station;
   if (ftypes::IsPublicTransportStopChecker::Instance()(types))
     return TransitPlace::Stop;
@@ -57,6 +65,7 @@ timetable::Modes TransitModesOf(feature::TypesHolder const & types)
         {c.GetTypeByPath({"amenity", "bus_station"}), ModeBit(Mode::Bus)},
         {c.GetTypeByPath({"amenity", "ferry_terminal"}), ModeBit(Mode::Ferry)},
         {c.GetTypeByPath({"aerialway", "station"}), ModeBit(Mode::AerialLift)},
+        {c.GetTypeByPath({"railway", "subway_entrance"}), ModeBit(Mode::Metro)},
     };
   }();
 
