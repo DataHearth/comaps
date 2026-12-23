@@ -15,6 +15,7 @@
 namespace
 {
 uint64_t constexpr kTransitSecondsPerDay = 24 * 60 * 60;
+size_t constexpr kBoardDeparturesPerRow = 3;
 // Measured on Tisséo and liO with timetable_tool match.
 double constexpr kStationRadiusM = 150.0;
 // A main-line station spans several hundred metres, and a feed may place it at the far end of its platforms.
@@ -35,10 +36,13 @@ void SortByName(std::vector<TransitNetworksManager::Item> & items)
 }  // namespace
 
 TransitNetworksManager::TransitNetworksManager(std::string storeDir, std::string const & directoryJson,
-                                               timetable::Fetcher & fetcher, LocalMapsFn localMaps)
+                                               timetable::Fetcher & fetcher, LocalMapsFn localMaps,
+                                               timetable::RealtimeFetcher & realtimeFetcher, TransitRealtime::Env env)
   : m_localMaps(std::move(localMaps))
-  , m_worker(std::make_shared<Worker>(std::move(storeDir), fetcher))
+  , m_worker(std::make_shared<Worker>(storeDir, fetcher))
   , m_installed(m_worker->m_store.Installed())
+  , m_nowUtc(env.m_nowUtc)
+  , m_realtime(std::move(storeDir), realtimeFetcher, std::move(env), [this] { Notify(); })
 {
   if (!m_directory.Load(directoryJson))
     LOG(LWARNING, ("Unusable transit network directory; only networks added by address will work"));
@@ -78,6 +82,15 @@ std::vector<TransitNetworksManager::Item> TransitNetworksManager::GetItems() con
     item.m_state = it->second.m_state;
     item.m_lastStatus = it->second.m_lastStatus;
   };
+  auto const setRealtimeKeys = [this](Item & item)
+  {
+    std::set<timetable::RealtimeFeed::Access> closed;
+    for (auto const & feed : RealtimeFeedsOf(item.m_info))
+      if (feed.m_access != timetable::RealtimeFeed::Access::Open)
+        closed.insert(feed.m_access);
+    for (auto const access : closed)
+      item.m_realtimeKeys.push_back({access, m_realtime.GetKeyState(item.m_info.m_id, access)});
+  };
 
   std::vector<Item> installed;
   for (auto const & network : m_installed)
@@ -94,6 +107,7 @@ std::vector<TransitNetworksManager::Item> TransitNetworksManager::GetItems() con
     item.m_expired = network.m_validTo != timetable::Date{} && network.m_validTo < today;
     setLocalMaps(item);
     applyStatus(item);
+    setRealtimeKeys(item);
     installed.push_back(std::move(item));
   }
 
@@ -108,6 +122,7 @@ std::vector<TransitNetworksManager::Item> TransitNetworksManager::GetItems() con
     item.m_suggested = suggested;
     setLocalMaps(item);
     applyStatus(item);
+    setRealtimeKeys(item);
     others.push_back(std::move(item));
   };
   for (auto const * info : suggestions)
@@ -134,26 +149,66 @@ bool TransitNetworksManager::HasSuggestionsFor(std::string const & mapName) cons
 }
 
 TransitNetworksManager::Board TransitNetworksManager::GetBoard(MapStop const & stop, int64_t nowUtc,
-                                                               timetable::UtcOffsetFn const & offset) const
+                                                               timetable::UtcOffsetFn const & offset,
+                                                               std::string_view lang) const
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  Board board;
+  // The sources point to them.
+  std::vector<std::unique_ptr<timetable::NetworkRealtime>> realtime;
   std::vector<timetable::BoardSource> sources;
-  for (auto const & network : m_loaded->m_networks)
+  for (auto & [network, stops] : SourcesAt(stop))
   {
-    auto const & locator = network.m_timetable->m_locator;
-    auto const & tt = network.m_timetable->m_timetable;
-    auto stops = stop.m_station
-                   ? locator.FindForMapObject(stop.m_pos, stop.m_name, kStationRadiusM, kStationSameNameRadiusM)
-                   : locator.FindForMapObject(stop.m_pos, stop.m_name, kAnyNameRadiusM, kSameNameRadiusM);
-    std::erase_if(stops, [&](timetable::StopIdx s) { return (tt.StopModes(s) & stop.m_modes) == 0; });
-    if (!stops.empty())
-      sources.push_back({network.m_id, network.m_name, &tt, std::move(stops), stop.m_modes});
+    timetable::BoardSource source{network->m_id, network->m_name, &network->m_timetable->m_timetable, std::move(stops),
+                                  stop.m_modes};
+    auto const * installed = FindInstalled(network->m_id);
+    if (installed && !IsExpired(network->m_id, nowUtc))
+    {
+      auto state = m_realtime.Get({network->m_id, RealtimeFeedsOf(installed->m_info)});
+      if (!state.m_fresh.empty())
+      {
+        realtime.push_back(std::make_unique<timetable::NetworkRealtime>(network->m_timetable->m_timetable,
+                                                                        network->m_timetable->m_sharedTrips,
+                                                                        std::move(state.m_fresh), nowUtc, offset));
+        source.m_realtime = realtime.back().get();
+        source.m_alertSource = realtime.back().get();
+      }
+      board.m_manualRefresh = board.m_manualRefresh || state.m_manual;
+      if (state.m_manualAtUtc != 0 && (board.m_realtimeAtUtc == 0 || state.m_manualAtUtc < board.m_realtimeAtUtc))
+        board.m_realtimeAtUtc = state.m_manualAtUtc;
+    }
+    sources.push_back(std::move(source));
   }
 
-  Board board;
-  board.m_board = timetable::BuildStopBoard(sources, nowUtc, offset);
+  board.m_board = timetable::BuildStopBoard(sources, nowUtc, offset, kBoardDeparturesPerRow, lang);
   board.m_suggestInstall = sources.empty() && HasSuggestionsFor(stop.m_map);
   return board;
+}
+
+void TransitNetworksManager::SetRealtimePolicy(bool enabled, bool saveData)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  m_realtime.SetPolicy({enabled, saveData});
+}
+
+void TransitNetworksManager::SetRealtimeKey(std::string const & id, timetable::RealtimeFeed::Access access,
+                                            std::string const & user, std::string const & secret)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  m_realtime.SetKey(id, access, {user, secret});
+}
+
+void TransitNetworksManager::WatchStop(std::optional<MapStop> const & stop)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  m_watchedStop = stop;
+  UpdateWatch();
+}
+
+void TransitNetworksManager::RefreshRealtime()
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  m_realtime.RefreshNow();
 }
 
 void TransitNetworksManager::Install(std::string const & id)
@@ -324,6 +379,7 @@ size_t TransitNetworksManager::CheckUpdatesSync()
     PostToGui([this, installed = m_worker->m_store.Installed()]() mutable
     {
       m_installed = std::move(installed);
+      UpdateWatch();
       Notify();
     });
   }
@@ -349,6 +405,57 @@ timetable::InstalledNetwork const * TransitNetworksManager::FindInstalled(std::s
   auto const it = std::find_if(m_installed.begin(), m_installed.end(),
                                [&id](auto const & network) { return network.m_info.m_id == id; });
   return it == m_installed.end() ? nullptr : &*it;
+}
+
+std::vector<timetable::RealtimeFeed> const & TransitNetworksManager::RealtimeFeedsOf(
+    timetable::NetworkInfo const & info) const
+{
+  auto const * listed = m_directory.Find(info.m_id);
+  return listed ? listed->m_realtime : info.m_realtime;
+}
+
+bool TransitNetworksManager::IsExpired(std::string const & id, int64_t nowUtc) const
+{
+  auto const * installed = FindInstalled(id);
+  auto const today = timetable::Date::FromDays(static_cast<int32_t>(nowUtc / kTransitSecondsPerDay));
+  return installed && installed->m_validTo != timetable::Date{} && installed->m_validTo < today;
+}
+
+std::vector<TransitNetworksManager::StopSource> TransitNetworksManager::SourcesAt(MapStop const & stop) const
+{
+  std::vector<StopSource> sources;
+  for (auto const & network : m_loaded->m_networks)
+  {
+    auto const & locator = network.m_timetable->m_locator;
+    auto const & tt = network.m_timetable->m_timetable;
+    auto stops = stop.m_station
+                   ? locator.FindForMapObject(stop.m_pos, stop.m_name, kStationRadiusM, kStationSameNameRadiusM)
+                   : locator.FindForMapObject(stop.m_pos, stop.m_name, kAnyNameRadiusM, kSameNameRadiusM);
+    std::erase_if(stops, [&](timetable::StopIdx s) { return (tt.StopModes(s) & stop.m_modes) == 0; });
+    if (!stops.empty())
+      sources.push_back({&network, std::move(stops)});
+  }
+  return sources;
+}
+
+void TransitNetworksManager::UpdateWatch()
+{
+  std::vector<TransitRealtime::Watched> watched;
+  if (m_watchedStop)
+  {
+    auto const nowUtc = m_nowUtc();
+    for (auto const & source : SourcesAt(*m_watchedStop))
+    {
+      auto const & id = source.m_network->m_id;
+      auto const * installed = FindInstalled(id);
+      if (!installed || IsExpired(id, nowUtc))
+        continue;
+      auto const & feeds = RealtimeFeedsOf(installed->m_info);
+      if (!feeds.empty())
+        watched.push_back({id, feeds});
+    }
+  }
+  m_realtime.Watch(std::move(watched));
 }
 
 void TransitNetworksManager::Run(std::string const & id, bool replacesTimetable, Operation operation)
@@ -426,6 +533,7 @@ void TransitNetworksManager::LoadTimetables()
   PostToGui([this, loaded = std::shared_ptr<Loaded const>(std::move(loaded))]() mutable
   {
     m_loaded = std::move(loaded);
+    UpdateWatch();
     Notify();
   });
 }
@@ -449,6 +557,7 @@ void TransitNetworksManager::OnFinished(std::string const & id, timetable::Insta
                                         std::vector<timetable::InstalledNetwork> installed)
 {
   m_installed = std::move(installed);
+  UpdateWatch();
   bool const success = IsSuccess(status);
   if (success)
     m_customRequests.erase(id);

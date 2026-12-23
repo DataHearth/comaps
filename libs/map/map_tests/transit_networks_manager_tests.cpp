@@ -6,8 +6,12 @@
 #include "timetable/date.hpp"
 #include "timetable/network_directory.hpp"
 #include "timetable/network_store.hpp"
+#include "timetable/realtime_feed.hpp"
+#include "timetable/realtime_policy.hpp"
 #include "timetable/timetable_tests_support/fake_fetcher.hpp"
+#include "timetable/timetable_tests_support/fake_realtime_fetcher.hpp"
 #include "timetable/timetable_tests_support/gtfs_feed.hpp"
+#include "timetable/timetable_tests_support/realtime_bytes.hpp"
 #include "timetable/transit_mode.hpp"
 
 #include "indexer/classificator.hpp"
@@ -22,6 +26,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -31,6 +36,7 @@ namespace transit_networks_manager_tests
 using timetable::Date;
 using timetable::InstallStatus;
 using timetable::tests_support::FakeFetcher;
+using timetable::tests_support::FakeRealtimeFetcher;
 using State = TransitNetworksManager::State;
 using Item = TransitNetworksManager::Item;
 using Maps = std::vector<std::string>;
@@ -48,6 +54,16 @@ char const * const kDirectoryJson = R"({
      "realtime": [], "license": "etalab-2.0", "license_url": "", "maps": ["HG", "Tarn"]}
   ]
 })";
+
+// The real clock, like the manager; the timer never fires, and each test drives the refreshes it needs.
+TransitRealtime::Env RealtimeEnv(timetable::Connection const * connection = nullptr)
+{
+  TransitRealtime::Env env;
+  env.m_nowUtc = [] { return static_cast<int64_t>(base::SecondsSinceEpoch()); };
+  env.m_connection = [connection] { return connection ? *connection : timetable::Connection::Wifi; };
+  env.m_runLater = [](uint32_t, std::function<void()>) {};
+  return env;
+}
 
 Date Today()
 {
@@ -138,9 +154,11 @@ UNIT_TEST(TransitNetworksManager_ListsSuggestionsForLocalMaps)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   Maps maps = {"HG"};
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
 
   auto const items = manager.GetItems();
   TEST_EQUAL(items.size(), 2, ());
@@ -170,13 +188,15 @@ UNIT_TEST(TransitNetworksManager_InstallReportsStates)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   Date const validTo = Date::FromDays(Today().ToDays() + 60);
   fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
   Maps maps = {"HG"};
   std::vector<State> seen;
   std::vector<std::thread::id> listenerThreads;
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
 
   manager.SetListener([&]
   {
@@ -220,11 +240,13 @@ UNIT_TEST(TransitNetworksManager_FailureKeepsItemAndStatus)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
   fetcher.m_downloadFails = true;
   Maps maps = {"HG"};
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
 
   manager.Install("tisseo");
   WaitForIdle(manager, "tisseo");
@@ -253,11 +275,13 @@ UNIT_TEST(TransitNetworksManager_Rename)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
   Maps maps = {"HG"};
   Platform::ThreadRunner runner;
   {
-    TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+    TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                   RealtimeEnv());
     // Not installed: nothing to rename.
     manager.Rename("tisseo", "Métro");
     TEST_EQUAL(FindItem(manager.GetItems(), "tisseo")->m_state, State::NotInstalled, ());
@@ -270,7 +294,8 @@ UNIT_TEST(TransitNetworksManager_Rename)
     TEST_EQUAL(item->m_info.m_name, "Métro", ());
     TEST_EQUAL(item->m_state, State::Installed, ());
   }
-  TransitNetworksManager reloaded(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager reloaded(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                  RealtimeEnv());
   TEST_EQUAL(FindItem(reloaded.GetItems(), "tisseo")->m_info.m_name, "Métro", ());
   reloaded.Rename("tisseo", "");
   WaitForIdle(reloaded, "tisseo");
@@ -281,11 +306,13 @@ UNIT_TEST(TransitNetworksManager_FailedUpdateKeepsInstalledNetwork)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   Date const validTo = Date::FromDays(Today().ToDays() + 60);
   fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
   Maps maps = {"HG"};
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
 
   {
     auto const * item = FindItem(manager.GetItems(), "tisseo");
@@ -325,10 +352,12 @@ UNIT_TEST(TransitNetworksManager_InstalledNetworkStaysWhenMapIsGone)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
   Maps maps = {"HG"};
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
 
   manager.Install("tisseo");
   WaitForIdle(manager, "tisseo");
@@ -352,6 +381,7 @@ UNIT_TEST(TransitNetworksManager_CheckUpdatesSync)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   Date const validTo = Date::FromDays(Today().ToDays() + 60);
   fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
   fetcher.m_remotes[kLioUrl] = {ws.Feed("lio", validTo), "etag:1"};
@@ -370,7 +400,8 @@ UNIT_TEST(TransitNetworksManager_CheckUpdatesSync)
 
   Maps maps = {"HG"};
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
 
   size_t updated = 0;
   std::thread([&] { updated = manager.CheckUpdatesSync(); }).join();
@@ -394,11 +425,13 @@ UNIT_TEST(TransitNetworksManager_AddCustom)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   std::string const customUrl = "https://example.org/custom.zip";
   fetcher.m_remotes[customUrl] = {ws.Feed("custom", Date{2026, 12, 15}), "etag:1"};
   Maps maps;
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
 
   std::string const badId = timetable::CustomNetworkId("ftp://x");
   manager.AddCustom("ftp://x");
@@ -430,6 +463,7 @@ UNIT_TEST(TransitNetworksManager_MapDeletionRemovesItsNetworks)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   std::string const customUrl = "https://example.org/custom.zip";
   auto const validTo = Date::FromDays(Today().ToDays() + 60);
   fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
@@ -437,7 +471,8 @@ UNIT_TEST(TransitNetworksManager_MapDeletionRemovesItsNetworks)
   fetcher.m_remotes[customUrl] = {ws.Feed("custom", validTo), "etag:1"};
   Maps maps = {"HG", "Tarn"};
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
 
   std::string const customId = timetable::CustomNetworkId(customUrl);
   manager.Install("tisseo");
@@ -518,10 +553,12 @@ UNIT_TEST(TransitNetworksManager_BoardAtMapStop)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
   Maps maps = {"HG"};
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
 
   manager.Install("tisseo");
   WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status != BoardStatus::NoNetwork; });
@@ -560,10 +597,12 @@ UNIT_TEST(TransitNetworksManager_BoardShowsTheModesOfTheMapObject)
       "TM,07:00:00,07:00:00,M,1\nTM,07:10:00,07:10:00,Z,2\n"
       "TB,07:05:00,07:05:00,B,1\nTB,07:20:00,07:20:00,Z,2\n";
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   fetcher.m_remotes[kTisseoUrl] = {ws.Zip("modes", files), "etag:1"};
   Maps maps = {"HG"};
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
   manager.Install("tisseo");
 
   auto const routesAt = [&](ms::LatLon pos, bool station, timetable::Modes modes)
@@ -604,10 +643,12 @@ UNIT_TEST(TransitNetworksManager_StationFindsItsNamesakeFurtherAway)
       "TO,07:00:00,07:00:00,O,1\nTO,07:10:00,07:10:00,Z,2\n"
       "TF,07:00:00,07:00:00,F,1\nTF,07:10:00,07:10:00,Z,2\n";
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   fetcher.m_remotes[kTisseoUrl] = {ws.Zip("namesake", files), "etag:1"};
   Maps maps = {"HG"};
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
   manager.Install("tisseo");
 
   auto const routesAtStation = [&]
@@ -682,10 +723,12 @@ UNIT_TEST(TransitNetworksManager_BoardFollowsInstalledNetworks)
 {
   Workspace ws;
   FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
   fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
   Maps maps = {"HG"};
   Platform::ThreadRunner runner;
-  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; });
+  TransitNetworksManager manager(ws.StoreDir(), kDirectoryJson, fetcher, [&maps] { return maps; }, rtFetcher,
+                                 RealtimeEnv());
 
   auto const firstDeparture = [](Board const & board)
   { return board.m_board.m_rows.empty() ? 0 : board.m_board.m_rows[0].m_departures[0].m_timeUtc; };
@@ -705,5 +748,282 @@ UNIT_TEST(TransitNetworksManager_BoardFollowsInstalledNetworks)
   TEST_EQUAL(firstDeparture(BoardAtA(manager)), TodayAt(8 * 3600), ());
   WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::NoNetwork; });
   TEST(BoardAtA(manager).m_board.m_rows.empty(), ());
+}
+
+using timetable::RealtimeFeed;
+using timetable::tests_support::Field;
+using KeyState = TransitRealtime::KeyState;
+
+std::string const kTisseoRtUrl = "https://rt.example.org/tisseo.pb";
+std::string const kLioRtUrl = "https://rt.example.org/lio.pb";
+
+// kDirectoryJson where each network has one GTFS-RT feed, described by the rest of its JSON object.
+std::string RealtimeDirectoryJson(std::string const & tisseoFeed, std::string const & lioFeed = R"("access": "open")")
+{
+  return R"({
+  "version": 2,
+  "networks": [
+    {"id": "tisseo", "name": "Tisséo", "format": "gtfs", "url": "https://example.org/tisseo.zip",
+     "realtime": [{"url": "https://rt.example.org/tisseo.pb", "spec": "gtfs-rt", )" +
+         tisseoFeed + R"(}], "license": "ODbL-1.0", "license_url": "", "maps": ["HG"]},
+    {"id": "lio", "name": "liO", "format": "gtfs", "url": "https://example.org/lio.zip",
+     "realtime": [{"url": "https://rt.example.org/lio.pb", "spec": "gtfs-rt", )" +
+         lioFeed + R"(}], "license": "etalab-2.0", "license_url": "", "maps": ["HG", "Tarn"]}
+  ]
+})";
+}
+
+// A GTFS-RT feed without timestamp that delays T1 by two minutes at A.
+std::string DelayFeed()
+{
+  auto const stop = Field(4, "A") + Field(3, Field(1, uint64_t{120}));
+  return Field(1, Field(1, "2.0")) + Field(2, Field(1, "e") + Field(3, Field(1, Field(1, "T1")) + Field(2, stop)));
+}
+
+// A GTFS-RT feed with one alert on stop A.
+std::string AlertFeed()
+{
+  auto const alert = Field(5, Field(5, "A")) + Field(10, Field(1, Field(1, "Travaux")));
+  return Field(1, Field(1, "2.0")) + Field(2, Field(1, "a") + Field(5, alert));
+}
+
+int Gets(FakeRealtimeFetcher & fetcher, std::string const & url)
+{
+  std::lock_guard lock(fetcher.m_mutex);
+  return fetcher.m_gets[url];
+}
+
+bool HasRealtime(Board const & board)
+{
+  for (auto const & row : board.m_board.m_rows)
+    for (auto const & departure : row.m_departures)
+      if (departure.m_realtime)
+        return true;
+  return false;
+}
+
+void InstallAndWait(TransitNetworksManager & manager, std::string const & id)
+{
+  manager.Install(id);
+  WaitForIdle(manager, id);
+}
+
+UNIT_TEST(TransitNetworksManager_BoardShowsRealtime)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
+  FakeRealtimeFetcher rtFetcher;
+  rtFetcher.m_remotes[kTisseoRtUrl] = {200, DelayFeed()};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), RealtimeDirectoryJson(R"("access": "open", "size": 1000)"), fetcher,
+                                 [&maps] { return maps; }, rtFetcher, RealtimeEnv());
+
+  manager.Install("tisseo");
+  WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::Ok; });
+  manager.WatchStop(kStopA);
+  WaitForBoard(manager, HasRealtime);
+
+  auto const board = BoardAtA(manager);
+  TEST_EQUAL(board.m_board.m_rows.size(), 1, ());
+  auto const & departure = board.m_board.m_rows[0].m_departures[0];
+  TEST(departure.m_realtime, ());
+  TEST(!departure.m_cancelled, ());
+  TEST_EQUAL(departure.m_scheduledUtc, TodayAt(7 * 3600), ());
+  TEST_EQUAL(departure.m_timeUtc, TodayAt(7 * 3600) + 120, ());
+  TEST(!board.m_manualRefresh, ());
+  TEST_EQUAL(board.m_realtimeAtUtc, 0, ());
+  TEST_EQUAL(Gets(rtFetcher, kTisseoRtUrl), 1, ());
+
+  manager.WatchStop(std::nullopt);
+  TEST(HasRealtime(BoardAtA(manager)), ("what was downloaded still serves while it is fresh"));
+}
+
+UNIT_TEST(TransitNetworksManager_NoWatchNoRealtime)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  auto const validTo = Date::FromDays(Today().ToDays() + 60);
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
+  fetcher.m_remotes[kLioUrl] = {ws.Feed("lio", validTo), "etag:1"};
+  FakeRealtimeFetcher rtFetcher;
+  rtFetcher.m_remotes[kTisseoRtUrl] = {200, DelayFeed()};
+  rtFetcher.m_remotes[kLioRtUrl] = {200, DelayFeed()};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), RealtimeDirectoryJson(R"("access": "open")"), fetcher,
+                                 [&maps] { return maps; }, rtFetcher, RealtimeEnv());
+
+  manager.Install("tisseo");
+  WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::Ok; });
+  TEST(!HasRealtime(BoardAtA(manager)), ());
+  manager.RefreshRealtime();
+  // The installation runs the gui loop long enough for a download wrongly started above to come back.
+  manager.Install("lio");
+  WaitForBoard(manager, [](Board const & board) { return board.m_board.m_rows.size() == 2; });
+
+  auto const board = BoardAtA(manager);
+  TEST(!HasRealtime(board), ());
+  TEST_EQUAL(board.m_board.m_rows[0].m_departures[0].m_timeUtc, TodayAt(7 * 3600), ());
+  TEST_EQUAL(Gets(rtFetcher, kTisseoRtUrl), 0, ());
+  TEST_EQUAL(Gets(rtFetcher, kLioRtUrl), 0, ());
+}
+
+UNIT_TEST(TransitNetworksManager_WatchOnlyBoardNetworks)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  auto const validTo = Date::FromDays(Today().ToDays() + 60);
+  auto elsewhere = timetable::tests_support::MiniFeed(GtfsDate(validTo));
+  elsewhere["stops.txt"] = "stop_id,stop_name,stop_lat,stop_lon\nA,A,44.100,2.100\nB,B,44.105,2.105\n";
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
+  fetcher.m_remotes[kLioUrl] = {ws.Zip("lio", elsewhere), "etag:1"};
+  FakeRealtimeFetcher rtFetcher;
+  rtFetcher.m_remotes[kTisseoRtUrl] = {200, DelayFeed()};
+  rtFetcher.m_remotes[kLioRtUrl] = {200, DelayFeed()};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), RealtimeDirectoryJson(R"("access": "open")"), fetcher,
+                                 [&maps] { return maps; }, rtFetcher, RealtimeEnv());
+
+  // liO first: were it watched, its feed would be asked for before the one of Tisséo, on the same thread.
+  InstallAndWait(manager, "lio");
+  manager.Install("tisseo");
+  WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::Ok; });
+  manager.WatchStop(kStopA);
+  WaitForBoard(manager, HasRealtime);
+
+  TEST_EQUAL(BoardAtA(manager).m_board.m_rows.size(), 1, ());
+  TEST_EQUAL(Gets(rtFetcher, kTisseoRtUrl), 1, ());
+  TEST_EQUAL(Gets(rtFetcher, kLioRtUrl), 0, ());
+}
+
+UNIT_TEST(TransitNetworksManager_BoardShowsAlerts)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
+  FakeRealtimeFetcher rtFetcher;
+  rtFetcher.m_remotes[kTisseoRtUrl] = {200, AlertFeed()};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), RealtimeDirectoryJson(R"("access": "open")"), fetcher,
+                                 [&maps] { return maps; }, rtFetcher, RealtimeEnv());
+
+  manager.Install("tisseo");
+  WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::Ok; });
+  TEST(BoardAtA(manager).m_board.m_alerts.empty(), ());
+  manager.WatchStop(kStopA);
+  WaitForBoard(manager, [](Board const & board) { return !board.m_board.m_alerts.empty(); });
+
+  auto const board = BoardAtA(manager);
+  TEST_EQUAL(board.m_board.m_alerts.size(), 1, ());
+  TEST_EQUAL(board.m_board.m_alerts[0].m_networkId, "tisseo", ());
+  TEST_EQUAL(board.m_board.m_alerts[0].m_scope, timetable::BoardAlert::Scope::Stop, ());
+  TEST_EQUAL(board.m_board.m_alerts[0].m_title, "Travaux", ());
+  TEST(!HasRealtime(board), ());
+}
+
+UNIT_TEST(TransitNetworksManager_ExpiredNetworkIsNotWatched)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() - 2)), "etag:1"};
+  fetcher.m_remotes[kLioUrl] = {ws.Feed("lio", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
+  FakeRealtimeFetcher rtFetcher;
+  rtFetcher.m_remotes[kTisseoRtUrl] = {200, DelayFeed()};
+  rtFetcher.m_remotes[kLioRtUrl] = {200, DelayFeed()};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), RealtimeDirectoryJson(R"("access": "open")"), fetcher,
+                                 [&maps] { return maps; }, rtFetcher, RealtimeEnv());
+
+  // The expired one first: were it watched, its feed would be asked for before the other, on the same thread.
+  InstallAndWait(manager, "tisseo");
+  manager.Install("lio");
+  WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::Ok; });
+  manager.WatchStop(kStopA);
+  WaitForBoard(manager, HasRealtime);
+
+  auto const board = BoardAtA(manager);
+  TEST_EQUAL(board.m_board.m_expired.size(), 1, ());
+  TEST_EQUAL(board.m_board.m_expired[0].m_networkId, "tisseo", ());
+  TEST_EQUAL(board.m_board.m_rows.size(), 1, ());
+  TEST_EQUAL(board.m_board.m_rows[0].m_networkId, "lio", ());
+  TEST_EQUAL(Gets(rtFetcher, kLioRtUrl), 1, ());
+  TEST_EQUAL(Gets(rtFetcher, kTisseoRtUrl), 0, ());
+}
+
+UNIT_TEST(TransitNetworksManager_ItemsListKeyStates)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  FakeRealtimeFetcher rtFetcher;
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), RealtimeDirectoryJson(R"("access": "basic")"), fetcher,
+                                 [&maps] { return maps; }, rtFetcher, RealtimeEnv());
+
+  auto const keysOf = [&manager](std::string const & id)
+  {
+    auto const items = manager.GetItems();
+    auto const * item = FindItem(items, id);
+    TEST(item, (id));
+    return item->m_realtimeKeys;
+  };
+  using Keys = std::vector<Item::RealtimeKeyItem>;
+  TEST(keysOf("tisseo") == (Keys{{RealtimeFeed::Access::Basic, KeyState::Required}}), ());
+  TEST(keysOf("lio").empty(), ());
+
+  int notified = 0;
+  manager.SetListener([&notified] { ++notified; });
+  manager.SetRealtimeKey("tisseo", RealtimeFeed::Access::Basic, "user", "secret");
+  manager.SetListener({});
+  TEST_GREATER(notified, 0, ());
+  TEST(keysOf("tisseo") == (Keys{{RealtimeFeed::Access::Basic, KeyState::Saved}}), ());
+
+  manager.SetRealtimeKey("tisseo", RealtimeFeed::Access::Basic, "user", "");
+  TEST(keysOf("tisseo") == (Keys{{RealtimeFeed::Access::Basic, KeyState::Required}}), ());
+  TEST_EQUAL(Gets(rtFetcher, kTisseoRtUrl), 0, ());
+}
+
+UNIT_TEST(TransitNetworksManager_ManualRefreshOnBoard)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", Date::FromDays(Today().ToDays() + 60)), "etag:1"};
+  FakeRealtimeFetcher rtFetcher;
+  // As heavy as the directory says: the size of the last answer takes over.
+  rtFetcher.m_remotes[kTisseoRtUrl] = {200, DelayFeed() + Field(99, std::string(3145728, 'x'))};
+  Maps maps = {"HG"};
+  auto connection = timetable::Connection::Mobile;
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), RealtimeDirectoryJson(R"("access": "open", "size": 3145728)"), fetcher,
+                                 [&maps] { return maps; }, rtFetcher, RealtimeEnv(&connection));
+
+  manager.Install("tisseo");
+  WaitForBoard(manager, [](Board const & board) { return board.m_board.m_status == BoardStatus::Ok; });
+  manager.WatchStop(kStopA);
+  {
+    auto const board = BoardAtA(manager);
+    TEST(board.m_manualRefresh, ());
+    TEST_EQUAL(board.m_realtimeAtUtc, 0, ());
+    TEST(!HasRealtime(board), ());
+  }
+
+  auto const before = static_cast<int64_t>(base::SecondsSinceEpoch());
+  manager.RefreshRealtime();
+  WaitForBoard(manager, [](Board const & board) { return board.m_realtimeAtUtc != 0; });
+  auto const board = BoardAtA(manager);
+  TEST(board.m_manualRefresh, ());
+  TEST_GREATER_OR_EQUAL(board.m_realtimeAtUtc, before, ());
+  TEST(HasRealtime(board), ());
+  TEST_EQUAL(Gets(rtFetcher, kTisseoRtUrl), 1, ());
+
+  manager.SetRealtimePolicy(true /* enabled */, false /* saveData */);
+  TEST(!BoardAtA(manager).m_manualRefresh, ());
+  manager.SetRealtimePolicy(false /* enabled */, false /* saveData */);
+  TEST(!HasRealtime(BoardAtA(manager)), ());
 }
 }  // namespace transit_networks_manager_tests

@@ -71,6 +71,8 @@ set(SRC
   transit_feature_modes.hpp
   transit_networks_manager.cpp
   transit_networks_manager.hpp
+  transit_realtime.cpp
+  transit_realtime.hpp
   user_mark_id_storage.cpp
   user_mark_id_storage.hpp
   user_mark_layer.cpp

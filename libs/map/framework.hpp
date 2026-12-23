@@ -48,6 +48,7 @@
 #include "storage/storage_defines.hpp"
 
 #include "timetable/http_fetcher.hpp"
+#include "timetable/realtime_fetcher.hpp"
 
 #include "platform/location.hpp"
 #include "platform/platform.hpp"
@@ -244,8 +245,9 @@ protected:
 
   TrafficManager m_trafficManager;
 
-  // Declared after |m_storage| and |m_transitFetcher|, which the manager uses until it is destroyed.
+  // Declared after |m_storage| and the two fetchers, which the manager uses until it is destroyed.
   timetable::HttpFetcher m_transitFetcher;
+  timetable::HttpRealtimeFetcher m_transitRealtimeFetcher;
   TransitNetworksManager m_transitNetworks;
 
   /// This function will be called by m_storage when latest local files

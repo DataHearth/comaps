@@ -97,12 +97,15 @@
 #include "base/string_utils.hpp"
 #include "base/thread.hpp"
 #include "base/thread_checker.hpp"
+#include "base/timer.hpp"
 
 #include "std/target_os.hpp"
 
 #include "defines.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <functional>
 
 using namespace location;
 using namespace routing;
@@ -180,6 +183,29 @@ vector<string> LocalMapNames(Storage const & storage)
   for (auto const & localMap : localMaps)
     names.push_back(localMap->GetCountryName());
   return names;
+}
+
+TransitRealtime::Env TransitRealtimeEnv()
+{
+  TransitRealtime::Env env;
+  env.m_nowUtc = [] { return static_cast<int64_t>(base::SecondsSinceEpoch()); };
+  env.m_connection = []
+  {
+    switch (Platform::ConnectionStatus())
+    {
+    case Platform::EConnectionType::CONNECTION_WIFI: return timetable::Connection::Wifi;
+    case Platform::EConnectionType::CONNECTION_WWAN: return timetable::Connection::Mobile;
+    case Platform::EConnectionType::CONNECTION_NONE: return timetable::Connection::None;
+    }
+    UNREACHABLE();
+  };
+  // Platform::RunDelayedTask refuses the gui thread, so the wait is spent on another one.
+  env.m_runLater = [](uint32_t delaySec, std::function<void()> task)
+  {
+    GetPlatform().RunDelayedTask(Platform::Thread::Background, std::chrono::seconds(delaySec),
+                                 [task = std::move(task)] { GetPlatform().RunTask(Platform::Thread::Gui, task); });
+  };
+  return env;
 }
 
 string ReadTransitNetworkDirectory()
@@ -365,7 +391,7 @@ Framework::Framework(FrameworkParams const & params, bool loadMaps)
   , m_trafficManager(bind(&Framework::GetMwmsByRect, this, _1, false /* rough */), kMaxTrafficCacheSizeBytes,
                      m_routingManager.RoutingSession())
   , m_transitNetworks(GetPlatform().WritableDir() + "timetables/", ReadTransitNetworkDirectory(), m_transitFetcher,
-                      [this] { return LocalMapNames(m_storage); })
+                      [this] { return LocalMapNames(m_storage); }, m_transitRealtimeFetcher, TransitRealtimeEnv())
   , m_lastReportedCountry(kInvalidCountryId)
   , m_popularityLoader(m_featuresFetcher.GetDataSource(), POPULARITY_RANKS_FILE_TAG)
   , m_reviewsLoader(std::make_unique<reviews::Loader>(m_featuresFetcher.GetDataSource()))

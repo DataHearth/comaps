@@ -1,9 +1,14 @@
 #pragma once
 
+#include "map/transit_realtime.hpp"
+
 #include "timetable/date.hpp"
 #include "timetable/local_time.hpp"
 #include "timetable/network_directory.hpp"
 #include "timetable/network_store.hpp"
+#include "timetable/realtime_feed.hpp"
+#include "timetable/realtime_fetcher.hpp"
+#include "timetable/realtime_matcher.hpp"
 #include "timetable/stop_board.hpp"
 #include "timetable/stop_locator.hpp"
 #include "timetable/timetable.hpp"
@@ -23,8 +28,10 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Installs, updates and removes transit networks without blocking the gui thread. Every public method except
@@ -58,6 +65,16 @@ public:
     std::vector<std::string> m_localMaps;
     // Status of the last operation, for the error message.
     timetable::InstallStatus m_lastStatus = timetable::InstallStatus::Ok;
+
+    struct RealtimeKeyItem
+    {
+      timetable::RealtimeFeed::Access m_access;
+      TransitRealtime::KeyState m_state;
+
+      bool operator==(RealtimeKeyItem const &) const = default;
+    };
+    // One per closed access type of the network's real-time feeds.
+    std::vector<RealtimeKeyItem> m_realtimeKeys;
   };
 
   struct MapStop
@@ -75,14 +92,18 @@ public:
     timetable::StopBoard m_board;
     // No installed network serves the stop, and the directory lists a not installed one for m_map.
     bool m_suggestInstall = false;
+    // A real-time feed of the stop is only downloaded when the user asks.
+    bool m_manualRefresh = false;
+    // Oldest last download among those feeds; 0 before the first.
+    int64_t m_realtimeAtUtc = 0;
   };
 
   using Listener = std::function<void()>;
   using LocalMapsFn = std::function<std::vector<std::string>()>;
 
-  // |fetcher| must outlive the manager.
+  // |fetcher| and |realtimeFetcher| must outlive the manager.
   TransitNetworksManager(std::string storeDir, std::string const & directoryJson, timetable::Fetcher & fetcher,
-                         LocalMapsFn localMaps);
+                         LocalMapsFn localMaps, timetable::RealtimeFetcher & realtimeFetcher, TransitRealtime::Env env);
   // Waits for the operation in progress, if any; the queued ones are dropped.
   ~TransitNetworksManager();
 
@@ -94,7 +115,18 @@ public:
   // True when the directory lists for |mapName| a network that is not installed yet.
   bool HasSuggestionsFor(std::string const & mapName) const;
   // Gui thread. Status NoNetwork while the installed timetables are still loading; the listener fires once they are.
-  Board GetBoard(MapStop const & stop, int64_t nowUtc, timetable::UtcOffsetFn const & offset) const;
+  // Real time comes from what the feeds of the watched stop last answered; GetBoard downloads nothing.
+  Board GetBoard(MapStop const & stop, int64_t nowUtc, timetable::UtcOffsetFn const & offset,
+                 std::string_view lang = {}) const;
+
+  void SetRealtimePolicy(bool enabled, bool saveData);
+  // An empty |secret| erases the key.
+  void SetRealtimeKey(std::string const & id, timetable::RealtimeFeed::Access access, std::string const & user,
+                      std::string const & secret);
+  // nullopt: no stop card is open.
+  void WatchStop(std::optional<MapStop> const & stop);
+  // Downloads now the feeds of the watched stop that are not refreshed automatically.
+  void RefreshRealtime();
 
   void Install(std::string const & id);
   void Update(std::string const & id);
@@ -118,11 +150,16 @@ public:
 private:
   struct LoadedTimetable
   {
-    explicit LoadedTimetable(timetable::Timetable && tt) : m_timetable(std::move(tt)), m_locator(m_timetable) {}
+    explicit LoadedTimetable(timetable::Timetable && tt)
+      : m_timetable(std::move(tt))
+      , m_locator(m_timetable)
+      , m_sharedTrips(m_timetable)
+    {}
 
     timetable::Timetable m_timetable;
-    // Refers to m_timetable: declared after it.
+    // Refer to m_timetable: declared after it.
     timetable::StopLocator m_locator;
+    timetable::SharedTripIds m_sharedTrips;
   };
 
   // Immutable once built, so that a snapshot taken by the gui thread stays valid while |m_thread| builds the next.
@@ -162,6 +199,17 @@ private:
 
   bool IsBusy(std::string const & id) const;
   timetable::InstalledNetwork const * FindInstalled(std::string const & id) const;
+  // Those of the directory when it knows the network, else those written in the manifest at install time.
+  std::vector<timetable::RealtimeFeed> const & RealtimeFeedsOf(timetable::NetworkInfo const & info) const;
+  bool IsExpired(std::string const & id, int64_t nowUtc) const;
+  struct StopSource
+  {
+    Loaded::Network const * m_network;
+    std::vector<timetable::StopIdx> m_stops;
+  };
+  // The loaded networks that serve |stop|, with their stops there.
+  std::vector<StopSource> SourcesAt(MapStop const & stop) const;
+  void UpdateWatch();
   void Run(std::string const & id, bool replacesTimetable, Operation operation);
   void ScheduleLoad();
   // On |m_thread|, with |Worker::m_mutex| held.
@@ -185,8 +233,12 @@ private:
   std::vector<std::string> m_removedWithMaps;
   std::shared_ptr<Loaded const> m_loaded = std::make_shared<Loaded const>();
   Listener m_listener;
+  std::optional<MapStop> m_watchedStop;
+  std::function<int64_t()> m_nowUtc;
 
   ThreadChecker m_threadChecker;
+
+  TransitRealtime m_realtime;
 
   // Not Platform::Thread::Background: that pool has one thread, shared with the GPS extrapolator, and a feed
   // download can last minutes. Last member, so that it is joined before anything a running task uses goes away.
