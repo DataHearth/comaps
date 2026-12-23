@@ -86,6 +86,26 @@ struct Doc
 
   std::string m_assignments;
 
+  std::string m_patternElement = "ServiceJourneyPattern";
+
+  std::string m_calendar = R"(
+          <dayTypes>
+            <DayType id="FR:DayType:1:" version="any"/>
+          </dayTypes>
+          <operatingPeriods>
+            <UicOperatingPeriod id="FR:OperatingPeriod:1" version="any">
+              <FromDate>2026-12-22T00:00:00</FromDate>
+              <ToDate>2026-12-24T23:59:59</ToDate>
+              <ValidDayBits>101</ValidDayBits>
+            </UicOperatingPeriod>
+          </operatingPeriods>
+          <dayTypeAssignments>
+            <DayTypeAssignment id="FR:DayTypeAssignment:1" version="any" order="1">
+              <OperatingPeriodRef ref="FR:OperatingPeriod:1" />
+              <DayTypeRef ref="FR:DayType:1:" />
+            </DayTypeAssignment>
+          </dayTypeAssignments>)";
+
   std::string m_journeys = Journey("J1", "rail", "planned", R"(
         <TimetabledPassingTime>
           <PointInJourneyPatternRef ref="FR:Point::A_P1" />
@@ -160,7 +180,8 @@ struct Doc
            m_assignments + R"(
           </stopAssignments>
           <journeyPatterns>
-            <ServiceJourneyPattern id="FR:ServiceJourneyPattern::P1" version="any">
+            <)" +
+           m_patternElement + R"( id="FR:ServiceJourneyPattern::P1" version="any">
               <DestinationDisplayRef ref="FR:DestinationDisplay::1"/>
               <pointsInSequence>
                 <StopPointInJourneyPattern id="FR:Point::A_P1" version="any" order="1">
@@ -170,26 +191,12 @@ struct Doc
                   <ScheduledStopPointRef ref="FR:ScheduledStopPoint::B"/>
                 </StopPointInJourneyPattern>
               </pointsInSequence>
-            </ServiceJourneyPattern>
+            </)" +
+           m_patternElement + R"(>
           </journeyPatterns>
         </ServiceFrame>
-        <ServiceCalendarFrame id="FR:1:ServiceCalendarFrame:1" version="any">
-          <dayTypes>
-            <DayType id="FR:DayType:1:" version="any"/>
-          </dayTypes>
-          <operatingPeriods>
-            <UicOperatingPeriod id="FR:OperatingPeriod:1" version="any">
-              <FromDate>2026-12-22T00:00:00</FromDate>
-              <ToDate>2026-12-24T23:59:59</ToDate>
-              <ValidDayBits>101</ValidDayBits>
-            </UicOperatingPeriod>
-          </operatingPeriods>
-          <dayTypeAssignments>
-            <DayTypeAssignment id="FR:DayTypeAssignment:1" version="any" order="1">
-              <OperatingPeriodRef ref="FR:OperatingPeriod:1" />
-              <DayTypeRef ref="FR:DayType:1:" />
-            </DayTypeAssignment>
-          </dayTypeAssignments>
+        <ServiceCalendarFrame id="FR:1:ServiceCalendarFrame:1" version="any">)" +
+           m_calendar + R"(
         </ServiceCalendarFrame>
         <TimetableFrame id="FR:1:TimetableFrame:1" version="any">
           <vehicleJourneys>)" +
@@ -254,10 +261,8 @@ std::string Assignment(std::string const & stopPoint, std::string const & stopPl
     </PassengerStopAssignment>)";
 }
 
-UNIT_TEST(NetexImport_FranceProfile)
+void TestFranceProfile(ImportReport const & report, Timetable const & tt)
 {
-  Timetable tt;
-  auto const report = Import(Doc(), tt);
   TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
   TEST_EQUAL(report.m_skippedTrips, 0, ());
   TEST_EQUAL(report.m_skippedStopTimes, 0, ());
@@ -287,6 +292,170 @@ UNIT_TEST(NetexImport_FranceProfile)
   TEST(tt.IsActive(trip.m_service, Date{2026, 12, 22}), ());
   TEST(!tt.IsActive(trip.m_service, Date{2026, 12, 23}), ());
   TEST(tt.IsActive(trip.m_service, Date{2026, 12, 24}), ());
+}
+
+UNIT_TEST(NetexImport_FranceProfile)
+{
+  Timetable tt;
+  auto const report = Import(Doc(), tt);
+  TestFranceProfile(report, tt);
+}
+
+UNIT_TEST(NetexImport_PrefixedElements)
+{
+  std::string xml = Doc().Xml();
+  size_t const declarationEnd = xml.find("?>");
+  TEST_NOT_EQUAL(declarationEnd, std::string::npos, ());
+  for (size_t pos = xml.find('<', declarationEnd); pos != std::string::npos; pos = xml.find('<', pos + 1))
+    xml.insert(xml[pos + 1] == '/' ? pos + 2 : pos + 1, "netex:");
+  std::string const defaultNamespace = "xmlns=";
+  size_t const namespacePos = xml.find(defaultNamespace);
+  TEST_NOT_EQUAL(namespacePos, std::string::npos, ());
+  xml.replace(namespacePos, defaultNamespace.size(), "xmlns:netex=");
+  TEST_NOT_EQUAL(xml.find("<netex:ServiceJourney "), std::string::npos, ());
+  TEST_NOT_EQUAL(xml.find("</netex:TimetabledPassingTime>"), std::string::npos, ());
+  TEST_EQUAL(xml.find("<Name"), std::string::npos, ());
+
+  MemoryNetexSource src({{"export.xml", xml}});
+  Timetable tt;
+  auto const report = ImportNetex(src, tt);
+  TestFranceProfile(report, tt);
+}
+
+void UseNordicNames(Doc & doc)
+{
+  doc.m_patternElement = "JourneyPattern";
+  for (size_t pos = doc.m_journeys.find("<PointInJourneyPatternRef"); pos != std::string::npos;
+       pos = doc.m_journeys.find("<PointInJourneyPatternRef", pos))
+  {
+    doc.m_journeys.insert(pos + 1, "Stop");
+  }
+  TEST_NOT_EQUAL(doc.m_journeys.find("<StopPointInJourneyPatternRef"), std::string::npos, ());
+}
+
+std::string QuayAssignment(std::string const & stopPoint)
+{
+  return R"(
+    <PassengerStopAssignment id="NSR:PassengerStopAssignment:)" +
+         stopPoint + R"(" version="1" order="1">
+      <ScheduledStopPointRef ref="FR:ScheduledStopPoint::)" +
+         stopPoint + R"("/>
+      <QuayRef ref="NSR:Quay:)" +
+         stopPoint + R"("/>
+    </PassengerStopAssignment>)";
+}
+
+UNIT_TEST(NetexImport_NordicJourneyPattern)
+{
+  Doc doc;
+  UseNordicNames(doc);
+  Timetable tt;
+  auto const report = Import(doc, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+  TEST_EQUAL(tt.PatternCount(), 1, ());
+  TEST_EQUAL(tt.Pattern(0).size(), 2, ());
+  // The destination display is named by the pattern alone; without it the headsign is the last stop.
+  TEST_EQUAL(tt.Headsign(tt.TripsOf(0)[0]), "Toulouse", ());
+}
+
+UNIT_TEST(NetexImport_NordicStopsOnQuaysOnly)
+{
+  Doc doc;
+  UseNordicNames(doc);
+  doc.m_stopPoints = StopPointWithoutLocation("A", "<Name>Alta</Name>") + StopPointWithoutLocation("B", "");
+  doc.m_assignments = QuayAssignment("A") + QuayAssignment("B");
+  Timetable tt;
+  auto const report = Import(doc, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::MissingStops, ());
+  TEST_EQUAL(report.m_detail, "FR:ScheduledStopPoint::A", ());
+}
+
+UNIT_TEST(NetexImport_NordicCalendar)
+{
+  // 2026-12-21 is a Monday.
+  auto const activeDays = [](std::string const & assignments)
+  {
+    Doc doc;
+    doc.m_calendar = R"(
+          <dayTypes>
+            <DayType id="FR:DayType:1:" version="1">
+              <properties>
+                <PropertyOfDay>
+                  <DaysOfWeek>Monday Wednesday</DaysOfWeek>
+                </PropertyOfDay>
+              </properties>
+            </DayType>
+          </dayTypes>
+          <operatingPeriods>
+            <OperatingPeriod id="FR:OperatingPeriod:1" version="1">
+              <FromDate>2026-12-21T00:00:00</FromDate>
+              <ToDate>2026-12-27T00:00:00</ToDate>
+            </OperatingPeriod>
+          </operatingPeriods>
+          <dayTypeAssignments>
+            <DayTypeAssignment id="FR:DayTypeAssignment:1" version="1" order="1">
+              <OperatingPeriodRef ref="FR:OperatingPeriod:1" />
+              <DayTypeRef ref="FR:DayType:1:" version="1" />
+            </DayTypeAssignment>)" +
+                     assignments + R"(
+          </dayTypeAssignments>)";
+    Timetable tt;
+    auto const report = Import(doc, tt);
+    TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+    TEST_EQUAL(tt.PatternCount(), 1, ());
+    auto const service = tt.TripsOf(0)[0].m_service;
+    std::vector<int> days;
+    for (int day = 14; day <= 31; ++day)
+      if (tt.IsActive(service, Date{2026, 12, static_cast<uint8_t>(day)}))
+        days.push_back(day);
+    return days;
+  };
+  auto const dateAssignment = [](std::string const & date, std::string const & isAvailable)
+  {
+    return R"(
+            <DayTypeAssignment id="FR:DayTypeAssignment:)" +
+           date + R"(" version="1" order="2">
+              <Date>)" +
+           date + R"(</Date>
+              <DayTypeRef ref="FR:DayType:1:" version="1" />)" +
+           isAvailable + R"(
+            </DayTypeAssignment>)";
+  };
+
+  TEST_EQUAL(activeDays(""), (std::vector<int>{21, 23}), ());
+  TEST_EQUAL(activeDays(dateAssignment("2026-12-25", "")), (std::vector<int>{21, 23, 25}), ());
+  TEST_EQUAL(activeDays(dateAssignment("2026-12-25", "<isAvailable>true</isAvailable>")),
+             (std::vector<int>{21, 23, 25}), ());
+  TEST_EQUAL(activeDays(dateAssignment("2026-12-23", "<isAvailable>false</isAvailable>")), (std::vector<int>{21}), ());
+  // Written before the period it takes a day from, the exclusion still wins.
+  TEST_EQUAL(
+      activeDays(dateAssignment("2026-12-25", "") + dateAssignment("2026-12-21", "<isAvailable>false</isAvailable>")),
+      (std::vector<int>{23, 25}), ());
+}
+
+UNIT_TEST(NetexImport_ReferencesAcrossFiles)
+{
+  Doc line;
+  std::string const stopPoints = std::exchange(line.m_stopPoints, {});
+  std::string const shared = R"(<?xml version="1.0" encoding="utf-8"?>
+<PublicationDelivery version="1.09" xmlns="http://www.netex.org.uk/netex">
+  <dataObjects>
+    <ServiceFrame id="FR:1:ServiceFrame:shared" version="any">
+      <scheduledStopPoints>)" +
+                             stopPoints + R"(
+      </scheduledStopPoints>
+    </ServiceFrame>
+  </dataObjects>
+</PublicationDelivery>
+)";
+
+  Timetable tt;
+  MemoryNetexSource alone({{"line.xml", line.Xml()}});
+  TEST_EQUAL(ImportNetex(alone, tt).m_status, ImportReport::Status::MissingStops, ());
+
+  MemoryNetexSource src({{"line.xml", line.Xml()}, {"shared.xml", shared}});
+  auto const report = ImportNetex(src, tt);
+  TestFranceProfile(report, tt);
 }
 
 UNIT_TEST(NetexImport_DayOffsetCrossesMidnight)
@@ -452,19 +621,44 @@ UNIT_TEST(NetexImport_MissingStops)
   TEST_EQUAL(report.m_detail, "FR:ScheduledStopPoint::B", ());
 }
 
-UNIT_TEST(NetexImport_Errors)
+UNIT_TEST(NetexImport_InvalidXml)
 {
   Timetable tt;
-  MemoryNetexSource truncated({{"export.xml", Doc().Xml().substr(0, 900)}});
-  auto report = ImportNetex(truncated, tt);
+  TEST_EQUAL(Import(Doc(), tt).m_status, ImportReport::Status::Ok, ());
+
+  std::string const xml = Doc().Xml();
+  // Cut after the journeys, so that everything a timetable needs was read before the error.
+  size_t const cut = xml.find("</vehicleJourneys>");
+  TEST_NOT_EQUAL(cut, std::string::npos, ());
+  MemoryNetexSource truncated({{"export.xml", xml.substr(0, cut)}});
+  auto const report = ImportNetex(truncated, tt);
   TEST_EQUAL(report.m_status, ImportReport::Status::InvalidXml, ());
-  TEST(report.m_detail.starts_with("export.xml"), (report.m_detail));
-  TEST_EQUAL(tt.StopCount(), 0, ());
+  TEST(report.m_detail.starts_with("export.xml: XML parse error at line "), (report.m_detail));
+  TEST_EQUAL(tt.StopCount(), 2, ());
+  TEST_EQUAL(tt.PatternCount(), 1, ());
+
+  // A broken file fails the archive, wherever it stands in it.
+  MemoryNetexSource brokenSecond({{"export.xml", xml}, {"more.xml", "<PublicationDelivery><dataObjects>"}});
+  auto const secondReport = ImportNetex(brokenSecond, tt);
+  TEST_EQUAL(secondReport.m_status, ImportReport::Status::InvalidXml, ());
+  TEST(secondReport.m_detail.starts_with("more.xml: "), (secondReport.m_detail));
+}
+
+UNIT_TEST(NetexImport_NoXml)
+{
+  Timetable tt;
+  TEST_EQUAL(Import(Doc(), tt).m_status, ImportReport::Status::Ok, ());
 
   MemoryNetexSource noXml({});
-  report = ImportNetex(noXml, tt);
+  auto const report = ImportNetex(noXml, tt);
   TEST_EQUAL(report.m_status, ImportReport::Status::MissingFile, ());
+  TEST_EQUAL(report.m_detail, "*.xml", ());
+  TEST_EQUAL(tt.StopCount(), 2, ());
+}
 
+UNIT_TEST(NetexImport_NoTrips)
+{
+  Timetable tt;
   Doc doc;
   doc.m_journeys.clear();
   TEST_EQUAL(Import(doc, tt).m_status, ImportReport::Status::NoTrips, ());

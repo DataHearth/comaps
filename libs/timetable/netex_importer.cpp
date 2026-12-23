@@ -29,8 +29,11 @@ enum class Tag : uint8_t
   ArrivalDayOffset,
   ArrivalTime,
   Centroid,
+  Date,
+  DayType,
   DayTypeAssignment,
   DayTypeRef,
+  DaysOfWeek,
   DefaultLocale,
   DepartureDayOffset,
   DepartureTime,
@@ -38,6 +41,8 @@ enum class Tag : uint8_t
   DestinationDisplayRef,
   FromDate,
   FrontText,
+  IsAvailable,
+  JourneyPattern,
   JourneyPatternRef,
   Latitude,
   Line,
@@ -46,34 +51,41 @@ enum class Tag : uint8_t
   Location,
   Longitude,
   Name,
+  OperatingPeriod,
   OperatingPeriodRef,
   Operator,
   PassengerStopAssignment,
   PointInJourneyPatternRef,
+  PropertyOfDay,
   PublicCode,
   ScheduledStopPoint,
   ScheduledStopPointRef,
   ServiceAlteration,
   ServiceJourney,
-  ServiceJourneyPattern,
   StopPlace,
   StopPlaceRef,
   StopPointInJourneyPattern,
   TimeZone,
   TimetabledPassingTime,
+  ToDate,
   TransportMode,
-  UicOperatingPeriod,
   ValidDayBits,
 };
 
+// The French profile writes ServiceJourneyPattern, UicOperatingPeriod and PointInJourneyPatternRef where the
+// Nordic one writes JourneyPattern, OperatingPeriod and StopPointInJourneyPatternRef: each pair is one tag, and
+// the two operating periods are told apart by what they hold.
 Tag ToTag(std::string_view name)
 {
   static std::unordered_map<std::string_view, Tag> const kTags = {
       {"ArrivalDayOffset", Tag::ArrivalDayOffset},
       {"ArrivalTime", Tag::ArrivalTime},
       {"Centroid", Tag::Centroid},
+      {"Date", Tag::Date},
+      {"DayType", Tag::DayType},
       {"DayTypeAssignment", Tag::DayTypeAssignment},
       {"DayTypeRef", Tag::DayTypeRef},
+      {"DaysOfWeek", Tag::DaysOfWeek},
       {"DefaultLocale", Tag::DefaultLocale},
       {"DepartureDayOffset", Tag::DepartureDayOffset},
       {"DepartureTime", Tag::DepartureTime},
@@ -81,6 +93,7 @@ Tag ToTag(std::string_view name)
       {"DestinationDisplayRef", Tag::DestinationDisplayRef},
       {"FromDate", Tag::FromDate},
       {"FrontText", Tag::FrontText},
+      {"JourneyPattern", Tag::JourneyPattern},
       {"JourneyPatternRef", Tag::JourneyPatternRef},
       {"Latitude", Tag::Latitude},
       {"Line", Tag::Line},
@@ -89,24 +102,29 @@ Tag ToTag(std::string_view name)
       {"Location", Tag::Location},
       {"Longitude", Tag::Longitude},
       {"Name", Tag::Name},
+      {"OperatingPeriod", Tag::OperatingPeriod},
       {"OperatingPeriodRef", Tag::OperatingPeriodRef},
       {"Operator", Tag::Operator},
       {"PassengerStopAssignment", Tag::PassengerStopAssignment},
       {"PointInJourneyPatternRef", Tag::PointInJourneyPatternRef},
+      {"PropertyOfDay", Tag::PropertyOfDay},
       {"PublicCode", Tag::PublicCode},
       {"ScheduledStopPoint", Tag::ScheduledStopPoint},
       {"ScheduledStopPointRef", Tag::ScheduledStopPointRef},
       {"ServiceAlteration", Tag::ServiceAlteration},
       {"ServiceJourney", Tag::ServiceJourney},
-      {"ServiceJourneyPattern", Tag::ServiceJourneyPattern},
+      {"ServiceJourneyPattern", Tag::JourneyPattern},
       {"StopPlace", Tag::StopPlace},
       {"StopPlaceRef", Tag::StopPlaceRef},
       {"StopPointInJourneyPattern", Tag::StopPointInJourneyPattern},
+      {"StopPointInJourneyPatternRef", Tag::PointInJourneyPatternRef},
       {"TimeZone", Tag::TimeZone},
       {"TimetabledPassingTime", Tag::TimetabledPassingTime},
+      {"ToDate", Tag::ToDate},
       {"TransportMode", Tag::TransportMode},
-      {"UicOperatingPeriod", Tag::UicOperatingPeriod},
+      {"UicOperatingPeriod", Tag::OperatingPeriod},
       {"ValidDayBits", Tag::ValidDayBits},
+      {"isAvailable", Tag::IsAvailable},
   };
   if (auto const colon = name.rfind(':'); colon != std::string_view::npos)
     name.remove_prefix(colon + 1);
@@ -138,7 +156,7 @@ std::optional<uint16_t> RouteTypeOfMode(std::string_view mode)
   return kDefaultRouteType;
 }
 
-// "2026-12-22T00:00:00" -> Date.
+// "2026-12-22T00:00:00", "2026-12-22" -> Date.
 std::optional<Date> ParseNetexDate(std::string_view s)
 {
   if (s.size() < 10 || s[4] != '-' || s[7] != '-')
@@ -146,6 +164,22 @@ std::optional<Date> ParseNetexDate(std::string_view s)
   std::string digits(s.substr(0, 4));
   digits.append(s.substr(5, 2)).append(s.substr(8, 2));
   return ParseGtfsDate(digits);
+}
+
+constexpr uint8_t kEveryDay = 0x7F;
+
+// "Monday Wednesday" -> bits by Date::Weekday().
+uint8_t ParseDaysOfWeek(std::string_view s)
+{
+  static std::unordered_map<std::string_view, uint8_t> const kDays = {
+      {"Monday", 1 << 0},   {"Tuesday", 1 << 1}, {"Wednesday", 1 << 2}, {"Thursday", 1 << 3}, {"Friday", 1 << 4},
+      {"Saturday", 1 << 5}, {"Sunday", 1 << 6},  {"Weekdays", 0x1F},    {"Weekend", 0x60},    {"Everyday", kEveryDay},
+  };
+  uint8_t days = 0;
+  for (auto const day : strings::Tokenize(s, " \t\r\n"))
+    if (auto const it = kDays.find(day); it != kDays.end())
+      days |= it->second;
+  return days;
 }
 
 struct NetexIdHash
@@ -228,13 +262,24 @@ struct NetexPointInPattern
 
 struct NetexPeriod
 {
-  std::optional<Date> m_from;
+  std::optional<Date> m_from, m_to;
+  // One character per day from m_from. Empty in the Nordic profile, where the period runs to m_to.
   std::string m_dayBits;
+};
+
+struct DayAssignment
+{
+  // kNone when the assignment names m_date instead.
+  uint32_t m_period = kNone;
+  std::optional<Date> m_date;
+  bool m_available = true;
 };
 
 struct NetexDayType
 {
-  std::vector<uint32_t> m_periods;
+  // Narrows the periods, not the dates assigned one by one.
+  std::optional<uint8_t> m_daysOfWeek;
+  std::vector<DayAssignment> m_assignments;
 };
 
 struct PassingTime
@@ -292,11 +337,15 @@ public:
     case Tag::StopPlace: m_stopPlace = kNone; break;
     case Tag::Line: m_line = kNone; break;
     case Tag::DestinationDisplay: m_display = kNone; break;
-    case Tag::ServiceJourneyPattern: m_pattern = kNone; break;
-    case Tag::UicOperatingPeriod: m_period = kNone; break;
+    case Tag::JourneyPattern: m_pattern = kNone; break;
+    case Tag::OperatingPeriod: m_period = kNone; break;
+    case Tag::DayType: m_dayType = kNone; break;
     case Tag::StopPointInJourneyPattern: m_point = m_refA = kNone; break;
-    case Tag::PassengerStopAssignment:
-    case Tag::DayTypeAssignment: m_refA = m_refB = kNone; break;
+    case Tag::PassengerStopAssignment: m_refA = m_refB = kNone; break;
+    case Tag::DayTypeAssignment:
+      m_refB = kNone;
+      m_assignment = {};
+      break;
     case Tag::ServiceJourney:
       m_data.m_journeys.emplace_back();
       m_data.m_journeys.back().m_firstPassingTime = static_cast<uint32_t>(m_data.m_passingTimes.size());
@@ -353,9 +402,10 @@ private:
       m_data.m_lines[m_line].m_defined = true;
       break;
     case Tag::DestinationDisplay: m_display = m_data.m_displays.Intern(id); break;
-    case Tag::ServiceJourneyPattern: m_pattern = m_data.m_patterns.Intern(id); break;
+    case Tag::JourneyPattern: m_pattern = m_data.m_patterns.Intern(id); break;
     case Tag::StopPointInJourneyPattern: m_point = m_data.m_points.Intern(id); break;
-    case Tag::UicOperatingPeriod: m_period = m_data.m_periods.Intern(id); break;
+    case Tag::OperatingPeriod: m_period = m_data.m_periods.Intern(id); break;
+    case Tag::DayType: m_dayType = m_data.m_dayTypes.Intern(id); break;
     case Tag::ServiceJourney: Journey()->m_id = id; break;
     default: break;
     }
@@ -376,7 +426,7 @@ private:
       break;
     case Tag::OperatingPeriodRef:
       if (parent == Tag::DayTypeAssignment)
-        m_refA = m_data.m_periods.Intern(ref);
+        m_assignment.m_period = m_data.m_periods.Intern(ref);
       break;
     case Tag::DayTypeRef:
       if (parent == Tag::DayTypeAssignment)
@@ -385,7 +435,7 @@ private:
         Journey()->m_dayTypes.push_back(m_data.m_dayTypes.Intern(ref));
       break;
     case Tag::DestinationDisplayRef:
-      if (parent == Tag::ServiceJourneyPattern && m_pattern != kNone)
+      if (parent == Tag::JourneyPattern && m_pattern != kNone)
         m_data.m_patterns[m_pattern].m_display = m_data.m_displays.Intern(ref);
       else if (parent == Tag::ServiceJourney)
         Journey()->m_display = m_data.m_displays.Intern(ref);
@@ -451,12 +501,32 @@ private:
         m_data.m_timezone = text;
       break;
     case Tag::FromDate:
-      if (parent == Tag::UicOperatingPeriod && m_period != kNone)
+      if (parent == Tag::OperatingPeriod && m_period != kNone)
         m_data.m_periods[m_period].m_from = ParseNetexDate(text);
       break;
+    case Tag::ToDate:
+      if (parent == Tag::OperatingPeriod && m_period != kNone)
+        m_data.m_periods[m_period].m_to = ParseNetexDate(text);
+      break;
     case Tag::ValidDayBits:
-      if (parent == Tag::UicOperatingPeriod && m_period != kNone)
+      if (parent == Tag::OperatingPeriod && m_period != kNone)
         m_data.m_periods[m_period].m_dayBits = text;
+      break;
+    case Tag::DaysOfWeek:
+      // DayType/properties/PropertyOfDay/DaysOfWeek; a day type may hold several properties.
+      if (parent == Tag::PropertyOfDay && Parent(3) == Tag::DayType && m_dayType != kNone)
+      {
+        auto & days = m_data.m_dayTypes[m_dayType].m_daysOfWeek;
+        days = days.value_or(0) | ParseDaysOfWeek(text);
+      }
+      break;
+    case Tag::Date:
+      if (parent == Tag::DayTypeAssignment)
+        m_assignment.m_date = ParseNetexDate(text);
+      break;
+    case Tag::IsAvailable:
+      if (parent == Tag::DayTypeAssignment)
+        m_assignment.m_available = text != "false";
       break;
     case Tag::StopPointInJourneyPattern:
       if (m_point != kNone)
@@ -468,8 +538,8 @@ private:
         m_data.m_stopPoints[m_refA].m_stopPlace = m_refB;
       break;
     case Tag::DayTypeAssignment:
-      if (m_refA != kNone && m_refB != kNone)
-        m_data.m_dayTypes[m_refB].m_periods.push_back(m_refA);
+      if (m_refB != kNone && (m_assignment.m_period != kNone || m_assignment.m_date))
+        m_data.m_dayTypes[m_refB].m_assignments.push_back(m_assignment);
       break;
     case Tag::ServiceAlteration:
       if (parent == Tag::ServiceJourney)
@@ -534,9 +604,11 @@ private:
   std::string m_text;
   // The object being read, of each kind that has children to collect; kNone when it has no id.
   uint32_t m_stopPoint = kNone, m_stopPlace = kNone, m_line = kNone, m_display = kNone, m_pattern = kNone,
-           m_point = kNone, m_period = kNone;
-  // The two references of an assignment, or the stop point of a point in a pattern.
+           m_point = kNone, m_period = kNone, m_dayType = kNone;
+  // The two references of a stop assignment, the stop point of a point in a pattern (A), the day type of a
+  // day type assignment (B).
   uint32_t m_refA = kNone, m_refB = kNone;
+  DayAssignment m_assignment;
   PendingPassingTime m_passing;
 };
 
@@ -674,20 +746,47 @@ private:
 
     auto const service = m_builder.AddService({});
     for (uint32_t const dayType : dayTypes)
-    {
-      for (uint32_t const periodIdx : m_data.m_dayTypes[dayType].m_periods)
-      {
-        auto const & period = m_data.m_periods[periodIdx];
-        if (!period.m_from)
-          continue;
-        int32_t const first = period.m_from->ToDays();
-        for (size_t day = 0; day < period.m_dayBits.size(); ++day)
-          if (period.m_dayBits[day] == '1')
-            m_builder.AddServiceDate(service, Date::FromDays(first + static_cast<int32_t>(day)));
-      }
-    }
+      for (int32_t const day : DaysOf(m_data.m_dayTypes[dayType]))
+        m_builder.AddServiceDate(service, Date::FromDays(day));
     m_services.emplace(dayTypes, service);
     return service;
+  }
+
+  // The days, since 1970-01-01, that |dayType| runs on. What an assignment makes unavailable is taken out of
+  // this day type alone, wherever it stands among the assignments: the journey may run that day under another
+  // of its day types.
+  std::vector<int32_t> DaysOf(NetexDayType const & dayType)
+  {
+    std::vector<int32_t> available, unavailable;
+    for (auto const & assignment : dayType.m_assignments)
+    {
+      auto & days = assignment.m_available ? available : unavailable;
+      if (assignment.m_date)
+        days.push_back(assignment.m_date->ToDays());
+      if (assignment.m_period != kNone)
+        AddDaysOfPeriod(m_data.m_periods[assignment.m_period], dayType.m_daysOfWeek.value_or(kEveryDay), days);
+    }
+    std::ranges::sort(unavailable);
+    std::erase_if(available, [&](int32_t day) { return std::ranges::binary_search(unavailable, day); });
+    return available;
+  }
+
+  static void AddDaysOfPeriod(NetexPeriod const & period, uint8_t daysOfWeek, std::vector<int32_t> & days)
+  {
+    if (!period.m_from)
+      return;
+    int32_t const first = period.m_from->ToDays();
+    int32_t count = static_cast<int32_t>(period.m_dayBits.size());
+    if (period.m_dayBits.empty() && period.m_to)
+      count = period.m_to->ToDays() - first + 1;
+    for (int32_t i = 0; i < count; ++i)
+    {
+      if (!period.m_dayBits.empty() && period.m_dayBits[i] != '1')
+        continue;
+      int32_t const day = first + i;
+      if (daysOfWeek & (1 << Date::FromDays(day).Weekday()))
+        days.push_back(day);
+    }
   }
 
   // false if the journey makes no trip.
