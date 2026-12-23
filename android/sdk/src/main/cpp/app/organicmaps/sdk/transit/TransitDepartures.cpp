@@ -5,31 +5,41 @@
 
 #include "map/transit_networks_manager.hpp"
 
+#include "platform/preferred_languages.hpp"
+
 #include "base/timer.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
-#include <vector>
 
 namespace
 {
+jobject ToJavaDeparture(JNIEnv * env, timetable::BoardDeparture const & departure)
+{
+  static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Departure");
+  static jmethodID const ctor = jni::GetConstructorID(env, clazz, "(JJZZ)V");
+
+  return env->NewObject(clazz, ctor, static_cast<jlong>(departure.m_timeUtc),
+                        static_cast<jlong>(departure.m_scheduledUtc), static_cast<jboolean>(departure.m_realtime),
+                        static_cast<jboolean>(departure.m_cancelled));
+}
+
 jobject ToJavaRow(JNIEnv * env, timetable::BoardRow const & row)
 {
   static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Row");
-  static jmethodID const ctor = jni::GetConstructorID(env, clazz,
-                                                      "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II"
-                                                      "Ljava/lang/String;[JZ)V");
+  static jmethodID const ctor =
+      jni::GetConstructorID(env, clazz,
+                            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II"
+                            "Ljava/lang/String;[Lapp/organicmaps/sdk/transit/StopBoard$Departure;Z)V");
+  static jclass const departureClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Departure");
 
   jni::TScopedLocalRef const networkId(env, jni::ToJavaString(env, row.m_networkId));
   jni::TScopedLocalRef const shortName(env, jni::ToJavaString(env, row.m_route.m_shortName));
   jni::TScopedLocalRef const longName(env, jni::ToJavaString(env, row.m_route.m_longName));
   jni::TScopedLocalRef const headsign(env, jni::ToJavaString(env, row.m_headsign));
-  std::vector<jlong> times;
-  times.reserve(row.m_departures.size());
-  for (timetable::BoardDeparture const & departure : row.m_departures)
-    times.push_back(static_cast<jlong>(departure.m_timeUtc));
-  jni::ScopedLocalRef<jlongArray> const departures(env, env->NewLongArray(static_cast<jsize>(times.size())));
-  env->SetLongArrayRegion(departures.get(), 0, static_cast<jsize>(times.size()), times.data());
+  jni::TScopedLocalObjectArrayRef const departures(
+      env, jni::ToJavaArray(env, departureClazz, row.m_departures, ToJavaDeparture));
   // Route colors are RGB; Android colors carry an alpha byte.
   constexpr uint32_t kOpaque = 0xFF000000;
   return env->NewObject(clazz, ctor, networkId.get(), shortName.get(), longName.get(),
@@ -48,20 +58,37 @@ jobject ToJavaExpired(JNIEnv * env, timetable::ExpiredNetwork const & expired)
   return env->NewObject(clazz, ctor, id.get(), name.get(), static_cast<jint>(expired.m_validTo.ToDays()));
 }
 
+jobject ToJavaAlert(JNIEnv * env, timetable::BoardAlert const & alert)
+{
+  static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Alert");
+  static jmethodID const ctor =
+      jni::GetConstructorID(env, clazz, "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+
+  jni::TScopedLocalRef const networkId(env, jni::ToJavaString(env, alert.m_networkId));
+  jni::TScopedLocalRef const title(env, jni::ToJavaString(env, alert.m_title));
+  jni::TScopedLocalRef const text(env, jni::ToJavaString(env, alert.m_text));
+  return env->NewObject(clazz, ctor, networkId.get(), title.get(), text.get());
+}
+
 jobject ToJavaStopBoard(JNIEnv * env, TransitNetworksManager::Board const & board)
 {
   static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard");
   static jmethodID const ctor = jni::GetConstructorID(env, clazz,
                                                       "(I[Lapp/organicmaps/sdk/transit/StopBoard$Row;"
-                                                      "[Lapp/organicmaps/sdk/transit/StopBoard$Expired;Z)V");
+                                                      "[Lapp/organicmaps/sdk/transit/StopBoard$Expired;"
+                                                      "[Lapp/organicmaps/sdk/transit/StopBoard$Alert;ZZJ)V");
   static jclass const rowClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Row");
   static jclass const expiredClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Expired");
+  static jclass const alertClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Alert");
 
   jni::TScopedLocalObjectArrayRef const rows(env, jni::ToJavaArray(env, rowClazz, board.m_board.m_rows, ToJavaRow));
   jni::TScopedLocalObjectArrayRef const expired(
       env, jni::ToJavaArray(env, expiredClazz, board.m_board.m_expired, ToJavaExpired));
-  return env->NewObject(clazz, ctor, static_cast<jint>(board.m_board.m_status), rows.get(), expired.get(),
-                        static_cast<jboolean>(board.m_suggestInstall));
+  jni::TScopedLocalObjectArrayRef const alerts(env,
+                                               jni::ToJavaArray(env, alertClazz, board.m_board.m_alerts, ToJavaAlert));
+  return env->NewObject(clazz, ctor, static_cast<jint>(board.m_board.m_status), rows.get(), expired.get(), alerts.get(),
+                        static_cast<jboolean>(board.m_suggestInstall), static_cast<jboolean>(board.m_manualRefresh),
+                        static_cast<jlong>(board.m_realtimeAtUtc));
 }
 
 // The device's tz database: an id it does not know comes back as "GMT", for which the device default is used instead.
@@ -96,6 +123,20 @@ JNIEXPORT jobject JNICALL Java_app_organicmaps_sdk_transit_TransitDepartures_nat
   if (!stop)
     return nullptr;
   return ToJavaStopBoard(env, frm.GetTransitNetworks().GetBoard(*stop, static_cast<int64_t>(base::SecondsSinceEpoch()),
-                                                                JavaUtcOffset(env)));
+                                                                JavaUtcOffset(env), languages::GetCurrentNorm()));
+}
+
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitDepartures_nativeWatchSelection(JNIEnv *, jclass,
+                                                                                               jboolean open)
+{
+  CHECK(g_framework, ("Framework isn't created yet!"));
+  ::Framework & frm = *g_framework->NativeFramework();
+  frm.GetTransitNetworks().WatchStop(open ? frm.GetPlacePageMapStop() : std::nullopt);
+}
+
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitDepartures_nativeRefreshRealtime(JNIEnv *, jclass)
+{
+  CHECK(g_framework, ("Framework isn't created yet!"));
+  g_framework->NativeFramework()->GetTransitNetworks().RefreshRealtime();
 }
 }

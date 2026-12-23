@@ -1125,4 +1125,13 @@
     <string name="transit_departures_no_more_today">No more departures today</string>
     <string name="transit_departures_no_service">No departures scheduled today or tomorrow</string>
     <string name="transit_departures_expired">%1$s timetables expired on %2$s</string>
+    <string name="transit_realtime_at">Updated at %s</string>
+    <string name="transit_realtime_never">Not updated yet</string>
+    <string name="transit_realtime_refresh">Refresh</string>
+    <string name="transit_departures_later">then ^1</string>
+    <string name="transit_realtime">Real time</string>
+    <plurals name="transit_alerts_more">
+        <item quantity="one">+ %d more disruption</item>
+        <item quantity="other">+ %d more disruptions</item>
+    </plurals>
 </resources>

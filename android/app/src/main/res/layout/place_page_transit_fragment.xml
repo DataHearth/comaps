@@ -10,6 +10,27 @@
     android:paddingBottom="@dimen/margin_half">
 
   <LinearLayout
+      android:id="@+id/transit_realtime"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical" />
+
+  <LinearLayout
+      android:id="@+id/transit_alerts"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:orientation="vertical" />
+
+  <View
+      android:id="@+id/transit_alerts_divider"
+      android:layout_width="match_parent"
+      android:layout_height="1dp"
+      android:layout_marginTop="@dimen/margin_quarter"
+      android:layout_marginBottom="@dimen/margin_quarter"
+      android:background="?attr/colorOutlineVariant"
+      android:visibility="gone" />
+
+  <LinearLayout
       android:id="@+id/transit_messages"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"

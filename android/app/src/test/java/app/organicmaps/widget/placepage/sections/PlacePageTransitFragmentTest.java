@@ -12,7 +12,8 @@ public class PlacePageTransitFragmentTest
 {
   private static StopBoard board(int status, boolean suggestInstall)
   {
-    return new StopBoard(status, new StopBoard.Row[0], new StopBoard.Expired[0], suggestInstall);
+    return new StopBoard(status, new StopBoard.Row[0], new StopBoard.Expired[0], new StopBoard.Alert[0], suggestInstall,
+                         false, 0);
   }
 
   @Test
@@ -53,5 +54,23 @@ public class PlacePageTransitFragmentTest
   {
     assertTrue(PlacePageTransitFragment.hasContent(board(StopBoard.STATUS_NO_NETWORK, true)));
     assertTrue(PlacePageTransitFragment.hasContent(board(StopBoard.STATUS_OK, false)));
+  }
+
+  @Test
+  public void boardWithOnlyADisruption_hasContent()
+  {
+    final StopBoard.Alert[] alerts = {new StopBoard.Alert("tisseo", "Works", "Line A interrupted")};
+    final StopBoard board = new StopBoard(StopBoard.STATUS_NO_NETWORK, new StopBoard.Row[0], new StopBoard.Expired[0],
+                                          alerts, false, false, 0);
+    assertTrue(PlacePageTransitFragment.hasContent(board));
+  }
+
+  @Test
+  public void threeDisruptionsShowUntilExpanded()
+  {
+    assertEquals(2, PlacePageTransitFragment.shownAlerts(2, false));
+    assertEquals(3, PlacePageTransitFragment.shownAlerts(3, false));
+    assertEquals(3, PlacePageTransitFragment.shownAlerts(5, false));
+    assertEquals(5, PlacePageTransitFragment.shownAlerts(5, true));
   }
 }

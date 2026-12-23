@@ -1054,4 +1054,13 @@
     <string name="transit_departures_no_more_today">Plus de passage aujourd\'hui</string>
     <string name="transit_departures_no_service">Aucun passage prévu aujourd\'hui ni demain</string>
     <string name="transit_departures_expired">Horaires de %1$s périmés depuis le %2$s</string>
+    <string name="transit_realtime_at">Mis à jour à %s</string>
+    <string name="transit_realtime_never">Pas encore mis à jour</string>
+    <string name="transit_realtime_refresh">Actualiser</string>
+    <string name="transit_departures_later">puis ^1</string>
+    <string name="transit_realtime">Temps réel</string>
+    <plurals name="transit_alerts_more">
+        <item quantity="one">+ %d autre perturbation</item>
+        <item quantity="other">+ %d autres perturbations</item>
+    </plurals>
 </resources>

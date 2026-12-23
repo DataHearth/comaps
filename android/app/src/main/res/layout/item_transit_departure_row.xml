@@ -5,13 +5,16 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:minHeight="@dimen/height_block_base"
-    android:orientation="horizontal">
+    android:orientation="horizontal"
+    android:paddingTop="@dimen/margin_quarter"
+    android:paddingBottom="@dimen/margin_quarter">
 
   <com.google.android.material.textview.MaterialTextView
       android:id="@+id/transit_route"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
       android:layout_marginEnd="@dimen/margin_base"
+      android:ellipsize="end"
       android:maxLines="1"
       android:minWidth="32dp"
       android:paddingStart="@dimen/margin_quarter"
@@ -31,12 +34,26 @@
       android:textAlignment="viewStart"
       android:textAppearance="@style/MwmTextAppearance.PlacePage" />
 
-  <com.google.android.material.textview.MaterialTextView
-      android:id="@+id/transit_times"
-      android:layout_width="0dp"
+  <LinearLayout
+      android:layout_width="wrap_content"
       android:layout_height="wrap_content"
-      android:layout_weight="1"
-      android:maxLines="2"
-      android:textAlignment="viewEnd"
-      android:textAppearance="@style/MwmTextAppearance.PlacePage" />
+      android:gravity="end"
+      android:orientation="vertical">
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/transit_time_next"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:textAppearance="@style/MwmTextAppearance.Body1"
+        android:textStyle="bold" />
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/transit_time_later"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxLines="1"
+        android:textAppearance="@style/MwmTextAppearance.Body3"
+        android:visibility="gone" />
+  </LinearLayout>
 </LinearLayout>
