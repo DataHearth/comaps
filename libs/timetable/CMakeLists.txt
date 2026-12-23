@@ -9,6 +9,8 @@ set(SRC
   departures.hpp
   gtfs_importer.cpp
   gtfs_importer.hpp
+  gtfs_rt_decoder.cpp
+  gtfs_rt_decoder.hpp
   http_fetcher.cpp
   http_fetcher.hpp
   import_report.cpp
@@ -25,6 +27,8 @@ set(SRC
   network_name.hpp
   network_store.cpp
   network_store.hpp
+  realtime.cpp
+  realtime.hpp
   realtime_feed.cpp
   realtime_feed.hpp
   stop_board.cpp

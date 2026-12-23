@@ -1,9 +1,11 @@
 #include "timetable/date.hpp"
 #include "timetable/departures.hpp"
 #include "timetable/gtfs_importer.hpp"
+#include "timetable/gtfs_rt_decoder.hpp"
 #include "timetable/http_fetcher.hpp"
 #include "timetable/network_directory.hpp"
 #include "timetable/network_store.hpp"
+#include "timetable/realtime.hpp"
 #include "timetable/stop_locator.hpp"
 #include "timetable/timetable_serdes.hpp"
 
@@ -53,7 +55,8 @@ int Usage()
                "  timetable_tool networks <directory.json> <map_name>\n"
                "  timetable_tool probe <url>\n"
                "  timetable_tool install <store_dir> <directory.json> <network_id>\n"
-               "  timetable_tool add <store_dir> <gtfs_url>\n";
+               "  timetable_tool add <store_dir> <gtfs_url>\n"
+               "  timetable_tool rt-dump gtfs-rt <file>\n";
   return 2;
 }
 
@@ -391,6 +394,36 @@ int AddNetwork(std::string const & storeDir, std::string const & url)
   std::cout << "duration: " << seconds << " s\n";
   return code;
 }
+
+int DumpRealtime(std::string const & spec, std::string const & path)
+{
+  if (spec != "gtfs-rt")
+    return Usage();
+
+  std::ifstream in(path, std::ios::binary);
+  if (!in)
+  {
+    std::cerr << "Cannot read " << path << '\n';
+    return 1;
+  }
+  std::string const bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+
+  auto const feed = DecodeGtfsRt(bytes);
+  if (!feed)
+  {
+    std::cout << "unreadable\n";
+    return 1;
+  }
+
+  size_t stopUpdates = 0;
+  for (auto const & trip : feed->m_trips)
+    stopUpdates += trip.m_stops.size();
+  std::cout << "timestamp: " << feed->m_timestampUtc << "\ntrips: " << feed->m_trips.size()
+            << "\nstop updates: " << stopUpdates
+            << "\ncancelled trips: " << std::ranges::count_if(feed->m_trips, &RtTripUpdate::m_cancelled)
+            << "\nalerts: " << feed->m_alerts.size() << '\n';
+  return 0;
+}
 }  // namespace
 
 int main(int argc, char ** argv)
@@ -409,5 +442,7 @@ int main(int argc, char ** argv)
     return InstallNetwork(argv[2], argv[3], argv[4]);
   if (argc == 4 && std::string(argv[1]) == "add")
     return AddNetwork(argv[2], argv[3]);
+  if (argc == 4 && std::string(argv[1]) == "rt-dump")
+    return DumpRealtime(argv[2], argv[3]);
   return Usage();
 }

@@ -5,12 +5,14 @@ set(SRC
   date_tests.cpp
   departures_tests.cpp
   gtfs_importer_tests.cpp
+  gtfs_rt_decoder_tests.cpp
   local_time_tests.cpp
   name_match_tests.cpp
   netex_importer_tests.cpp
   network_directory_tests.cpp
   network_name_tests.cpp
   network_store_tests.cpp
+  realtime_tests.cpp
   stop_board_tests.cpp
   stop_locator_tests.cpp
   timetable_builder_tests.cpp
