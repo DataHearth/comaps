@@ -40,7 +40,7 @@ std::string const kLioUrl = "https://example.org/lio.zip";
 uint64_t constexpr kDaySec = 24 * 60 * 60;
 
 char const * const kDirectoryJson = R"({
-  "version": 1,
+  "version": 2,
   "networks": [
     {"id": "tisseo", "name": "Tisséo", "format": "gtfs", "url": "https://example.org/tisseo.zip",
      "realtime": [], "license": "ODbL-1.0", "license_url": "", "maps": ["HG"]},

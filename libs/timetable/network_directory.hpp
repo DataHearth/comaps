@@ -1,5 +1,7 @@
 #pragma once
 
+#include "timetable/realtime_feed.hpp"
+
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -10,7 +12,7 @@ namespace timetable
 struct NetworkInfo
 {
   std::string m_id, m_name, m_format, m_url, m_license, m_licenseUrl;
-  std::vector<std::string> m_realtimeUrls;
+  std::vector<RealtimeFeed> m_realtime;
   std::vector<std::string> m_maps;
 
   bool operator==(NetworkInfo const &) const = default;

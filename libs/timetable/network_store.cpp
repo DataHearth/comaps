@@ -117,6 +117,40 @@ bool Import(std::string const & zipPath, Timetable & out, ImportReport & report,
   return report.m_status == ImportReport::Status::Ok;
 }
 
+base::JSONPtr ToJson(std::vector<RealtimeFeed> const & feeds)
+{
+  auto array = base::NewJSONArray();
+  for (auto const & feed : feeds)
+    AppendRealtimeFeed(*array, feed);
+  return array;
+}
+
+// Manifests written before the directory described its feeds hold bare GTFS-RT addresses.
+std::vector<RealtimeFeed> ReadManifestRealtimeFeeds(json_t const * obj)
+{
+  std::vector<RealtimeFeed> result;
+  auto const * array = json_object_get(obj, "realtime");
+  if (!json_is_array(array))
+    return result;
+
+  size_t i;
+  json_t const * item;
+  json_array_foreach(array, i, item)
+  {
+    if (json_is_string(item))
+    {
+      RealtimeFeed feed;
+      feed.m_url = json_string_value(item);
+      result.push_back(std::move(feed));
+    }
+    else if (auto feed = ReadRealtimeFeed(item))
+    {
+      result.push_back(std::move(*feed));
+    }
+  }
+  return result;
+}
+
 base::JSONPtr ToJson(InstalledNetwork const & network)
 {
   auto obj = base::NewJSONObject();
@@ -127,7 +161,7 @@ base::JSONPtr ToJson(InstalledNetwork const & network)
   ToJSONObject(*obj, "url", info.m_url);
   ToJSONObject(*obj, "license", info.m_license);
   ToJSONObject(*obj, "license_url", info.m_licenseUrl);
-  ToJSONObject(*obj, "realtime", info.m_realtimeUrls);
+  ToJSONObject(*obj, "realtime", ToJson(info.m_realtime));
   ToJSONObject(*obj, "maps", info.m_maps);
   ToJSONObject(*obj, "custom", network.m_custom);
   ToJSONObject(*obj, "signature", network.m_signature);
@@ -151,7 +185,7 @@ InstalledNetwork FromJsonObject(json_t const * obj)
   FromJSONObjectOptionalField(obj, "url", info.m_url);
   FromJSONObjectOptionalField(obj, "license", info.m_license);
   FromJSONObjectOptionalField(obj, "license_url", info.m_licenseUrl);
-  FromJSONObjectOptionalField(obj, "realtime", info.m_realtimeUrls);
+  info.m_realtime = ReadManifestRealtimeFeeds(obj);
   FromJSONObjectOptionalField(obj, "maps", info.m_maps);
   FromJSONObjectOptionalField(obj, "custom", network.m_custom);
   FromJSONObjectOptionalField(obj, "signature", network.m_signature);

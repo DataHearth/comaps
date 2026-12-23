@@ -11,7 +11,7 @@ namespace timetable
 {
 namespace
 {
-uint8_t constexpr kSupportedVersion = 1;
+uint8_t constexpr kSupportedVersion = 2;
 
 std::optional<std::string> ReadString(json_t const * obj, char const * key)
 {
@@ -31,6 +31,19 @@ std::vector<std::string> ReadStrings(json_t const * obj, char const * key)
   size_t i;
   json_t const * item;
   json_array_foreach(array, i, item) if (json_is_string(item)) result.emplace_back(json_string_value(item));
+  return result;
+}
+
+std::vector<RealtimeFeed> ReadRealtimeFeeds(json_t const * obj)
+{
+  std::vector<RealtimeFeed> result;
+  auto const * array = json_object_get(obj, "realtime");
+  if (!json_is_array(array))
+    return result;
+
+  size_t i;
+  json_t const * item;
+  json_array_foreach(array, i, item) if (auto feed = ReadRealtimeFeed(item)) result.push_back(std::move(*feed));
   return result;
 }
 
@@ -55,7 +68,7 @@ std::optional<NetworkInfo> ParseNetwork(json_t const * obj)
   info.m_name = ReadString(obj, "name").value_or(info.m_id);
   info.m_license = ReadString(obj, "license").value_or("");
   info.m_licenseUrl = ReadString(obj, "license_url").value_or("");
-  info.m_realtimeUrls = ReadStrings(obj, "realtime");
+  info.m_realtime = ReadRealtimeFeeds(obj);
   info.m_maps = ReadStrings(obj, "maps");
   return info;
 }

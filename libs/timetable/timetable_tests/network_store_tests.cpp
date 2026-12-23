@@ -51,7 +51,16 @@ NetworkInfo Info(std::string const & id, std::string const & url)
   info.m_url = url;
   info.m_license = "ODbL-1.0";
   info.m_licenseUrl = "https://example.org/licence";
-  info.m_realtimeUrls = {"https://example.org/rt"};
+  RealtimeFeed open;
+  open.m_url = "https://example.org/rt";
+  open.m_size = 2000;
+  RealtimeFeed keyed;
+  keyed.m_url = "https://example.org/siri?api-key=";
+  keyed.m_spec = RealtimeFeed::Spec::Siri;
+  keyed.m_kind = RealtimeFeed::Kind::SituationExchange;
+  keyed.m_access = RealtimeFeed::Access::Query;
+  keyed.m_param = "api-key";
+  info.m_realtime = {open, keyed};
   info.m_maps = {"HG", "Tarn"};
   return info;
 }
@@ -260,6 +269,38 @@ UNIT_TEST(NetworkStore_UnreadableManifest)
   Timetable tt;
   TEST_EQUAL(LoadFromFile(store.TimetablePath("a"), tt), LoadStatus::Ok, ());
   TEST_EQUAL(NetworkStore(ws.Dir(), fetcher).Installed().size(), 1, ());
+}
+
+UNIT_TEST(NetworkStore_ManifestKeepsRealtimeFeeds)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kUrl] = {ws.Zip("v1", Feed("20261225")), "etag:1"};
+  {
+    NetworkStore store(ws.Dir(), fetcher);
+    TEST_EQUAL(store.Install(Info("a", kUrl), 100).m_status, InstallStatus::Ok, ());
+  }
+
+  NetworkStore reloaded(ws.Dir(), fetcher);
+  TEST(reloaded.Find("a") != nullptr, ());
+  TEST_EQUAL(reloaded.Find("a")->m_info.m_realtime, Info("a", kUrl).m_realtime, ());
+}
+
+UNIT_TEST(NetworkStore_ReadsOldRealtimeManifest)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  TEST(Platform::MkDirRecursively(ws.Dir()), ());
+  WriteAll(ws.StorePath("installed.json"),
+           R"({"version":1,"networks":[{"id":"a","name":"A","format":"gtfs","url":"https://example.org/a.zip",)"
+           R"("realtime":["https://rt/a"],"maps":["HG"],"custom":false,"signature":"etag:1",)"
+           R"("valid_from":"20260101","valid_to":"20261231","installed_at":100,"last_check":100}]})");
+
+  NetworkStore store(ws.Dir(), fetcher);
+  TEST(store.Find("a") != nullptr, ());
+  RealtimeFeed expected;
+  expected.m_url = "https://rt/a";
+  TEST_EQUAL(store.Find("a")->m_info.m_realtime, (std::vector<RealtimeFeed>{expected}), ());
 }
 
 UNIT_TEST(NetworkStore_CustomUrl)

@@ -1,5 +1,5 @@
 {
- "version": 1,
+ "version": 2,
  "networks": [
   {
    "id": "agen-gtfs-urbain",
@@ -7,7 +7,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/c1415ff3-7457-4b51-aead-aacbf03a474e",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/37b144db-2013-49ff-9a24-b8396f19655d"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/37b144db-2013-49ff-9a24-b8396f19655d",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 304402
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/agen-gtfs-urbain",
@@ -45,8 +50,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/ef2f826c-c1c6-4eb4-9da3-4c2f37b3afaf",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/agglobus-bourges-gtfs-rt-alerts",
-    "https://proxy.transport.data.gouv.fr/resource/agglobus-bourges-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/agglobus-bourges-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 6226
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/agglobus-bourges-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 904964
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/agglobus-offre-theorique-mobilite-reseau-urbain-de-bourges",
@@ -60,7 +75,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/e6e0228d-9916-4216-bb5f-7d3edf57866c",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/61d5a03f-311d-4fb1-9c14-dd0c8856af32"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/61d5a03f-311d-4fb1-9c14-dd0c8856af32",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/agglopolys-offre-theorique-mobilite-reseau-urbain-azalys-de-blois",
@@ -170,8 +190,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/5bc8b7dc-0d4e-48e7-b2ec-eccfe3702c19",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/ametis-amiens-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/ametis-amiens-gtfs-rt-alerts"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/ametis-amiens-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 68192
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/ametis-amiens-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/ametis",
@@ -185,8 +215,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/32f30b64-33f7-43bb-9b6f-34c21c2f83a3",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/3349a69a-bc9a-4de4-a2c2-9f9d32e4923c",
-    "https://www.data.gouv.fr/api/1/datasets/r/0a6d20c5-19b4-4e72-80bf-3875c2555a45"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/3349a69a-bc9a-4de4-a2c2-9f9d32e4923c",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 3002
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/0a6d20c5-19b4-4e72-80bf-3875c2555a45",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 71979
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/angers-loire-metropole-reseau-irigo-gtfs-gtfs-rt-siri",
@@ -200,7 +240,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/80fc7c72-e21e-4458-a692-9da58db27566",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/613f9061-2d91-4a59-bc9b-26b69428ff87"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/613f9061-2d91-4a59-bc9b-26b69428ff87",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 116
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/ar-bus-landerneau-daoulas-transport",
@@ -251,8 +296,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/a81cdf4b-5a70-43c9-8803-cef0430ed170",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/fca16c60-b6f9-49ab-98c0-0c5985ba799e",
-    "https://www.data.gouv.fr/api/1/datasets/r/fbd5179e-fb3c-4361-853e-6d868f9a42b5"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/fca16c60-b6f9-49ab-98c0-0c5985ba799e",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 3467
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/fbd5179e-fb3c-4361-853e-6d868f9a42b5",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 63825
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-et-horaires-theoriques-bus-temps-reel",
@@ -278,8 +333,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/916752e4-5daa-48bd-8bc1-4dd8d64f1d4a",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/aleop-pdl-gtfs-rt-alerts",
-    "https://proxy.transport.data.gouv.fr/resource/aleop-pdl-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/aleop-pdl-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13062
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/aleop-pdl-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 48287
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-circuits-des-lignes-de-transports-aleop-1",
@@ -577,7 +642,11 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/030b9c31-4237-4355-a4d5-842861d225be",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/b34de2a7-6268-4f4d-8a38-fce8bd888569"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/b34de2a7-6268-4f4d-8a38-fce8bd888569",
+     "spec": "gtfs-rt",
+     "access": "open"
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-lro-nva-m-1",
@@ -992,7 +1061,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/82140/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/astrobus-lisieux-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/astrobus-lisieux-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1332
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/astrobus-lisieux-normandie",
@@ -1020,7 +1094,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/81942/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/atoumod-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/atoumod-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 666145
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/base-de-donnees-multimodale-des-reseaux-de-transport-public-normands",
@@ -1086,8 +1165,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/c1581a3a-0b78-4944-905c-a8530206648a",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/8bb0c50e-5407-4362-8acd-d863ddb4bf6a",
-    "https://www.data.gouv.fr/api/1/datasets/r/ed8b8b27-96bd-4e46-b6c7-56b27fd0eb14"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/8bb0c50e-5407-4362-8acd-d863ddb4bf6a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 32492
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/ed8b8b27-96bd-4e46-b6c7-56b27fd0eb14",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 520
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-du-reseau-de-transports-beemob-beziers-mediterranee",
@@ -1189,7 +1278,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/69948a62-0bac-4081-8ae0-d71c4d5b751d",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/54be7908-75c5-43b5-92d1-4b4fe80519b7"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/54be7908-75c5-43b5-92d1-4b4fe80519b7",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 67
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/breizhgo-car",
@@ -1222,7 +1316,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/d09facf8-2bc9-4d8c-ad43-d5cb05f39406",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/fada8938-5689-42a3-b58d-5188690a2d70"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/fada8938-5689-42a3-b58d-5188690a2d70",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 85
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/breizhgo-car",
@@ -1299,7 +1398,12 @@
    "format": "gtfs",
    "url": "https://data.twisto.fr/api/explore/v2.1/catalog/datasets/fichier-gtfs-du-reseau-twisto/alternative_exports/gtfs_twisto_zip/",
    "realtime": [
-    "https://gtfs.bus-tracker.fr/gtfs-rt/caen/"
+    {
+     "url": "https://gtfs.bus-tracker.fr/gtfs-rt/caen/",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 78159
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://data.twisto.fr/explore/dataset/fichier-gtfs-du-reseau-twisto/information/",
@@ -1325,7 +1429,12 @@
    "format": "gtfs",
    "url": "https://pysae.com/api/v2/groups/cars-faure-tcl/gtfs/pub",
    "realtime": [
-    "https://pysae.com/api/v2/groups/cars-faure-tcl/gtfs-rt"
+    {
+     "url": "https://pysae.com/api/v2/groups/cars-faure-tcl/gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 9102
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "",
@@ -1351,8 +1460,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/46bf6b5c-68c1-4198-a982-caeee88540a3",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/citea-valence-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/citea-valence-gtfs-rt-service-alert"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/citea-valence-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 3301
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/citea-valence-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/ce-jeu-de-donnees-contient-la-liste-des-arrets-des-horaires-et-des-parcours-theoriques-du-reseau-de-transport-urbain-et-interurbain-de-vrm",
@@ -1368,7 +1487,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/7d54a219-8fe7-4635-a9fc-cefe5e57462e",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/bbc60d61-bf8f-40ec-9e3b-9c040cc2b06e"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/bbc60d61-bf8f-40ec-9e3b-9c040cc2b06e",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 830
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/cherpa-horaires-lignes-regulieres",
@@ -1394,7 +1518,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/dbd0bd0e-933a-4a21-8772-efdf41778e64",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/543f962e-3f4d-4bad-bb5e-7bac71f85aef"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/543f962e-3f4d-4bad-bb5e-7bac71f85aef",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 68651
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/colibri-horaires-theoriques-et-temps-reel-du-reseau-de-transport-urbain-de-la-ccmp",
@@ -1433,8 +1562,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/b4e8d98c-e17a-4fb0-857f-8cb618039b2a",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/ondea-aix-les-bains-gtfs-rt-alerts",
-    "https://proxy.transport.data.gouv.fr/resource/ondea-aix-les-bains-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/ondea-aix-les-bains-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2496
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/ondea-aix-les-bains-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2511
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/ctlb-donnees-theoriques-et-rt-aix-les-bains-lac-du-bourget",
@@ -1450,8 +1589,18 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80680/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/deepmob-dieppe-gtfs-rt-vehicle-position",
-    "https://proxy.transport.data.gouv.fr/resource/deepmob-dieppe-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/deepmob-dieppe-gtfs-rt-vehicle-position",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 309
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/deepmob-dieppe-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 14863
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/deepmob-dieppe-maritime",
@@ -1465,7 +1614,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/932fb155-53d5-4717-87e0-b42fe3aa538b",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/71bdfece-38df-4e6a-b855-e4176c405541"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/71bdfece-38df-4e6a-b855-e4176c405541",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/desserte-des-stations-de-ski-iseroises-transaltitude-38",
@@ -1517,8 +1671,18 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80676/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/alterneo-civis-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/alterneo-civis-gtfs-rt-service-alert"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/alterneo-civis-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 932
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/alterneo-civis-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-du-reseau-alterneo",
@@ -1532,7 +1696,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/83859/download",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/60dde12f-09d6-49ec-86c5-300a59119488"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/60dde12f-09d6-49ec-86c5-300a59119488",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 17150
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-du-reseau-de-bus-papillon-a-cosne-cours-sur-loire",
@@ -1546,7 +1715,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/83839/download",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/7c1a4aee-6445-4a2e-90aa-250ade5b9e80"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/7c1a4aee-6445-4a2e-90aa-250ade5b9e80",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 178178
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-du-reseau-de-transport-aleo",
@@ -1560,7 +1734,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/429c8587-676a-4ed3-8279-e67403bc36f4",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/a8779e50-c43e-4f8d-a7f7-f4f95eeed38a"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a8779e50-c43e-4f8d-a7f7-f4f95eeed38a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 521
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-du-reseau-evad-1",
@@ -1612,7 +1791,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/f5678ab2-c863-4b48-ba1f-9021c7d97634",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/af3f0734-ef07-468e-b8c9-aed97e4c8a32"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/af3f0734-ef07-468e-b8c9-aed97e4c8a32",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 143247
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-statiques-et-dynamiques-du-reseau-de-transport-lignes-dazur",
@@ -1626,9 +1810,24 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/307f2911-39a3-42a6-85ee-2b742955836a",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/f5127667-1005-4515-b8d9-a2169ee83097",
-    "https://www.data.gouv.fr/api/1/datasets/r/0da9db94-d181-47b7-ae6f-cafe68014c4f",
-    "https://www.data.gouv.fr/api/1/datasets/r/f5127667-1005-4515-b8d9-a2169ee83097"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/f5127667-1005-4515-b8d9-a2169ee83097",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 466154
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/0da9db94-d181-47b7-ae6f-cafe68014c4f",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15049
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/f5127667-1005-4515-b8d9-a2169ee83097",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 466154
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-statiques-et-temps-reel-du-reseau-astuce-metropole-rouen-normandie",
@@ -1642,8 +1841,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/52216d2f-072e-4b7d-af0c-15d8d4e98b09",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/9e97f7df-891f-4ae4-8d90-0e37dc822837",
-    "https://www.data.gouv.fr/api/1/datasets/r/af998ded-046f-458c-abb6-34eb110cad14"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/9e97f7df-891f-4ae4-8d90-0e37dc822837",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/af998ded-046f-458c-abb6-34eb110cad14",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-statiques-et-temps-reels-reseau-envia",
@@ -1658,8 +1867,18 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/79847/download",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/cab95ea5-0366-466f-a016-fda666083113",
-    "https://www.data.gouv.fr/api/1/datasets/r/8dc66569-b744-4d22-95df-f8496e8eddb6"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/cab95ea5-0366-466f-a016-fda666083113",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/8dc66569-b744-4d22-95df-f8496e8eddb6",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2552
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-tcat-troyes-champagne-metropole-1",
@@ -1685,7 +1904,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/b892a9c7-eda3-4d95-a70b-89b2391e81b0",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/35431ce0-2b02-4585-b125-55849208b6b5"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/35431ce0-2b02-4585-b125-55849208b6b5",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-du-reseau-hopla-communaute-de-communes-de-la-plaine-destrees",
@@ -1699,7 +1923,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/7d399812-e018-4e35-b3ae-a5ba44c8ad91",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/f8d5faf0-7662-41c1-97e2-dca45f77a3d6"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/f8d5faf0-7662-41c1-97e2-dca45f77a3d6",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-du-reseau-urbain-de-flers-agglo-au-format-gtfs",
@@ -1713,7 +1942,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/e91ff63e-2c15-4c86-8e69-499ceec7bd97",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/af576ebf-d3a4-4a0f-b692-8ee580cb1877"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/af576ebf-d3a4-4a0f-b692-8ee580cb1877",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 7660
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel",
@@ -1727,7 +1961,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/1f143621-2afa-4aa8-a958-d5399e709347",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/1f78d701-f1f1-4093-ba11-45134d544cdf"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/1f78d701-f1f1-4093-ba11-45134d544cdf",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 662
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-airemob-communaute-de-communes-de-laire-cantilienne",
@@ -1741,7 +1980,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/2b8e53ce-a26c-4986-8d33-505e1b680bb4",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/aedbd2be-1ffb-45c4-88c2-7639712612aa"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/aedbd2be-1ffb-45c4-88c2-7639712612aa",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 11455
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-corolis-urbain-communaute-dagglomeration-du-beauvaisis",
@@ -1755,7 +1999,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/960fa36a-d183-4140-ae64-462d92a06eb8",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/ad1dd49f-5a24-4ba6-8313-940aa55f89b4"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/ad1dd49f-5a24-4ba6-8313-940aa55f89b4",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-le-bus-communaute-de-communes-du-clermontois",
@@ -1769,7 +2018,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/2ca2ec9b-666a-4fc8-a348-6e7ec79e59a0",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/9262efc1-5835-4877-9329-57d369c5763d"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/9262efc1-5835-4877-9329-57d369c5763d",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1064
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-le-libellule-communaute-du-liancourtois-la-vallee-doree",
@@ -1795,7 +2049,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/3074dfb5-2209-44b4-891a-a86694ecaeec",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/0610565a-91a6-4d83-8e2d-bd9c0cd241a8"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/0610565a-91a6-4d83-8e2d-bd9c0cd241a8",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-libbus-communaute-de-communes-du-pays-noyonnais",
@@ -1809,7 +2068,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/ad0a4757-eb8a-4c06-b459-51442466d5c4",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/a67e47a4-f718-49c9-b763-be81f91e15ce"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a67e47a4-f718-49c9-b763-be81f91e15ce",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-mobi-communaute-de-communes-du-pays-de-valois",
@@ -1823,7 +2087,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/1364ed96-7246-4344-a04c-34bd06ef2b0c",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/15c9ecd8-c077-4694-8cf2-11d575c3f571"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/15c9ecd8-c077-4694-8cf2-11d575c3f571",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-sablons-bus-communaute-de-communes-des-sablons",
@@ -1837,7 +2106,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/d9ea4b4a-0717-4a7d-bd14-054afa192457",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/cc142542-5ceb-4685-a5d8-0f9a690a24c0"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/cc142542-5ceb-4685-a5d8-0f9a690a24c0",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-tic-interurbain-communaute-dagglomeration-de-la-region-de-compiegne-et-de-la-basse-automne",
@@ -1851,7 +2125,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/3a98dcdb-ca6e-40fc-8da9-09ab7f5661c9",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/cb580163-d9f8-4ba3-9abe-7d10a1a03691"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/cb580163-d9f8-4ba3-9abe-7d10a1a03691",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 16377
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-tic-urbain-communaute-dagglomeration-de-la-region-de-compiegne-et-de-la-basse-automne",
@@ -1865,7 +2144,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/6fdd303a-7b76-4742-b877-d0923c59505b",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/4605100a-7121-4530-87e0-8d7f2d611727"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/4605100a-7121-4530-87e0-8d7f2d611727",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 3258
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-tohm-communaute-de-communes-des-pays-doise-et-dhalatte",
@@ -1878,7 +2162,27 @@
    "name": "CTS",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/eeea9e52-4f8a-459e-aef5-a093a3b05356",
-   "realtime": [],
+   "realtime": [
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/d4931834-e0e2-45d4-9be8-e8dbc693fe0b",
+     "spec": "siri",
+     "kind": "general-message",
+     "access": "basic"
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/b2533427-cac4-4ab8-a236-c0cd9b1ef40e",
+     "spec": "siri",
+     "kind": "estimated-timetable",
+     "access": "basic"
+    },
+    {
+     "url": "https://cdn.k118.de/siri-et/fr/cts/latest.xml",
+     "spec": "siri",
+     "kind": "estimated-timetable",
+     "access": "open",
+     "size": 2490582
+    }
+   ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-gtfs-et-temps-reel-siri-lite-du-reseau-cts",
    "maps": [
@@ -1892,7 +2196,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/3ba2db00-235a-4958-980e-5cdd20ce204e",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/bb983834-bc52-4289-b837-13e3d43fbfa4"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/bb983834-bc52-4289-b837-13e3d43fbfa4",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-transport-2024",
@@ -1907,7 +2216,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/c654db3d-a710-4ed5-a327-417f812bf9a0",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/cf98048e-7419-46ec-a1e3-36a34e1e11a9"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/cf98048e-7419-46ec-a1e3-36a34e1e11a9",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 664
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/dreux-offre-theorique-mobilite-reseau-urbain",
@@ -1958,7 +2272,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/bfd97acd-63f3-4ea4-bfe8-70e4c7fd8d13",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/9c3a3d5c-a52c-451e-89c8-32822af20bee"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/9c3a3d5c-a52c-451e-89c8-32822af20bee",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 540474
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/eurostar-gtfs-plan-de-transport-et-temps-reel",
@@ -2084,8 +2403,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/92af6161-1b1a-4e0b-8f60-d97f213d993a",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/lemet-metz-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/lemet-metz-gtfs-rt-service-alert"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/lemet-metz-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 62310
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/lemet-metz-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fichiers-gtfs-eurometropole-de-metz",
@@ -2099,9 +2428,23 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/82311/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/ficibus-fecamp-gtfs-rt-vehicle-position",
-    "https://proxy.transport.data.gouv.fr/resource/ficibus-fecamp-gtfs-rt-trip-update",
-    "https://www.data.gouv.fr/api/1/datasets/r/b30879dc-089f-4213-8cf6-5f51afb28e4f"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/ficibus-fecamp-gtfs-rt-vehicle-position",
+     "spec": "gtfs-rt",
+     "access": "open"
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/ficibus-fecamp-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/b30879dc-089f-4213-8cf6-5f51afb28e4f",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/ficibus-fecamp-caux-littoral",
@@ -2115,8 +2458,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/198b7602-5e74-4d88-b6bc-483af85a2430",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/c3351c35-b2ab-441b-9829-0c0bb8b77f30",
-    "https://www.data.gouv.fr/api/1/datasets/r/32646037-a138-4c45-86a0-4e44fbbcfd1c"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/c3351c35-b2ab-441b-9829-0c0bb8b77f30",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 37046
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/32646037-a138-4c45-86a0-4e44fbbcfd1c",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fil-bleu-syndicat-des-mobilites-gtfs-gtfs-rt",
@@ -2130,7 +2483,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/8d4c3e5c-1702-4649-b47a-b16c6016dcc6",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/7e4b9d82-0863-4eaa-8051-a1dcf5e086f5"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/7e4b9d82-0863-4eaa-8051-a1dcf5e086f5",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 9215
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-filibus",
@@ -2181,7 +2539,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80451/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-tac-ardenne-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-tac-ardenne-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1828
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0002-0000-1",
@@ -2195,7 +2558,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80441/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-tub-bar-le-duc-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-tub-bar-le-duc-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 291
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0003-0000-1",
@@ -2221,7 +2589,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80457/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-sitac-chalons-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-sitac-chalons-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 71
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0005-0000-1",
@@ -2247,7 +2620,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80467/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-forbus-forbach-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-forbus-forbach-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 8020
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0007-0000-1",
@@ -2274,7 +2652,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80461/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-imagine-epinal-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-imagine-epinal-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0009-0000-1",
@@ -2300,7 +2683,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80772/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-rezo-verdun-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-rezo-verdun-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 156
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0011-0000-1",
@@ -2314,7 +2702,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80443/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-mouveo-eprenay-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-mouveo-eprenay-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0012-0000-1",
@@ -2328,8 +2721,18 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80787/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/solea-mulhouse-gtfs-rt",
-    "https://proxy.transport.data.gouv.fr/resource/solea-mulhouse-gtfs-rt-service-alert"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/solea-mulhouse-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 28894
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/solea-mulhouse-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 10404
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0014-0000-1",
@@ -2343,7 +2746,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/82413/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-transavold-saint-avold-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-transavold-saint-avold-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0015-0000-1",
@@ -2357,8 +2765,18 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80453/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-sylvia-stdie-des-vosges-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/fluo-sylvia-stdie-des-vosges-gtfs-rt-service-alert"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-sylvia-stdie-des-vosges-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-sylvia-stdie-des-vosges-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 529
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0016-0000-1",
@@ -2374,7 +2792,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80437/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-distribus-stlouis-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-distribus-stlouis-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 4605
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0017-0000-1",
@@ -2401,7 +2824,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80465/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-lebus-pontamousson-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-lebus-pontamousson-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0023-0000-1",
@@ -2466,7 +2894,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/83710/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-stan-nancy-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-stan-nancy-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 79536
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0034-0000-1",
@@ -2493,7 +2926,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80431/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-sub-nancy-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-sub-nancy-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 8012
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0039-0000-1",
@@ -2507,7 +2945,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80439/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-passo-obernai-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-passo-obernai-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0041-0000-1",
@@ -2545,7 +2988,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/84f7501c-de7b-46d9-8e0c-14c30d9fa58b",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/38611abb-fb76-4072-8be9-514fdbc4b13a"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/38611abb-fb76-4072-8be9-514fdbc4b13a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 4205
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-du-reseau-tarbes-lourdes-tlp-mobilites-gtfs",
@@ -2596,7 +3044,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/e0dbd217-15cd-4e28-9459-211a27511a34",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/divia-dijon-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/divia-dijon-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 89009
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-diviamobilites",
@@ -2683,7 +3136,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/c85977b8-7d18-439c-935c-935286503003",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/68fc6b99-b51c-4a3c-9740-2edbc4a705bf"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/68fc6b99-b51c-4a3c-9740-2edbc4a705bf",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 47889
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-move-vendome",
@@ -2697,7 +3155,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/b2dfbaa3-47e9-4749-b6a4-750bebd760e7",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/671f5967-4bb9-4eca-bba6-db47dc970c31"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/671f5967-4bb9-4eca-bba6-db47dc970c31",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 193387
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-netex-et-gtfs-rt-reseau-tao-orleans-metropole",
@@ -2723,7 +3186,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/95654461-59d1-4a33-8830-f90d55e8a217",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/ab934941-2bd2-49e2-a83c-0dcddf95b1b9"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/ab934941-2bd2-49e2-a83c-0dcddf95b1b9",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 268
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-pybus-le-reseau-urbain-de-parthenay",
@@ -2737,7 +3205,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/84228/download",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/6974ab10-1b0f-4c59-aec0-9924bccb8dbc"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/6974ab10-1b0f-4c59-aec0-9924bccb8dbc",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 734
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-reseau-alliance-bus-grand-auch",
@@ -2763,7 +3236,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/83a2f241-a0a4-4901-b77b-8a71572a9f6a",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/977dbe7b-37a6-447b-ba35-574042301471"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/977dbe7b-37a6-447b-ba35-574042301471",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 322101
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-reseau-chamonix-mobilite",
@@ -2777,7 +3255,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/a6a32465-7366-47dc-a6fc-96f1d52b09d8",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/cc043d19-1258-433c-9d55-5c62fef2d038"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/cc043d19-1258-433c-9d55-5c62fef2d038",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 190507
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-reseau-cmonbus",
@@ -2853,7 +3336,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/3047f942-98f0-4d4c-92cf-7c5de1fe233c",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/19990c8d-e56f-4a13-afbb-795cddd1a6da"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/19990c8d-e56f-4a13-afbb-795cddd1a6da",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 20116
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-sankeo",
@@ -2868,7 +3356,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/6e9de060-61f6-49aa-a7ae-f0e5f509415a",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/793437a0-d3df-4b77-89d5-72525d49800b"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/793437a0-d3df-4b77-89d5-72525d49800b",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1111
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-sankeo",
@@ -2883,7 +3376,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/47a5e290-7883-4a40-bdcf-b693f64087b0",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/c4563dcc-f547-489a-b63a-efb4dbb37262"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/c4563dcc-f547-489a-b63a-efb4dbb37262",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 47716
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-tadao",
@@ -2923,8 +3421,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/6e599077-0719-44b4-82ad-0da90a282846",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/ce705288-9e95-4f22-b27f-fcab94c9c166",
-    "https://www.data.gouv.fr/api/1/datasets/r/1b7e14e1-ebac-427b-a09f-2968b75a7fa8"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/ce705288-9e95-4f22-b27f-fcab94c9c166",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/1b7e14e1-ebac-427b-a09f-2968b75a7fa8",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 66187
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-urbain-de-la-zone-centre",
@@ -2938,9 +3446,24 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/82481c27-2e52-40ef-a563-b011ba487ead",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/639b6c0b-a621-4a5d-8d27-06e2cc3a060d",
-    "https://www.data.gouv.fr/api/1/datasets/r/daa1a945-88f7-4310-872c-b61d3896f31a",
-    "https://www.data.gouv.fr/api/1/datasets/r/9c12856f-6303-49a9-bbd8-ed30c52414b4"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/639b6c0b-a621-4a5d-8d27-06e2cc3a060d",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/daa1a945-88f7-4310-872c-b61d3896f31a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/9c12856f-6303-49a9-bbd8-ed30c52414b4",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1292
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-urbain-de-la-zone-nord-cap-nord",
@@ -2954,7 +3477,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/d910480b-c9a5-4f48-a257-4e1aa799c5c8",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/092ad091-b0c1-4094-9897-198a3c78faa7"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/092ad091-b0c1-4094-9897-198a3c78faa7",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 331805
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-urbain-de-la-zone-sud",
@@ -2968,8 +3496,18 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/82711/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/hobus-honfleur-gtfs-rt-alerts",
-    "https://proxy.transport.data.gouv.fr/resource/hobus-honfleur-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/hobus-honfleur-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/hobus-honfleur-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 35566
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/hobus-honfleur",
@@ -2983,7 +3521,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/d10fb9b2-1a5a-498c-ba55-e89cf0136ef1",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/131da43c-d324-4f98-8481-0c7b20327df1"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/131da43c-d324-4f98-8481-0c7b20327df1",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 8628
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/hop-bus-le-reseau-100-gratuit-du-coeur-de-flandre",
@@ -3009,7 +3552,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/eae0fa46-087a-4018-ada9-d8add124e635",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/db9c89fb-c174-4c38-b861-5c51cc1d8856"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/db9c89fb-c174-4c38-b861-5c51cc1d8856",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 18701
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-ave-espagne-france",
@@ -3048,7 +3596,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/bdecea2c-ebc9-4f22-812d-927e4a2e4bad",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/trenitalia-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/trenitalia-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 7472
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-des-trains-trenitalia-france",
@@ -3103,7 +3656,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/fc66b270-658c-4678-9794-229a1a8a4938",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/a414cd50-a9ea-4891-99ce-88e0fedd4411"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a414cd50-a9ea-4891-99ce-88e0fedd4411",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 16238
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-du-reseau-stas",
@@ -3119,7 +3677,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/974cede8-3a14-4c7b-b94d-b2655c31932e",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/montelibus-montelimar-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/montelibus-montelimar-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2762
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-montelibus",
@@ -3134,7 +3697,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/72609821-2459-47fb-a63b-3dbbc0d96c92",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/zest-menton-riviera-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/zest-menton-riviera-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 10433
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-reseau-zest",
@@ -3150,7 +3718,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/90846819-b970-48db-967b-8eb7d2da3e2c",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/riom-rlv-mobilites-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/riom-rlv-mobilites-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 9007
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-rlv-mobilites",
@@ -3163,7 +3736,22 @@
    "name": "SNCF VOYAGEURS",
    "format": "netex",
    "url": "https://mirror.traines.eu/french-netex/sncf-netex.fixed.zip",
-   "realtime": [],
+   "realtime": [
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/sncf-siri-lite-estimated-timetable",
+     "spec": "siri",
+     "kind": "estimated-timetable",
+     "access": "open",
+     "size": 13790168
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/sncf-siri-lite-situation-exchange",
+     "spec": "siri",
+     "kind": "situation-exchange",
+     "access": "open",
+     "size": 3111116
+    }
+   ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-sncf",
    "maps": [
@@ -3287,7 +3875,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80934/download",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/c0a17be1-e89a-48a3-aca1-d8eb8e89a55e"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/c0a17be1-e89a-48a3-aca1-d8eb8e89a55e",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 327439
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-au-format-gtfs-et-horaires-temps-reel-au-format-gtfs-rt-du-reseau-car-jaune-a-la-reunion",
@@ -3341,7 +3934,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/b9a0f32e-4386-454c-8759-b82653fa861e",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/68e3fd78-f72a-45cc-a43a-e02290550c7b"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/68e3fd78-f72a-45cc-a43a-e02290550c7b",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-des-lignes-urbaines-et-interurbaines-sur-le-reseau-alesy-gtfs",
@@ -3356,7 +3954,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/ab2d1451-dddd-4814-bc5c-8e219834a3e3",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/0057d63f-cf69-4d67-8c44-3c546ec7d403"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/0057d63f-cf69-4d67-8c44-3c546ec7d403",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-du-reseau-figeac-le-bus-gtfs",
@@ -3370,8 +3973,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/c32dc40b-3538-4796-a6c6-fd239d6c1364",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/ctrl-lorient-gtfs-rt-alerts",
-    "https://www.data.gouv.fr/api/1/datasets/r/4f4169e8-6bc6-4492-aa9a-7543e74c6280"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/ctrl-lorient-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 3419
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/4f4169e8-6bc6-4492-aa9a-7543e74c6280",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15335
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-du-reseau-izilo-format-gtfs-de-lorient-agglomeration",
@@ -3386,7 +3999,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/0d6e6c56-8926-49b3-87e2-13c6f57c136b",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/moova-vesoul-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/moova-vesoul-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-du-reseau-moova-communaute-dagglomeration-de-vesoul-gtfs",
@@ -3411,9 +4029,7 @@
    "name": "M Réso - Métropole Grenobloise",
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/b6ec7ba4-09bc-46df-b9a1-79a2c2668cf2",
-   "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/70cbf333-18ff-4097-9ca1-644a02b20664"
-   ],
+   "realtime": [],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-du-reseau-tag",
    "maps": [
@@ -3426,7 +4042,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/4f11e16d-e326-44fe-b18a-d83e7d041806",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/tgl-longwy-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/tgl-longwy-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-du-reseau-tgl",
@@ -3488,8 +4109,17 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/95530333-7002-401d-9d64-2829496d1c36",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/c7d65730-5726-4003-af58-9080017287dc",
-    "https://www.data.gouv.fr/api/1/datasets/r/d3b095ca-4c32-43b4-bc34-c339c91a7b24"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/c7d65730-5726-4003-af58-9080017287dc",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2933
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/d3b095ca-4c32-43b4-bc34-c339c91a7b24",
+     "spec": "gtfs-rt",
+     "access": "open"
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-du-reseau-de-transports-qub-transports-urbains-de-quimper-bretagne-occidentale",
@@ -3503,7 +4133,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/2e97c9b3-a59f-42dd-9b9e-a232fa771f21",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/c94af528-293f-406f-a96f-bf847bcb252a"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/c94af528-293f-406f-a96f-bf847bcb252a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 679749
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-en-temps-reel-des-bus-et-autocars-circulant-sur-le-reseau-cap-cotentin",
@@ -3518,7 +4153,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/4b0bc62d-0854-4ddb-b703-0882e5ad5981",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/maelis-montlucon-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/maelis-montlucon-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-reel-du-reseau-maelis-montlucon-communaute-gtfs",
@@ -3532,7 +4172,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/5dcdb39b-aee3-4a0f-a9a9-be225f5a8b78",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/a6086d6b-049b-4fe8-b52a-4bdcf863db83"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a6086d6b-049b-4fe8-b52a-4bdcf863db83",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2255
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-aux-formats-gtfs-et-gtfs-rt-du-reseau-sitac",
@@ -3546,8 +4191,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/583d1419-058b-481b-b378-449cab744c82",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/bibus-brest-gtfs-rt-alerts",
-    "https://proxy.transport.data.gouv.fr/resource/bibus-brest-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/bibus-brest-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 10042
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/bibus-brest-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 102755
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-des-bus-et-tramways-circulant-sur-le-territoire-de-brest-metropole",
@@ -3561,7 +4216,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/2a189c2d-7ccd-4b2e-bca0-40df0734fe0a",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/13e21700-b412-4a2b-9701-93218dbb77ec"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/13e21700-b412-4a2b-9701-93218dbb77ec",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 271
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-des-navettes-de-la-ligne-bagneres-la-mongie-gtfs-gtfs-rt",
@@ -3575,7 +4235,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/4cb2f0a9-d3d8-402b-b0bb-afafb741e5f1",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/372463bd-d7b4-4668-a9b5-bd71a28f389d"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/372463bd-d7b4-4668-a9b5-bd71a28f389d",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 902
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-du-reseau-bordeaux-navettes-aeroport-30-direct-gtfs-gtfs-rt",
@@ -3589,7 +4254,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/f2d4be3b-50bc-4f9b-9818-30860890a864",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/47aa1c93-4868-47da-ae43-e2fcbce3575f"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/47aa1c93-4868-47da-ae43-e2fcbce3575f",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 350
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-du-reseau-buss-saintes-gtfs-gtfs-rt",
@@ -3603,8 +4273,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/579e4f5e-2916-4b95-90b8-f675943d0136",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/marineo-boulonnais-gtfs-rt-alerts",
-    "https://proxy.transport.data.gouv.fr/resource/marineo-boulonnais-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/marineo-boulonnais-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 10852
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/marineo-boulonnais-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 4023
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-du-reseau-de-transport-marineo",
@@ -3618,7 +4298,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/94b9beba-c897-46ca-98a4-a78bf320047a",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/0e17b681-e017-46e2-a792-b3b6ead2c06c"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/0e17b681-e017-46e2-a792-b3b6ead2c06c",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 45738
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-du-reseau-lulu-en-bus-ex-luneo-gtfs-gtfs-rt",
@@ -3632,7 +4317,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/220e0fb8-fe04-4d99-9fca-cc812eaadfc3",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/6a1ef3cc-13cc-4770-a347-f183dc6accd6"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/6a1ef3cc-13cc-4770-a347-f183dc6accd6",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 550
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-du-reseau-maybus-mayenne-gtfs-gtfs-rt",
@@ -3646,7 +4336,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/10bb8fff-521d-4b27-a85e-79ae704f1ccc",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/afee6b6e-2c3f-4317-9d0a-d70540acf8d8"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/afee6b6e-2c3f-4317-9d0a-d70540acf8d8",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 306
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-du-reseau-oloron-sainte-marie-la-navette-gtfs-gtfs-rt",
@@ -3660,7 +4355,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/f167d4d3-cd32-475b-a12f-0403534679e5",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/89a81efd-a8f4-4558-9988-9e7c56ab15fe"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/89a81efd-a8f4-4558-9988-9e7c56ab15fe",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-du-reseau-respire-ile-de-re-gtfs-gtfs-rt",
@@ -3698,7 +4398,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/ed7049d4-4063-457c-ab65-4a26c640e0a1",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/7dd97f96-2fb2-4647-8498-ef234ed0faaa"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/7dd97f96-2fb2-4647-8498-ef234ed0faaa",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 7242
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-du-reseau-titus-rosny-sous-bois-gtfs-gtfs-rt",
@@ -3712,7 +4417,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/2f42baea-fbe1-4b01-bf4a-8232fd83b24e",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/9b9013ec-4cbb-4f18-b44a-1e94088320a8"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/9b9013ec-4cbb-4f18-b44a-1e94088320a8",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1416
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-du-reseau-max-mende-mobilites-bus-gtfs-gtfs-rt",
@@ -3726,8 +4436,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/47bc8088-6c72-43ad-a959-a5bbdd1aa14f",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/palmbus-cannes-gtfs-rt-service-alert",
-    "https://proxy.transport.data.gouv.fr/resource/palmbus-cannes-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/palmbus-cannes-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/palmbus-cannes-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 9735
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-gtfs-gtfs-rt-du-reseau-palmbus-cannes-pays-de-lerins",
@@ -3742,7 +4462,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/021fd4a3-ba9a-4d78-aa65-71d4d289f389",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/mobius-angouleme"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/mobius-angouleme",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 10500
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-reseau-mobius",
@@ -3756,7 +4481,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/78b7910e-1e31-4f47-b0a8-949647205ffa",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/11f653e9-0d6a-4e87-8cda-3069b3c6b441"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/11f653e9-0d6a-4e87-8cda-3069b3c6b441",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reels-du-reseau-de-transports-lagglo-en-bus-communaute-dagglomeration-gap-tallard-durance",
@@ -3770,8 +4500,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/71e8ee8e-0b55-40a1-a297-21ef89aba4dc",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/0787f55a-c16f-40bb-88d5-554f2b394658",
-    "https://www.data.gouv.fr/api/1/datasets/r/a905e627-3467-4da0-9327-a433054c904e"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/0787f55a-c16f-40bb-88d5-554f2b394658",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 990
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a905e627-3467-4da0-9327-a433054c904e",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 739
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-reseau-choletbus",
@@ -3785,7 +4525,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/c9e5dd3f-8eed-4ad7-aec2-915240599cf6",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/ilevia-lille-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/ilevia-lille-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 80867
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/ilevia-localisation-des-arrets-bus-metro-et-tram-gtfs",
@@ -3852,7 +4597,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/5b2dfdce-8ab2-41b2-a318-65f884e3ead2",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/807dd36f-5813-487a-b410-20032bfbe3ad"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/807dd36f-5813-487a-b410-20032bfbe3ad",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 6999
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/le-taco-1",
@@ -3915,8 +4665,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/1164d75b-4a9f-4c5a-b765-31d861b34fda",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/41357ed5-23be-4db7-b5d3-874f8762152c",
-    "https://www.data.gouv.fr/api/1/datasets/r/2a41e875-bec6-45d2-ac20-6cc4c06266cc"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/41357ed5-23be-4db7-b5d3-874f8762152c",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 7416
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/2a41e875-bec6-45d2-ac20-6cc4c06266cc",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 612622
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/lignes-des-reseaux-transport-zou-provence-alpes-cote-d-azur-express-3-3",
@@ -3948,8 +4708,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/9c8116cb-2f1a-4045-b149-c5bf6cae6bef",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/3b8461aa-1ba1-4bc2-b2a4-66d00d1bb816",
-    "https://www.data.gouv.fr/api/1/datasets/r/d1800803-0761-4863-81ca-45348645cdee"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/3b8461aa-1ba1-4bc2-b2a4-66d00d1bb816",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 5346
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/d1800803-0761-4863-81ca-45348645cdee",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 3036913
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/lignes-des-reseaux-transport-zou-provence-alpes-cote-d-azur-proximite-3-3",
@@ -3970,7 +4740,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/6471d334-17df-4308-bae0-5736c24a2e6a",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/32d9a307-8203-4e28-9854-3cf4c492c954"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/32d9a307-8203-4e28-9854-3cf4c492c954",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2081
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/lignes-des-reseaux-transport-zou-provence-alpes-cote-d-azur-scolaire-1-3",
@@ -4033,7 +4808,12 @@
    "format": "gtfs",
    "url": "https://gtfs.bus-tracker.fr/tcl.zip",
    "realtime": [
-    "https://gtfs.bus-tracker.fr/gtfs-rt/tcl"
+    {
+     "url": "https://gtfs.bus-tracker.fr/gtfs-rt/tcl",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 348056
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "",
@@ -4051,7 +4831,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/82146378-f019-4048-aa16-7328081b0369",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/bc0b47d2-38fa-461c-8916-18e05779370a"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/bc0b47d2-38fa-461c-8916-18e05779370a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 79678
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/mobilite-offre-de-transport-du-reseau-bus-gtfs-gtfs-rt",
@@ -4077,7 +4862,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/c087ca61-f4db-44b2-bdc1-ec221c2bf762",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/mobivie-vichy-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/mobivie-vichy-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1480
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/mobivie-reseau-urbain-vichy-communaute",
@@ -4091,9 +4881,24 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/82309/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/moca-caux-austreberthe-gtfs-rt-alert",
-    "https://proxy.transport.data.gouv.fr/resource/moca-caux-austreberthe-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/moca-caux-austreberthe-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/moca-caux-austreberthe-gtfs-rt-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/moca-caux-austreberthe-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 26707
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/moca-caux-austreberthe-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 26707
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/moca-communaute-de-communes-caux-austreberthe",
@@ -4143,7 +4948,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/9f5669e6-202f-4166-99e4-0e15586e1473",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/a93d2e49-c4c3-4f8c-8e03-ce346c2d53b2"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a93d2e49-c4c3-4f8c-8e03-ce346c2d53b2",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13769
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/navettes-tignes",
@@ -4157,7 +4967,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/d6c3eae8-fab6-4ff2-adc2-32bb2d213dd7",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/28c1bf4a-90d8-4360-baf3-ceaea2a1941f"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/28c1bf4a-90d8-4360-baf3-ceaea2a1941f",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2976
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/navettes-val-disere",
@@ -4171,9 +4986,24 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/82721/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/neva-granville-gtfs-rt-vehicle-position",
-    "https://proxy.transport.data.gouv.fr/resource/neva-granville-gtfs-rt-alerts",
-    "https://proxy.transport.data.gouv.fr/resource/neva-granville-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/neva-granville-gtfs-rt-vehicle-position",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/neva-granville-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1279
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/neva-granville-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/neva-granville-terre-et-mer",
@@ -4319,8 +5149,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/21ca2b77-505b-4c4c-9154-a044e61b8560",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/b0e4dade-42ce-4a36-b93d-1137a2c34094",
-    "https://www.data.gouv.fr/api/1/datasets/r/1fc16ad0-4aef-402d-9faa-da04ddd61fd2"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/b0e4dade-42ce-4a36-b93d-1137a2c34094",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 119
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/1fc16ad0-4aef-402d-9faa-da04ddd61fd2",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 3982
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-communaute-dagglomeration-le-grand-narbonne",
@@ -4334,7 +5174,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/c00d487c-4766-4ca1-b736-e7de110331d9",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/beaune-cote-et-bus-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/beaune-cote-et-bus-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 5666
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-de-la-c-a-beaune-cote-sud-gtfs",
@@ -4349,7 +5194,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/82907/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-sel-et-vermois-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-sel-et-vermois-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-de-la-communaute-de-communes-des-pays-du-sel-et-du-vermois",
@@ -4376,7 +5226,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80401/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-tis-selestat-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-tis-selestat-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 262
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-elsa-petr-selestat-alsace-centrale",
@@ -4434,8 +5289,18 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80419/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-haut-rhin-68-gtfs-rt-alerts",
-    "https://proxy.transport.data.gouv.fr/resource/fluo-haut-rhin-68-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-haut-rhin-68-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-haut-rhin-68-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 331448
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-fluo-grand-est-haut-rhin-68",
@@ -4525,7 +5390,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80594/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-citura-reims-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-citura-reims-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 85018
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-grand-reims-mobilites-communaute-urbaine-du-grand-reims",
@@ -4563,8 +5433,18 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/83852/download",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/693715b8-992c-43c3-a0e4-24666b713a40",
-    "https://www.data.gouv.fr/api/1/datasets/r/5511d6c1-1454-4045-a2f5-1223f22d7530"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/693715b8-992c-43c3-a0e4-24666b713a40",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/5511d6c1-1454-4045-a2f5-1223f22d7530",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-ole-lunel-agglo-gtfs-et-gtfs-rt",
@@ -4579,7 +5459,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/83277/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-rivconnect-rives-de-moselle-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-rivconnect-rives-de-moselle-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1208
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-rivconnect-communaute-de-communes-rives-de-moselle",
@@ -4593,8 +5478,16 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/15aeb8a5-1cca-4bb9-ae5f-b6e67e4ff2ab",
    "realtime": [
-    "https://gtfs.bus-tracker.fr/gtfs-rt/tango/trip-updates",
-    "https://gtfs.bus-tracker.fr/gtfs-rt/tango/vehicle-positions"
+    {
+     "url": "https://gtfs.bus-tracker.fr/gtfs-rt/tango/trip-updates",
+     "spec": "gtfs-rt",
+     "access": "open"
+    },
+    {
+     "url": "https://gtfs.bus-tracker.fr/gtfs-rt/tango/vehicle-positions",
+     "spec": "gtfs-rt",
+     "access": "open"
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-tango-de-nimes-metropole-gtfs-gtfs-rt",
@@ -4608,7 +5501,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80459/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/fluo-temob-thionville-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/fluo-temob-thionville-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-temob-syndicat-mixte-des-transports-urbains-thionville-fensch",
@@ -4697,8 +5595,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/9ba40024-aa3c-4e5c-b065-47eef0edf4e6",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/jybus-rumilly-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/jybus-rumilly-gtfs-rt-service-alert"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/jybus-rumilly-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 166
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/jybus-rumilly-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transports-jybus-a-rumilly",
@@ -4712,7 +5620,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/f51fabfb-9d7a-44b7-bd03-d1032337fb80",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/39f7ea92-6ad5-4a02-ad14-4019ce4a8ecb"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/39f7ea92-6ad5-4a02-ad14-4019ce4a8ecb",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 36990
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transports-reseau-dk-bus-de-la-communaute-urbaine-de-dunkerque-gtfs",
@@ -4727,8 +5640,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/373e19e2-af0a-4939-9f33-3f1268d1e0bb",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/annemasse-tp2a-gtfs-rt-alerts",
-    "https://proxy.transport.data.gouv.fr/resource/tac-annemasse-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/annemasse-tp2a-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1657
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/tac-annemasse-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 10500
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transports-reseau-tac-annemasse-agglo",
@@ -4767,8 +5690,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/a6c39f5b-9e05-4dc6-be13-f2620ff73216",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/29c3470e-5846-42d2-a9d6-e1168287143e",
-    "https://www.data.gouv.fr/api/1/datasets/r/a228fac6-b0ab-44f5-b2e8-a6e47b9c1b98"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/29c3470e-5846-42d2-a9d6-e1168287143e",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a228fac6-b0ab-44f5-b2e8-a6e47b9c1b98",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 265860
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-transport-du-reseau-txik-txak",
@@ -4784,7 +5717,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/84a0902b-ed56-4a09-8eb7-bb58601ba084",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/transpor-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/transpor-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1714
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-transport-en-commun-du-reseau-transpor-gtfs",
@@ -4799,8 +5737,32 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/10b87ffe-e6bb-494d-93df-bb6019e223d9",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/bd01907f-4756-43f4-8eb3-6a9650d6e4b5",
-    "https://www.data.gouv.fr/api/1/datasets/r/a635ff4f-7515-4e4c-a755-7523bbdbe7c9"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/06259851-246e-4f1e-ad30-644cd2cd29af",
+     "spec": "siri",
+     "kind": "estimated-timetable",
+     "access": "open",
+     "size": 122654
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/b56df549-5b02-4c58-b7d1-449caefe2ff8",
+     "spec": "siri",
+     "kind": "general-message",
+     "access": "open",
+     "size": 52412
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/bd01907f-4756-43f4-8eb3-6a9650d6e4b5",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1194757
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a635ff4f-7515-4e4c-a755-7523bbdbe7c9",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 32998
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offres-de-services-bus-tram-et-scolaire-au-format-gtfs-netex-gtfs-rt-siri-lite",
@@ -4814,7 +5776,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/84190/download",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/4e0b1b0b-538f-463a-947a-aef63da8eeca"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/4e0b1b0b-538f-463a-947a-aef63da8eeca",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 8407
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/ozcar-navette-intercommunale",
@@ -4847,7 +5814,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/8f3642e3-9fc3-45ed-af46-8c532966ace3",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/146fe36f-16c5-44bc-ac1a-06c0fedcc4dd"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/146fe36f-16c5-44bc-ac1a-06c0fedcc4dd",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/referentiel-topologique-reseau-carsud",
@@ -4873,8 +5845,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/6c52238c-1c1e-4c5a-922b-8b66c0415a9e",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/3c060a5c-aa75-45a5-b8c2-d2067086399e",
-    "https://www.data.gouv.fr/api/1/datasets/r/ddccec19-1f3d-4201-86a7-0d22b40a2d49"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/3c060a5c-aa75-45a5-b8c2-d2067086399e",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 5558
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/ddccec19-1f3d-4201-86a7-0d22b40a2d49",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 3964
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/remi-offre-theorique-mobilite-reseau-interurbain-regional",
@@ -4912,8 +5894,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/9402f130-ac11-4615-8494-a5c84fcdb78c",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/c417d4b1-323d-48f1-814a-b299bf4adfba",
-    "https://www.data.gouv.fr/api/1/datasets/r/a41c8985-4f03-4a20-9eed-8466a76eacb3"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/c417d4b1-323d-48f1-814a-b299bf4adfba",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 4870
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a41c8985-4f03-4a20-9eed-8466a76eacb3",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 149
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-bus-sete-agglopole-mobilite",
@@ -4939,8 +5931,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/40ee9d6c-3bb9-409e-b670-986212de63f2",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/2ded65d2-0a8a-4f8b-95e7-71adbce8e939",
-    "https://www.data.gouv.fr/api/1/datasets/r/9cb65b0d-3221-44c7-a843-58760ea9b581"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/2ded65d2-0a8a-4f8b-95e7-71adbce8e939",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2357
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/9cb65b0d-3221-44c7-a843-58760ea9b581",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 306705
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-interurbain-cars-region-isere-38-1",
@@ -4971,7 +5973,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/6348dadb-600c-42c8-bbea-f6ac09505ed3",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/2c2bf555-2861-4e4e-8aa0-6636787cb2f9"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/2c2bf555-2861-4e4e-8aa0-6636787cb2f9",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 220
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-cvlmobilite-plan-de-transport-theorique-ligne-a-format-gtfs",
@@ -5009,7 +6016,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/81254/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/tgd-dole-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/tgd-dole-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-du-grand-dole",
@@ -5023,9 +6035,24 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/2178bfa8-9fe0-4633-8223-8c151728ef28",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/80da0245-2ec7-4afb-bc7e-5b74f33e3f94",
-    "https://www.data.gouv.fr/api/1/datasets/r/ef4eb4af-71ed-4878-8c2b-d77604037799",
-    "https://www.data.gouv.fr/api/1/datasets/r/06f3c928-b460-4bb9-bfb8-bd298279a5a1"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/80da0245-2ec7-4afb-bc7e-5b74f33e3f94",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 101461
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/ef4eb4af-71ed-4878-8c2b-d77604037799",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 101339
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/06f3c928-b460-4bb9-bfb8-bd298279a5a1",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 669
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-en-commun-lia-gtfs-siri",
@@ -5052,7 +6079,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/735f1b54-94ee-4a21-b378-05c2b44ad70f",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/la-roche-sur-yon-ct-gtfs-rt-alerts"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/la-roche-sur-yon-ct-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2064
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-impulsyon-a-la-roche-sur-yon",
@@ -5208,8 +6240,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/b0789d9e-5077-4124-b6b2-773353ada8cf",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/f30614b3-a35b-4c9f-98c9-7450585d3941",
-    "https://www.data.gouv.fr/api/1/datasets/r/10f2e5d4-6a1b-45e2-897a-5b9044ebb6b3"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/f30614b3-a35b-4c9f-98c9-7450585d3941",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 5111
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/10f2e5d4-6a1b-45e2-897a-5b9044ebb6b3",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 134609
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-urbain-de-la-metropole-toulon-provence-mediterranee",
@@ -5223,7 +6265,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/e1633c9d-2d18-47cf-96c3-eccedd445060",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/3577ce0e-7581-455c-81ec-f50008b7d6c0"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/3577ce0e-7581-455c-81ec-f50008b7d6c0",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-urbain-de-la-ville-de-st-sulpice-la-pointe",
@@ -5237,7 +6284,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/9364a3b9-6cc7-4543-a927-b31056d07eac",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/eb530fc3-b08f-42a2-a669-0eeeeecee32d"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/eb530fc3-b08f-42a2-a669-0eeeeecee32d",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-urbain-lisatis",
@@ -5263,8 +6315,24 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/65bdd7e4-a8e7-4a54-893a-808e71c34d68",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/naolib-nantes-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/naolib-nantes-gtfs-rt-alerts"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/naolib-nantes-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 531450
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/naolib-nantes-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 11849
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/0e5261ce-4093-4f88-b3e0-aaa58cbb772c",
+     "spec": "siri",
+     "access": "query",
+     "param": "api-key"
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transports-collectifs-naolib",
@@ -5278,9 +6346,24 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/78934/download",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/4116e44b-b0e9-4350-ba0a-3a17171b5633",
-    "https://www.data.gouv.fr/api/1/datasets/r/6d758a40-049b-413f-8207-c9ea0fef6dbf",
-    "https://www.data.gouv.fr/api/1/datasets/r/8ce98543-0431-419e-811b-b1afa129a6c9"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/4116e44b-b0e9-4350-ba0a-3a17171b5633",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/6d758a40-049b-413f-8207-c9ea0fef6dbf",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 817
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/8ce98543-0431-419e-811b-b1afa129a6c9",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 5716
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transports-en-commun-de-la-communaute-dagglomeration-de-lauxerrois",
@@ -5475,7 +6558,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/191ae476-2ce8-48d7-bed2-b9cb93f63364",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/774a4d3c-3af0-4233-907e-b01543adb47c"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/774a4d3c-3af0-4233-907e-b01543adb47c",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-corolis-interurbain-communaute-dagglomeration-du-beauvaisis",
@@ -5529,7 +6617,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/d747fe79-2915-4cdd-8cc5-51a810baaca5",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/5bcc6b45-c538-4410-a752-8f32b54eb857"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/5bcc6b45-c538-4410-a752-8f32b54eb857",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 14942
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-lio-occitanie",
@@ -5565,8 +6658,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/e0831d78-5577-4cae-aa00-de5eeaf3ecb6",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/4e87a135-b46e-46b3-8aaa-0233ec3c242a",
-    "https://www.data.gouv.fr/api/1/datasets/r/1d919c39-41d4-4453-998c-9417c45b2f28"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/4e87a135-b46e-46b3-8aaa-0233ec3c242a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 3529
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/1d919c39-41d4-4453-998c-9417c45b2f28",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1472
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-lva",
@@ -5582,8 +6685,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/e833d9ed-201b-4154-aa16-45bc00939571",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/9030bf31-561f-4ed2-b8c4-74e6189e46bf",
-    "https://www.data.gouv.fr/api/1/datasets/r/a16f63fd-32d2-42ef-9e58-7b616ecf7252"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/9030bf31-561f-4ed2-b8c4-74e6189e46bf",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a16f63fd-32d2-42ef-9e58-7b616ecf7252",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-nemus",
@@ -5598,7 +6711,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/40b26c33-9be2-47ea-a46c-8bda9f63273e",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/91b75e0a-4fed-4aad-a21c-0eafc76c58f5"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/91b75e0a-4fed-4aad-a21c-0eafc76c58f5",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 60218
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-orizo-grand-avignon",
@@ -5613,8 +6731,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/941123b0-004e-4f48-81e7-8c62fb4f07aa",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/rtca-carcassonne-gtfs-rt-service-alert",
-    "https://proxy.transport.data.gouv.fr/resource/rtca-carcassonne-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/rtca-carcassonne-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/rtca-carcassonne-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-rtca",
@@ -5628,7 +6756,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/34d2cc17-3eb5-4581-917b-a8c06a112e61",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/120182b0-e338-4917-b2bb-ee37b60de1ba"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/120182b0-e338-4917-b2bb-ee37b60de1ba",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 386182
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-ruban",
@@ -5678,7 +6811,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/9ffc26b2-d293-4ec5-9cf6-4690d542f019",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/622b4abe-e029-4a6b-bd59-ef849e9b005f"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/622b4abe-e029-4a6b-bd59-ef849e9b005f",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 291
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-transport-urbain-de-bernay",
@@ -5716,7 +6854,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/11e73e58-edb0-4fab-a220-61a659cf6423",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/24e2ecf9-82a3-4bfc-bf86-db6ec81c480f"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/24e2ecf9-82a3-4bfc-bf86-db6ec81c480f",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 346935
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-transport-urbain-le-bus",
@@ -5730,7 +6873,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/0676f78f-66f9-4d37-a67e-0944ac5164e3",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/353eac69-85e8-47ee-9e2c-a17a6146f966"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/353eac69-85e8-47ee-9e2c-a17a6146f966",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 20953
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-axo-communaute-dagglomeration-creil-sud-oise",
@@ -5744,7 +6892,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/44f6333d-58ab-4e0c-965e-5349d6d1cdcd",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/7f983f50-d0e8-441a-9e31-24affa02efe5"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/7f983f50-d0e8-441a-9e31-24affa02efe5",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 251
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-pass-thelle-bus-communaute-de-communes-thelloise",
@@ -5759,8 +6912,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/0644f537-575e-4cce-9570-06165d6f3b27",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/star-rennes-integration-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/star-rennes-integration-gtfs-rt-alerts"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/star-rennes-integration-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 158449
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/star-rennes-integration-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 9414
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/versions-des-horaires-theoriques-des-lignes-de-bus-et-de-metro-du-reseau-star-dans-les-formats-gtfs-et-netex-ainsi-que-les-urls-dacces-au-gtfs-rt-1",
@@ -5774,7 +6937,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/b8d1007f-567e-48c4-9c40-bee205f1e688",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/dd56dfc5-85b6-43f9-8b1b-8eebd4cb2c2e"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/dd56dfc5-85b6-43f9-8b1b-8eebd4cb2c2e",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 24786
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-brevibus",
@@ -5788,7 +6956,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/b0687cf2-03f5-4d39-8412-01b3d93e0d2b",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/ea44be8d-36ef-4aac-b56f-98b78eb54382"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/ea44be8d-36ef-4aac-b56f-98b78eb54382",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 35872
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-caux-seine-mobilite-rezobus",
@@ -5828,8 +7001,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/148bf3a3-792f-44e2-9757-e0cc0d83afae",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/9c744022-049a-4bb9-a97f-acfe6425d60a",
-    "https://www.data.gouv.fr/api/1/datasets/r/b2bccdd8-ac63-4092-bed5-9431fb38bb5b"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/9c744022-049a-4bb9-a97f-acfe6425d60a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 3087
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/b2bccdd8-ac63-4092-bed5-9431fb38bb5b",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 91
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-distribus",
@@ -5843,8 +7026,18 @@
    "format": "gtfs",
    "url": "http://gtfsidfm.clarifygdps.com/gtfs",
    "realtime": [
-    "http://gtfsidfm.clarifygdps.com/gtfs-rt-trips-idfm",
-    "http://gtfsidfm.clarifygdps.com/gtfs-rt-alerts-idfm"
+    {
+     "url": "http://gtfsidfm.clarifygdps.com/gtfs-rt-trips-idfm",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 8081343
+    },
+    {
+     "url": "http://gtfsidfm.clarifygdps.com/gtfs-rt-alerts-idfm",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 349734
+    }
    ],
    "license": "",
    "license_url": "https://github.com/Jouca/IDFM_GTFS-RT/blob/main/LICENSE",
@@ -5872,7 +7065,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/4dc52cb9-909e-40dd-80e5-a90073bc80fc",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/db7ab07b-daf3-4423-9884-d8d5c659dd13"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/db7ab07b-daf3-4423-9884-d8d5c659dd13",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 59361
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-glazgo",
@@ -5886,7 +7084,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/024123a0-8665-4983-90bd-134ef7d70383",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/476d53cd-374b-41b7-b11a-a158cc9abfaa"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/476d53cd-374b-41b7-b11a-a158cc9abfaa",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 28242
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-illygo",
@@ -5924,9 +7127,24 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/565533c0-64ae-44d6-9dfa-169be5b805c6",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/kiceo-vannes-gtfs-rt-service-alert",
-    "https://proxy.transport.data.gouv.fr/resource/kiceo-vannes-gtfs-rt",
-    "https://proxy.transport.data.gouv.fr/resource/kiceo-vannes-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/kiceo-vannes-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/kiceo-vannes-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 90
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/kiceo-vannes-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 90
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-kiceo",
@@ -5976,8 +7194,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/87091347-c7fa-4e63-8fb5-005891ece43b",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/le-vib-vierzon-gtfs-rt-alerts",
-    "https://proxy.transport.data.gouv.fr/resource/le-vib-vierzon-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/le-vib-vierzon-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 1295
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/le-vib-vierzon-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-le-vib",
@@ -6003,7 +7231,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/3bd31fbe-93f4-432d-ade7-ee8d69897880",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/mat-st-malo-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/mat-st-malo-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 12742
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-mat",
@@ -6017,7 +7250,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/5f1dfae0-7972-4caa-8a5d-e2d90a285585",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/8bd532f4-8813-4313-be7c-304b8f8f47a7"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/8bd532f4-8813-4313-be7c-304b8f8f47a7",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 25530
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-nosbus",
@@ -6031,7 +7269,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/57c8ace6-014d-40cd-b2b5-a9c630f87123",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/365ca136-0b94-4c28-9931-a812e792e108"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/365ca136-0b94-4c28-9931-a812e792e108",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 29524
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-pondibus",
@@ -6045,7 +7288,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/2fc8108a-5b91-455a-8d10-1c938d360a9f",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/0fbf9dc8-d2db-405d-ade4-fdd04a6f8272"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/0fbf9dc8-d2db-405d-ade4-fdd04a6f8272",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 249
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-reso",
@@ -6059,7 +7307,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/52057eec-3786-444c-8696-8473c4c6888e",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/axeo-guingamp-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/axeo-guingamp-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-scolaire-guingamp-paimpol-mobilite",
@@ -6073,9 +7326,24 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/83762/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/lila-presquile-cap-atlantique-gtfs-rt-service-alert",
-    "https://proxy.transport.data.gouv.fr/resource/lila-presquile-cap-atlantique-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/lila-presquile-cap-atlantique-gtfs-rt"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/lila-presquile-cap-atlantique-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/lila-presquile-cap-atlantique-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 9013
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/lila-presquile-cap-atlantique-gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 38373
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-scolaire-lila",
@@ -6090,7 +7358,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/665d6c43-598d-4d9d-aa98-206072f4dfa0",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/surf-fougeres-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/surf-fougeres-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-urbain-surf",
@@ -6323,7 +7596,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/84244/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/rubis-bourg-en-bresse-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/rubis-bourg-en-bresse-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/rubis-grand-bourg-mobilites-offre-de-transport-theorique-et-temps-reel",
@@ -6377,7 +7655,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/19a7a109-54c0-4a40-ab60-4d5ca43ce823",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/10565553-7538-45d8-b8da-d1fa3c681efb"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/10565553-7538-45d8-b8da-d1fa3c681efb",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 2175
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/saonibus-horaires-theoriques-et-temps-reel-du-reseau-de-transport-urbain-de-la-cc-dsv",
@@ -6392,9 +7675,24 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/81338/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/seine-eure-semo-gtfs-rt-vehicle-position",
-    "https://proxy.transport.data.gouv.fr/resource/seine-eure-semo-gtfs-rt-trip-update",
-    "https://proxy.transport.data.gouv.fr/resource/seine-eure-semo-gtfs-rt-alerts"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/seine-eure-semo-gtfs-rt-vehicle-position",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/seine-eure-semo-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15864
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/seine-eure-semo-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/semo-val-de-reuil-louviers-seine-eure-agglo",
@@ -6408,7 +7706,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/982e0826-4118-42d9-9b73-c3d3b455cd4f",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/74975bc9-525c-4ecd-b6cb-d1ca08863ba8"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/74975bc9-525c-4ecd-b6cb-d1ca08863ba8",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 23011
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/simouv-horaires-theoriques-format-gtfs-et-temps-reel-format-siri-transvilles-valenciennes",
@@ -6449,7 +7752,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80655/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/sngo-vernon-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/sngo-vernon-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 622
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/sngo-vernon-les-andelys-seine-normandie-agglo",
@@ -6463,7 +7771,11 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/ff0dffab-3cf5-4c6b-b576-05bd462a1e33",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/46b88327-a75e-44b4-b369-c6f2943145cf"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/46b88327-a75e-44b4-b369-c6f2943145cf",
+     "spec": "gtfs-rt",
+     "access": "open"
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/star-horaires-theoriques-et-temps-reel-du-reseau-de-transport-urbain-de-roannais-agglomeration",
@@ -6513,8 +7825,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/e530ec1c-7432-4c3a-9908-e1c5fb44de3a",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/45279e49-9224-47a9-aafc-cd62623fb84d",
-    "https://proxy.transport.data.gouv.fr/resource/tbk-quimperle-communaute-gtfs-rt-alerts"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/45279e49-9224-47a9-aafc-cd62623fb84d",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/tbk-quimperle-communaute-gtfs-rt-alerts",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 480
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/tbk-offre-theorique-et-temps-reel-du-reseau-de-transports-du-pays-de-quimperle",
@@ -6529,7 +7851,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/a1d56fb0-e264-45f2-8822-c08746847a97",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/f32c61d5-30b7-4e06-a05e-a2fc934ba7d9"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/f32c61d5-30b7-4e06-a05e-a2fc934ba7d9",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 170311
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-tedbus-lignes-regulieres-dracenie-provence-verdon-agglomeration",
@@ -6579,7 +7906,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/905a57b4-eb87-4c31-86cc-9a86deff09e0",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/efbce591-9baa-430d-a60b-6066d6d891cb"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/efbce591-9baa-430d-a60b-6066d6d891cb",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 71
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/tilt-lannion-tregor-communaute",
@@ -6594,8 +7926,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/64318177-f5b5-4144-a6be-2d0f22d26c77",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/b2343456-4e73-4e5e-bf0f-e8cab63357a8",
-    "https://1.gtfs.download/tisseo/trip_updates.pb"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/b2343456-4e73-4e5e-bf0f-e8cab63357a8",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 571024
+    },
+    {
+     "url": "https://1.gtfs.download/tisseo/trip_updates.pb",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 78180
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/tisseo-reseau-transport-urbain-toulousain",
@@ -6645,8 +7987,18 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/0a554ecc-a9b7-490c-a4ad-bbd8a0dc0ded",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/bb9bdc1b-8919-4032-928a-5ad8e6e9085a",
-    "https://www.data.gouv.fr/api/1/datasets/r/a19e1138-12a2-4760-b458-34953849d15a"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/bb9bdc1b-8919-4032-928a-5ad8e6e9085a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 7416
+    },
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/a19e1138-12a2-4760-b458-34953849d15a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 612622
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/trains-zou-en-provence-alpes-cote-dazur",
@@ -6819,7 +8171,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/a490d239-942a-4206-bed5-cef5a2007bcd",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/mouveo-saint-omer-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/mouveo-saint-omer-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 15
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/transports-en-commun-audomarois-1",
@@ -6833,7 +8190,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/83467/download",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/252fd29f-4a13-4e38-9e9e-6d3c09e9bb5a"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/252fd29f-4a13-4e38-9e9e-6d3c09e9bb5a",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 48604
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/transports-en-commun-pays-des-ecrins",
@@ -6847,7 +8209,12 @@
    "format": "gtfs",
    "url": "https://pysae.com/api/v2/groups/transports-faure-28bi/gtfs/pub",
    "realtime": [
-    "https://pysae.com/api/v2/groups/transports-faure-28bi/gtfs-rt"
+    {
+     "url": "https://pysae.com/api/v2/groups/transports-faure-28bi/gtfs-rt",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 36079
+    }
    ],
    "license": "ODbL-1.0",
    "license_url": "",
@@ -6887,8 +8254,18 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/80613/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/transurbain-evreux-gtfs-rt-service-alert",
-    "https://proxy.transport.data.gouv.fr/resource/transurbain-evreux-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/transurbain-evreux-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/transurbain-evreux-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 202
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/transurbain-evreux-portes-de-normandie",
@@ -6914,7 +8291,12 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/84068/download",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/c854a422-f68a-469b-af72-b35c2d4dc84c"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/c854a422-f68a-469b-af72-b35c2d4dc84c",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 579
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/u-vagabondu",
@@ -6964,8 +8346,18 @@
    "format": "gtfs",
    "url": "https://transport.data.gouv.fr/resources/81975/download",
    "realtime": [
-    "https://proxy.transport.data.gouv.fr/resource/vikibus-yvetot-gtfs-rt-service-alert",
-    "https://proxy.transport.data.gouv.fr/resource/vikibus-yvetot-gtfs-rt-trip-update"
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/vikibus-yvetot-gtfs-rt-service-alert",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    },
+    {
+     "url": "https://proxy.transport.data.gouv.fr/resource/vikibus-yvetot-gtfs-rt-trip-update",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 13
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/vikibus-yvetot-normandie",
@@ -7010,7 +8402,12 @@
    "format": "gtfs",
    "url": "https://www.data.gouv.fr/api/1/datasets/r/764d6d5b-d04e-4aa7-94b7-f8b2274d2964",
    "realtime": [
-    "https://www.data.gouv.fr/api/1/datasets/r/74db080b-3d7c-4f30-8811-b344e79f4092"
+    {
+     "url": "https://www.data.gouv.fr/api/1/datasets/r/74db080b-3d7c-4f30-8811-b344e79f4092",
+     "spec": "gtfs-rt",
+     "access": "open",
+     "size": 40531
+    }
    ],
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/zou",

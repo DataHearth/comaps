@@ -25,6 +25,8 @@ set(SRC
   network_name.hpp
   network_store.cpp
   network_store.hpp
+  realtime_feed.cpp
+  realtime_feed.hpp
   stop_board.cpp
   stop_board.hpp
   stop_locator.cpp
