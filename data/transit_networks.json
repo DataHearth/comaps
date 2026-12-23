@@ -77,22 +77,58 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/agregat-des-reseaux-urbains-et-interurbains-en-region-grand-est",
    "maps": [
+    "Belgium_Flemish Brabant",
     "France_Alsace_Bas-Rhin",
     "France_Alsace_Haut-Rhin",
+    "France_Aquitaine_Gironde",
+    "France_Brittany_Finistere",
+    "France_Brittany_Ille-et-Vilaine",
+    "France_Brittany_Morbihan",
     "France_Burgundy_Cote-dOr",
+    "France_Burgundy_Saone-et-Loire",
+    "France_Burgundy_Yonne",
+    "France_Centre-Val de Loire_Indre-et-Loire",
     "France_Champagne-Ardenne",
     "France_Free County_North",
+    "France_Ile-de-France_Essonne",
+    "France_Ile-de-France_Paris",
+    "France_Ile-de-France_Seine-et-Marne",
+    "France_Languedoc-Roussillon_Gard",
+    "France_Languedoc-Roussillon_Herault",
     "France_Lorraine_Meurthe-et-Moselle",
     "France_Lorraine_Meuse",
     "France_Lorraine_Moselle",
     "France_Lorraine_Vosges",
+    "France_Nord-Pas-de-Calais_Lille",
     "France_Nord-Pas-de-Calais_Nord",
+    "France_Pays de la Loire_Loire-Atlantique_Nantes",
+    "France_Pays de la Loire_Maine-et-Loire",
+    "France_Pays de la Loire_Sarthe",
     "France_Picardy_Aisne",
+    "France_Picardy_Somme",
+    "France_Poitou-Charentes_Charente",
+    "France_Poitou-Charentes_Vienne",
+    "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
+    "France_Provence-Alpes-Cote dAzur_Var",
+    "France_Provence-Alpes-Cote dAzur_Vaucluse",
+    "France_Rhone-Alpes_Drome",
+    "France_Rhone-Alpes_Rhone",
     "Germany_Baden-Wurttemberg_Regierungsbezirk Freiburg",
+    "Germany_Baden-Wurttemberg_Regierungsbezirk Karlsruhe",
+    "Germany_Baden-Wurttemberg_Regierungsbezirk Stuttgart_Stuttgart",
+    "Germany_Baden-Wurttemberg_Regierungsbezirk Tubingen",
+    "Germany_Berlin",
+    "Germany_Free State of Bavaria_Swabia",
+    "Germany_Free State of Bavaria_Upper Bavaria_Munchen",
+    "Germany_Hesse_Regierungsbezirk Darmstadt",
+    "Germany_Rhineland-Palatinate_Koblenz",
     "Germany_Rhineland-Palatinate_South",
     "Germany_Saarland",
+    "Germany_Saxony-Anhalt_Halle",
+    "Germany_Thuringia",
     "Luxembourg",
-    "Switzerland_Northwestern"
+    "Switzerland_Northwestern",
+    "Switzerland_Zurich"
    ]
   },
   {
@@ -114,6 +150,7 @@
     "France_Free County_South",
     "France_Languedoc-Roussillon_Gard",
     "France_Languedoc-Roussillon_Lozere",
+    "France_Limousin",
     "France_Provence-Alpes-Cote dAzur_Hautes-Alpes",
     "France_Provence-Alpes-Cote dAzur_Vaucluse",
     "France_Rhone-Alpes_Ain",
@@ -247,6 +284,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-circuits-des-lignes-de-transports-aleop-1",
    "maps": [
+    "France_Brittany_Ille-et-Vilaine",
     "France_Lower Normandy_Orne",
     "France_Pays de la Loire_Loire-Atlantique_Nantes",
     "France_Pays de la Loire_Loire-Atlantique_Saint-Nazaire",
@@ -254,7 +292,9 @@
     "France_Pays de la Loire_Mayenne",
     "France_Pays de la Loire_Sarthe",
     "France_Pays de la Loire_Vendee",
-    "France_Poitou-Charentes_Deux-Sevres"
+    "France_Poitou-Charentes_Charente-Maritime",
+    "France_Poitou-Charentes_Deux-Sevres",
+    "France_Poitou-Charentes_Vienne"
    ]
   },
   {
@@ -266,20 +306,49 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-circuits-des-lignes-de-transports-en-commun-en-pays-de-la-loire-gtfs-destineo-reseaux-aom-aleop-1",
    "maps": [
+    "Belgium_Flemish Brabant",
+    "France_Alsace_Bas-Rhin",
+    "France_Aquitaine_Gironde",
+    "France_Auvergne_Allier",
+    "France_Brittany_Cotes-dArmor",
     "France_Brittany_Finistere",
     "France_Brittany_Ille-et-Vilaine",
     "France_Brittany_Morbihan",
+    "France_Burgundy_Nievre",
+    "France_Centre-Val de Loire_Cher",
     "France_Centre-Val de Loire_Eure-et-Loir",
     "France_Centre-Val de Loire_Indre-et-Loire",
+    "France_Centre-Val de Loire_Loir-et-Cher",
+    "France_Centre-Val de Loire_Loiret",
+    "France_Champagne-Ardenne",
+    "France_Ile-de-France_Essonne",
+    "France_Ile-de-France_Paris",
+    "France_Ile-de-France_Seine-et-Marne",
+    "France_Ile-de-France_Yvelines",
+    "France_Languedoc-Roussillon_Gard",
+    "France_Languedoc-Roussillon_Herault",
+    "France_Lorraine_Meuse",
+    "France_Lorraine_Moselle",
     "France_Lower Normandy_Orne",
+    "France_Nord-Pas-de-Calais_Lille",
+    "France_Nord-Pas-de-Calais_Nord",
+    "France_Nord-Pas-de-Calais_Pas-de-Calais",
     "France_Pays de la Loire_Loire-Atlantique_Nantes",
     "France_Pays de la Loire_Loire-Atlantique_Saint-Nazaire",
     "France_Pays de la Loire_Maine-et-Loire",
     "France_Pays de la Loire_Mayenne",
     "France_Pays de la Loire_Sarthe",
     "France_Pays de la Loire_Vendee",
+    "France_Picardy_Somme",
     "France_Poitou-Charentes_Charente-Maritime",
-    "France_Poitou-Charentes_Deux-Sevres"
+    "France_Poitou-Charentes_Deux-Sevres",
+    "France_Poitou-Charentes_Vienne",
+    "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
+    "France_Provence-Alpes-Cote dAzur_Vaucluse",
+    "France_Rhone-Alpes_Drome",
+    "France_Rhone-Alpes_Loire",
+    "France_Rhone-Alpes_Rhone",
+    "France_Rhone-Alpes_Savoie"
    ]
   },
   {
@@ -291,7 +360,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-bac-nva-m",
    "maps": [
-    "France_Aquitaine_Gironde"
+    "France_Aquitaine_Gironde",
+    "France_Poitou-Charentes_Charente-Maritime"
    ]
   },
   {
@@ -303,6 +373,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-bri-nva-m-1",
    "maps": [
+    "France_Aquitaine_Dordogne",
     "France_Limousin"
    ]
   },
@@ -354,7 +425,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-cog-nva-m-1",
    "maps": [
-    "France_Poitou-Charentes_Charente"
+    "France_Poitou-Charentes_Charente",
+    "France_Poitou-Charentes_Charente-Maritime"
    ]
   },
   {
@@ -366,7 +438,9 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-cor-nva-m-1",
    "maps": [
-    "France_Limousin"
+    "France_Aquitaine_Dordogne",
+    "France_Limousin",
+    "France_Midi-Pyrenees_Lot"
    ]
   },
   {
@@ -378,7 +452,9 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-cre-nva-m-1",
    "maps": [
+    "France_Auvergne_Allier",
     "France_Auvergne_Puy-de-Dome",
+    "France_Centre-Val de Loire_Indre",
     "France_Limousin"
    ]
   },
@@ -392,8 +468,11 @@
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-dor-nva-m-1",
    "maps": [
     "France_Aquitaine_Dordogne",
+    "France_Aquitaine_Gironde",
     "France_Aquitaine_Lot-et-Garonne",
-    "France_Limousin"
+    "France_Limousin",
+    "France_Midi-Pyrenees_Lot",
+    "France_Poitou-Charentes_Charente"
    ]
   },
   {
@@ -405,6 +484,9 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-dse-nva-m-1",
    "maps": [
+    "France_Pays de la Loire_Loire-Atlantique_Nantes",
+    "France_Pays de la Loire_Maine-et-Loire",
+    "France_Poitou-Charentes_Charente",
     "France_Poitou-Charentes_Deux-Sevres",
     "France_Poitou-Charentes_Vienne"
    ]
@@ -419,7 +501,8 @@
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-gir-nva-m-1",
    "maps": [
     "France_Aquitaine_Dordogne",
-    "France_Aquitaine_Gironde"
+    "France_Aquitaine_Gironde",
+    "France_Poitou-Charentes_Charente-Maritime"
    ]
   },
   {
@@ -431,7 +514,9 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-hvi-nva-m-1",
    "maps": [
-    "France_Limousin"
+    "France_Aquitaine_Dordogne",
+    "France_Limousin",
+    "France_Poitou-Charentes_Charente"
    ]
   },
   {
@@ -443,7 +528,9 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-lan-nva-m-1",
    "maps": [
-    "France_Aquitaine_Landes"
+    "France_Aquitaine_Gironde",
+    "France_Aquitaine_Landes",
+    "France_Aquitaine_Pyrenees-Atlantiques"
    ]
   },
   {
@@ -456,7 +543,8 @@
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-lga-nva-m-1",
    "maps": [
     "France_Aquitaine_Landes",
-    "France_Aquitaine_Lot-et-Garonne"
+    "France_Aquitaine_Lot-et-Garonne",
+    "France_Midi-Pyrenees_Gers"
    ]
   },
   {
@@ -532,7 +620,10 @@
    "maps": [
     "France_Aquitaine_Landes",
     "France_Aquitaine_Lot-et-Garonne",
-    "France_Aquitaine_Pyrenees-Atlantiques"
+    "France_Aquitaine_Pyrenees-Atlantiques",
+    "France_Midi-Pyrenees_Gers",
+    "France_Midi-Pyrenees_Hautes-Pyrenees",
+    "Spain_Aragon"
    ]
   },
   {
@@ -605,6 +696,8 @@
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-des-reseaux-naq-vie-nva-m-1",
    "maps": [
     "France_Centre-Val de Loire_Indre-et-Loire",
+    "France_Poitou-Charentes_Charente",
+    "France_Poitou-Charentes_Deux-Sevres",
     "France_Poitou-Charentes_Vienne"
    ]
   },
@@ -622,14 +715,23 @@
     "France_Aquitaine_Landes",
     "France_Aquitaine_Lot-et-Garonne",
     "France_Aquitaine_Pyrenees-Atlantiques",
+    "France_Auvergne_Allier",
     "France_Auvergne_Puy-de-Dome",
+    "France_Centre-Val de Loire_Indre",
     "France_Centre-Val de Loire_Indre-et-Loire",
     "France_Limousin",
+    "France_Midi-Pyrenees_Gers",
+    "France_Midi-Pyrenees_Hautes-Pyrenees",
     "France_Midi-Pyrenees_Lot",
+    "France_Pays de la Loire_Loire-Atlantique_Nantes",
+    "France_Pays de la Loire_Maine-et-Loire",
+    "France_Pays de la Loire_Vendee",
     "France_Poitou-Charentes_Charente",
     "France_Poitou-Charentes_Charente-Maritime",
     "France_Poitou-Charentes_Deux-Sevres",
-    "France_Poitou-Charentes_Vienne"
+    "France_Poitou-Charentes_Vienne",
+    "Spain_Aragon",
+    "Spain_Basque Country"
    ]
   },
   {
@@ -653,6 +755,7 @@
    "license": "",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-du-reseau-routier-regional-de-transport-scolaire-et-interurbain-60-oise-1",
    "maps": [
+    "France_Ile-de-France_Val-dOise",
     "France_Picardy_Oise",
     "France_Picardy_Somme",
     "France_Upper Normandy"
@@ -667,6 +770,8 @@
    "license": "",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-du-reseau-routier-regional-de-transport-scolaire-et-interurbain-60-oise-1",
    "maps": [
+    "France_Ile-de-France_Seine-Saint-Denis",
+    "France_Ile-de-France_Val-dOise",
     "France_Picardy_Oise"
    ]
   },
@@ -693,6 +798,8 @@
    "license": "",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-du-reseau-routier-regional-de-transport-scolaire-et-interurbain-60-oise-1",
    "maps": [
+    "France_Ile-de-France_Seine-Saint-Denis",
+    "France_Picardy_Aisne",
     "France_Picardy_Oise"
    ]
   },
@@ -706,7 +813,9 @@
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-gtfs-du-reseau-routier-regional-de-transport-interurbain-02-aisne",
    "maps": [
     "France_Champagne-Ardenne",
-    "France_Picardy_Aisne"
+    "France_Nord-Pas-de-Calais_Nord",
+    "France_Picardy_Aisne",
+    "France_Picardy_Somme"
    ]
   },
   {
@@ -733,6 +842,7 @@
    "license": "",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-gtfs-du-reseau-routier-regional-de-transport-interurbain-80-somme",
    "maps": [
+    "France_Nord-Pas-de-Calais_Nord",
     "France_Nord-Pas-de-Calais_Pas-de-Calais",
     "France_Picardy_Aisne",
     "France_Picardy_Oise",
@@ -749,8 +859,11 @@
    "license": "",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-gtfs-du-reseau-routier-regional-de-transport-scolaire-02-aisne",
    "maps": [
+    "France_Champagne-Ardenne",
     "France_Nord-Pas-de-Calais_Nord",
-    "France_Picardy_Aisne"
+    "France_Picardy_Aisne",
+    "France_Picardy_Oise",
+    "France_Picardy_Somme"
    ]
   },
   {
@@ -777,6 +890,9 @@
    "license": "",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-gtfs-du-reseau-routier-regional-de-transport-scolaire-80-somme-1",
    "maps": [
+    "France_Nord-Pas-de-Calais_Pas-de-Calais",
+    "France_Picardy_Aisne",
+    "France_Picardy_Oise",
     "France_Picardy_Somme"
    ]
   },
@@ -789,6 +905,7 @@
    "license": "",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-gtfs-du-reseau-routier-regional-de-transport-scolaire-et-interurbain-59-nord",
    "maps": [
+    "Belgium_West Flanders",
     "France_Nord-Pas-de-Calais_Lille",
     "France_Nord-Pas-de-Calais_Pas-de-Calais"
    ]
@@ -817,7 +934,8 @@
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-horaires-et-parcours-theoriques-gtfs-du-reseau-routier-regional-de-transport-scolaire-et-interurbain-59-nord",
    "maps": [
     "France_Nord-Pas-de-Calais_Nord",
-    "France_Nord-Pas-de-Calais_Pas-de-Calais"
+    "France_Nord-Pas-de-Calais_Pas-de-Calais",
+    "France_Picardy_Aisne"
    ]
   },
   {
@@ -841,6 +959,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/arrets-itineraires-et-horaires-theoriques-des-reseaux-de-transport-des-membres-de-jvmalin",
    "maps": [
+    "France_Burgundy_Nievre",
     "France_Centre-Val de Loire_Cher",
     "France_Centre-Val de Loire_Eure-et-Loir",
     "France_Centre-Val de Loire_Indre",
@@ -848,7 +967,10 @@
     "France_Centre-Val de Loire_Loir-et-Cher",
     "France_Centre-Val de Loire_Loiret",
     "France_Ile-de-France_Essonne",
+    "France_Ile-de-France_Seine-et-Marne",
+    "France_Ile-de-France_Yvelines",
     "France_Pays de la Loire_Maine-et-Loire",
+    "France_Poitou-Charentes_Vienne",
     "France_Upper Normandy"
    ]
   },
@@ -875,7 +997,9 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/astrobus-lisieux-normandie",
    "maps": [
-    "France_Lower Normandy_Calvados"
+    "France_Lower Normandy_Calvados",
+    "France_Lower Normandy_Orne",
+    "France_Upper Normandy"
    ]
   },
   {
@@ -901,14 +1025,37 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/base-de-donnees-multimodale-des-reseaux-de-transport-public-normands",
    "maps": [
+    "France_Brittany_Finistere",
+    "France_Brittany_Ille-et-Vilaine",
     "France_Centre-Val de Loire_Eure-et-Loir",
+    "France_Centre-Val de Loire_Indre-et-Loire",
+    "France_Ile-de-France_Essonne",
+    "France_Ile-de-France_Paris",
+    "France_Ile-de-France_Val-dOise",
+    "France_Ile-de-France_Yvelines",
     "France_Lower Normandy_Calvados",
     "France_Lower Normandy_Manche",
     "France_Lower Normandy_Orne",
+    "France_Nord-Pas-de-Calais_Lille",
+    "France_Nord-Pas-de-Calais_Nord",
+    "France_Nord-Pas-de-Calais_Pas-de-Calais",
+    "France_Pays de la Loire_Mayenne",
     "France_Pays de la Loire_Sarthe",
     "France_Picardy_Oise",
     "France_Picardy_Somme",
-    "France_Upper Normandy"
+    "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
+    "France_Provence-Alpes-Cote dAzur_Vaucluse",
+    "France_Rhone-Alpes_Drome",
+    "France_Rhone-Alpes_Rhone",
+    "France_Upper Normandy",
+    "Ireland_Leinster",
+    "Ireland_Munster",
+    "Spain_Basque Country",
+    "Spain_Cantabria",
+    "UK_England_South East_Brighton",
+    "UK_England_South East_Oxford",
+    "UK_England_South West England_Bristol",
+    "UK_England_South West England_Cornwall"
    ]
   },
   {
@@ -924,7 +1071,13 @@
     "France_Brittany_Finistere",
     "France_Brittany_Ille-et-Vilaine",
     "France_Brittany_Morbihan",
-    "France_Lower Normandy_Manche"
+    "France_Lower Normandy_Calvados",
+    "France_Lower Normandy_Manche",
+    "France_Pays de la Loire_Loire-Atlantique_Nantes",
+    "France_Pays de la Loire_Loire-Atlantique_Saint-Nazaire",
+    "France_Pays de la Loire_Maine-et-Loire",
+    "France_Pays de la Loire_Mayenne",
+    "France_Pays de la Loire_Sarthe"
    ]
   },
   {
@@ -964,7 +1117,10 @@
    "license_url": "https://transport.data.gouv.fr/datasets/breizhgo-35-experimentation",
    "maps": [
     "France_Brittany_Cotes-dArmor",
-    "France_Brittany_Ille-et-Vilaine"
+    "France_Brittany_Finistere",
+    "France_Brittany_Ille-et-Vilaine",
+    "France_Brittany_Morbihan",
+    "France_Lower Normandy_Manche"
    ]
   },
   {
@@ -1039,7 +1195,10 @@
    "license_url": "https://transport.data.gouv.fr/datasets/breizhgo-car",
    "maps": [
     "France_Brittany_Cotes-dArmor",
-    "France_Brittany_Ille-et-Vilaine"
+    "France_Brittany_Finistere",
+    "France_Brittany_Ille-et-Vilaine",
+    "France_Brittany_Morbihan",
+    "France_Lower Normandy_Manche"
    ]
   },
   {
@@ -1087,14 +1246,26 @@
     "France_Brittany_Morbihan",
     "France_Centre-Val de Loire_Eure-et-Loir",
     "France_Centre-Val de Loire_Indre-et-Loire",
+    "France_Centre-Val de Loire_Loir-et-Cher",
+    "France_Centre-Val de Loire_Loiret",
+    "France_Ile-de-France_Paris",
+    "France_Ile-de-France_Yvelines",
     "France_Lower Normandy_Calvados",
     "France_Lower Normandy_Manche",
     "France_Lower Normandy_Orne",
+    "France_Nord-Pas-de-Calais_Lille",
+    "France_Nord-Pas-de-Calais_Nord",
+    "France_Nord-Pas-de-Calais_Pas-de-Calais",
     "France_Pays de la Loire_Loire-Atlantique_Nantes",
     "France_Pays de la Loire_Loire-Atlantique_Saint-Nazaire",
     "France_Pays de la Loire_Maine-et-Loire",
+    "France_Pays de la Loire_Mayenne",
     "France_Pays de la Loire_Sarthe",
     "France_Pays de la Loire_Vendee",
+    "France_Picardy_Oise",
+    "France_Picardy_Somme",
+    "France_Poitou-Charentes_Charente-Maritime",
+    "France_Poitou-Charentes_Deux-Sevres",
     "France_Upper Normandy"
    ]
   },
@@ -1187,7 +1358,8 @@
    "license_url": "https://transport.data.gouv.fr/datasets/ce-jeu-de-donnees-contient-la-liste-des-arrets-des-horaires-et-des-parcours-theoriques-du-reseau-de-transport-urbain-et-interurbain-de-vrm",
    "maps": [
     "France_Rhone-Alpes_Ardeche",
-    "France_Rhone-Alpes_Drome"
+    "France_Rhone-Alpes_Drome",
+    "France_Rhone-Alpes_Isere"
    ]
   },
   {
@@ -1227,7 +1399,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/colibri-horaires-theoriques-et-temps-reel-du-reseau-de-transport-urbain-de-la-ccmp",
    "maps": [
-    "France_Rhone-Alpes_Ain"
+    "France_Rhone-Alpes_Ain",
+    "France_Rhone-Alpes_Rhone"
    ]
   },
   {
@@ -1266,6 +1439,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/ctlb-donnees-theoriques-et-rt-aix-les-bains-lac-du-bourget",
    "maps": [
+    "France_Rhone-Alpes_Ain",
+    "France_Rhone-Alpes_Haute-Savoie",
     "France_Rhone-Alpes_Savoie"
    ]
   },
@@ -1295,6 +1470,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/desserte-des-stations-de-ski-iseroises-transaltitude-38",
    "maps": [
+    "France_Rhone-Alpes_Drome",
     "France_Rhone-Alpes_Isere"
    ]
   },
@@ -1307,6 +1483,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnee-statistiques-transport",
    "maps": [
+    "Antigua and Barbuda",
     "Guadeloupe"
    ]
   },
@@ -1388,7 +1565,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-du-reseau-evad-1",
    "maps": [
-    "France_Rhone-Alpes_Haute-Savoie"
+    "France_Rhone-Alpes_Haute-Savoie",
+    "Switzerland_Lake Geneva region"
    ]
   },
   {
@@ -1470,6 +1648,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-statiques-et-temps-reels-reseau-envia",
    "maps": [
+    "France_Languedoc-Roussillon_Gard",
     "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone"
    ]
   },
@@ -1703,7 +1882,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-gtfs-et-temps-reel-siri-lite-du-reseau-cts",
    "maps": [
-    "France_Alsace_Bas-Rhin"
+    "France_Alsace_Bas-Rhin",
+    "Germany_Baden-Wurttemberg_Regierungsbezirk Freiburg"
    ]
   },
   {
@@ -1717,7 +1897,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-transport-2024",
    "maps": [
-    "France_Languedoc-Roussillon_Gard"
+    "France_Languedoc-Roussillon_Gard",
+    "France_Rhone-Alpes_Ardeche"
    ]
   },
   {
@@ -1782,10 +1963,21 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/eurostar-gtfs-plan-de-transport-et-temps-reel",
    "maps": [
+    "Belgium_Antwerp",
     "Belgium_Flemish Brabant",
+    "Belgium_Liege",
     "France_Ile-de-France_Paris",
+    "France_Ile-de-France_Seine-et-Marne",
+    "France_Nord-Pas-de-Calais_Lille",
+    "France_Rhone-Alpes_Savoie",
+    "Germany_North Rhine-Westphalia_Regierungsbezirk Arnsberg_Dortmund",
+    "Germany_North Rhine-Westphalia_Regierungsbezirk Dusseldorf_Dusseldorf",
+    "Germany_North Rhine-Westphalia_Regierungsbezirk Dusseldorf_Mulheim",
+    "Germany_North Rhine-Westphalia_Regierungsbezirk Koln_Aachen",
+    "Germany_North Rhine-Westphalia_Regierungsbezirk Koln_Koln",
     "Netherlands_North Holland_Amsterdam",
-    "Netherlands_South Holland_Rotterdam"
+    "Netherlands_South Holland_Rotterdam",
+    "UK_England_Greater London"
    ]
   },
   {
@@ -1797,7 +1989,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/eveole-douai-reseau-bus-du-syndicat-mixte-des-transports-du-douaisis-smtd",
    "maps": [
-    "France_Nord-Pas-de-Calais_Nord"
+    "France_Nord-Pas-de-Calais_Nord",
+    "France_Nord-Pas-de-Calais_Pas-de-Calais"
    ]
   },
   {
@@ -1869,7 +2062,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fichier-gtfs-des-transports-scolaires-de-la-communaute-dagglomeration-du-puy-en-velay",
    "maps": [
-    "France_Auvergne_Haute-Loire"
+    "France_Auvergne_Haute-Loire",
+    "France_Auvergne_Puy-de-Dome"
    ]
   },
   {
@@ -1977,6 +2171,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0001-0000-1",
    "maps": [
+    "France_Alsace_Bas-Rhin",
     "France_Lorraine_Moselle"
    ]
   },
@@ -2057,7 +2252,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0007-0000-1",
    "maps": [
-    "France_Lorraine_Moselle"
+    "France_Lorraine_Moselle",
+    "Germany_Saarland"
    ]
   },
   {
@@ -2167,6 +2363,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0016-0000-1",
    "maps": [
+    "France_Alsace_Bas-Rhin",
+    "France_Lorraine_Meurthe-et-Moselle",
     "France_Lorraine_Vosges"
    ]
   },
@@ -2245,7 +2443,8 @@
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0027-0000-1",
    "maps": [
     "Algeria_Central",
-    "France_Lorraine_Meurthe-et-Moselle"
+    "France_Lorraine_Meurthe-et-Moselle",
+    "France_Lorraine_Meuse"
    ]
   },
   {
@@ -2257,7 +2456,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0030-0000-1",
    "maps": [
-    "France_Champagne-Ardenne"
+    "France_Champagne-Ardenne",
+    "France_Lorraine_Meuse"
    ]
   },
   {
@@ -2283,7 +2483,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/fr-200052264-t0038-0000-1",
    "maps": [
-    "France_Lorraine_Meurthe-et-Moselle"
+    "France_Lorraine_Meurthe-et-Moselle",
+    "France_Lorraine_Moselle"
    ]
   },
   {
@@ -2617,7 +2818,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-reseau-scolaire-coqueligo-annonay-rhone-agglo",
    "maps": [
-    "France_Rhone-Alpes_Ardeche"
+    "France_Rhone-Alpes_Ardeche",
+    "France_Rhone-Alpes_Loire"
    ]
   },
   {
@@ -2641,6 +2843,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-sankeo",
    "maps": [
+    "France_Languedoc-Roussillon_Aude",
     "France_Languedoc-Roussillon_Pyrenees-Orientales"
    ]
   },
@@ -2655,6 +2858,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-sankeo",
    "maps": [
+    "France_Languedoc-Roussillon_Aude",
     "France_Languedoc-Roussillon_Pyrenees-Orientales"
    ]
   },
@@ -2669,6 +2873,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-sankeo",
    "maps": [
+    "France_Languedoc-Roussillon_Aude",
     "France_Languedoc-Roussillon_Pyrenees-Orientales"
    ]
   },
@@ -2683,6 +2888,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/gtfs-tadao",
    "maps": [
+    "France_Nord-Pas-de-Calais_Lille",
+    "France_Nord-Pas-de-Calais_Nord",
     "France_Nord-Pas-de-Calais_Pas-de-Calais"
    ]
   },
@@ -2797,6 +3004,33 @@
    ]
   },
   {
+   "id": "horaires-ave-espagne-france",
+   "name": "RENFE OPERADORA",
+   "format": "gtfs",
+   "url": "https://www.data.gouv.fr/api/1/datasets/r/eae0fa46-087a-4018-ada9-d8add124e635",
+   "realtime": [
+    "https://www.data.gouv.fr/api/1/datasets/r/db9c89fb-c174-4c38-b861-5c51cc1d8856"
+   ],
+   "license": "etalab-2.0",
+   "license_url": "https://transport.data.gouv.fr/datasets/horaires-ave-espagne-france",
+   "maps": [
+    "France_Languedoc-Roussillon_Aude",
+    "France_Languedoc-Roussillon_Gard",
+    "France_Languedoc-Roussillon_Herault",
+    "France_Languedoc-Roussillon_Pyrenees-Orientales",
+    "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
+    "France_Provence-Alpes-Cote dAzur_Vaucluse",
+    "France_Rhone-Alpes_Drome",
+    "France_Rhone-Alpes_Rhone",
+    "Spain_Aragon",
+    "Spain_Castile-La Mancha",
+    "Spain_Catalonia_Provincia de Barcelona",
+    "Spain_Catalonia_Provincia de Girona",
+    "Spain_Catalonia_Provincia de Tarragona",
+    "Spain_Community of Madrid"
+   ]
+  },
+  {
    "id": "horaires-des-bacs-de-loire-en-loire-atlantique-gtfs",
    "name": "Compagnie des Bacs de Loire",
    "format": "gtfs",
@@ -2806,6 +3040,49 @@
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-des-bacs-de-loire-en-loire-atlantique-gtfs",
    "maps": [
     "France_Pays de la Loire_Loire-Atlantique_Nantes"
+   ]
+  },
+  {
+   "id": "horaires-des-trains-trenitalia-france",
+   "name": "Trenitalia",
+   "format": "gtfs",
+   "url": "https://www.data.gouv.fr/api/1/datasets/r/bdecea2c-ebc9-4f22-812d-927e4a2e4bad",
+   "realtime": [
+    "https://proxy.transport.data.gouv.fr/resource/trenitalia-gtfs-rt"
+   ],
+   "license": "etalab-2.0",
+   "license_url": "https://transport.data.gouv.fr/datasets/horaires-des-trains-trenitalia-france",
+   "maps": [
+    "France_Ile-de-France_Paris",
+    "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
+    "France_Provence-Alpes-Cote dAzur_Vaucluse",
+    "France_Rhone-Alpes_Drome",
+    "France_Rhone-Alpes_Isere",
+    "France_Rhone-Alpes_Rhone",
+    "France_Rhone-Alpes_Savoie"
+   ]
+  },
+  {
+   "id": "horaires-des-traversees-brittany-ferries",
+   "name": "Brittany Ferries",
+   "format": "gtfs",
+   "url": "https://transport.data.gouv.fr/resources/83427/download",
+   "realtime": [],
+   "license": "etalab-2.0",
+   "license_url": "https://transport.data.gouv.fr/datasets/horaires-des-traversees-brittany-ferries",
+   "maps": [
+    "France_Brittany_Finistere",
+    "France_Brittany_Ille-et-Vilaine",
+    "France_Lower Normandy_Calvados",
+    "France_Lower Normandy_Manche",
+    "France_Upper Normandy",
+    "Ireland_Leinster",
+    "Ireland_Munster",
+    "Spain_Basque Country",
+    "Spain_Cantabria",
+    "UK_England_South East_Oxford",
+    "UK_England_South West England_Bristol",
+    "UK_England_South West England_Cornwall"
    ]
   },
   {
@@ -2831,7 +3108,9 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-du-reseau-stas",
    "maps": [
-    "France_Rhone-Alpes_Loire"
+    "France_Auvergne_Haute-Loire",
+    "France_Rhone-Alpes_Loire",
+    "France_Rhone-Alpes_Rhone"
    ]
   },
   {
@@ -2860,7 +3139,9 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-reseau-zest",
    "maps": [
-    "France_Provence-Alpes-Cote dAzur_Maritime Alps"
+    "France_Provence-Alpes-Cote dAzur_Maritime Alps",
+    "Italy_Liguria",
+    "Monaco"
    ]
   },
   {
@@ -2886,7 +3167,9 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-sncf",
    "maps": [
+    "Belgium_Flemish Brabant",
     "Belgium_Hainaut",
+    "Belgium_West Flanders",
     "France_Alsace_Bas-Rhin",
     "France_Alsace_Haut-Rhin",
     "France_Aquitaine_Dordogne",
@@ -2915,6 +3198,11 @@
     "France_Champagne-Ardenne",
     "France_Free County_North",
     "France_Free County_South",
+    "France_Ile-de-France_Essonne",
+    "France_Ile-de-France_Paris",
+    "France_Ile-de-France_Seine-et-Marne",
+    "France_Ile-de-France_Val-dOise",
+    "France_Ile-de-France_Yvelines",
     "France_Languedoc-Roussillon_Aude",
     "France_Languedoc-Roussillon_Gard",
     "France_Languedoc-Roussillon_Herault",
@@ -2942,14 +3230,17 @@
     "France_Pays de la Loire_Loire-Atlantique_Nantes",
     "France_Pays de la Loire_Loire-Atlantique_Saint-Nazaire",
     "France_Pays de la Loire_Maine-et-Loire",
+    "France_Pays de la Loire_Mayenne",
     "France_Pays de la Loire_Sarthe",
     "France_Pays de la Loire_Vendee",
     "France_Picardy_Aisne",
     "France_Picardy_Oise",
     "France_Picardy_Somme",
+    "France_Poitou-Charentes_Charente",
     "France_Poitou-Charentes_Charente-Maritime",
     "France_Poitou-Charentes_Deux-Sevres",
     "France_Poitou-Charentes_Vienne",
+    "France_Provence-Alpes-Cote dAzur_Alpes-de-Haute-Provence",
     "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
     "France_Provence-Alpes-Cote dAzur_Hautes-Alpes",
     "France_Provence-Alpes-Cote dAzur_Maritime Alps",
@@ -2965,8 +3256,29 @@
     "France_Rhone-Alpes_Savoie",
     "France_Upper Normandy",
     "Germany_Baden-Wurttemberg_Regierungsbezirk Freiburg",
+    "Germany_Baden-Wurttemberg_Regierungsbezirk Karlsruhe",
+    "Germany_Baden-Wurttemberg_Regierungsbezirk Stuttgart_Stuttgart",
+    "Germany_Baden-Wurttemberg_Regierungsbezirk Tubingen",
+    "Germany_Berlin",
+    "Germany_Free State of Bavaria_Swabia",
+    "Germany_Free State of Bavaria_Upper Bavaria_Munchen",
+    "Germany_Hesse_Regierungsbezirk Darmstadt",
+    "Germany_Rhineland-Palatinate_Koblenz",
     "Germany_Rhineland-Palatinate_South",
-    "Switzerland_Lake Geneva region"
+    "Germany_Saarland",
+    "Germany_Saxony-Anhalt_Halle",
+    "Germany_Thuringia",
+    "Italy_Liguria",
+    "Italy_Lombardy_Milan",
+    "Italy_Piemont_Torino",
+    "Luxembourg",
+    "Monaco",
+    "Spain_Catalonia_Provincia de Barcelona",
+    "Spain_Catalonia_Provincia de Girona",
+    "Switzerland_Espace Mittelland_Bern",
+    "Switzerland_Lake Geneva region",
+    "Switzerland_Northwestern",
+    "Switzerland_Zurich"
    ]
   },
   {
@@ -2993,7 +3305,15 @@
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-de-loffre-du-reseau-ferre-regional-de-transport",
    "maps": [
     "Belgium_Hainaut",
+    "Belgium_West Flanders",
+    "France_Alsace_Bas-Rhin",
     "France_Champagne-Ardenne",
+    "France_Ile-de-France_Paris",
+    "France_Ile-de-France_Seine-et-Marne",
+    "France_Ile-de-France_Val-dOise",
+    "France_Lorraine_Meurthe-et-Moselle",
+    "France_Lorraine_Meuse",
+    "France_Lorraine_Moselle",
     "France_Nord-Pas-de-Calais_Lille",
     "France_Nord-Pas-de-Calais_Nord",
     "France_Nord-Pas-de-Calais_Pas-de-Calais",
@@ -3026,7 +3346,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-des-lignes-urbaines-et-interurbaines-sur-le-reseau-alesy-gtfs",
    "maps": [
-    "France_Languedoc-Roussillon_Gard"
+    "France_Languedoc-Roussillon_Gard",
+    "France_Rhone-Alpes_Ardeche"
    ]
   },
   {
@@ -3055,6 +3376,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-du-reseau-izilo-format-gtfs-de-lorient-agglomeration",
    "maps": [
+    "France_Brittany_Finistere",
     "France_Brittany_Morbihan"
    ]
   },
@@ -3186,6 +3508,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-en-temps-reel-des-bus-et-autocars-circulant-sur-le-reseau-cap-cotentin",
    "maps": [
+    "France_Brittany_Ille-et-Vilaine",
     "France_Lower Normandy_Manche"
    ]
   },
@@ -3409,7 +3732,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/horaires-theoriques-et-temps-reel-gtfs-gtfs-rt-du-reseau-palmbus-cannes-pays-de-lerins",
    "maps": [
-    "France_Provence-Alpes-Cote dAzur_Maritime Alps"
+    "France_Provence-Alpes-Cote dAzur_Maritime Alps",
+    "France_Provence-Alpes-Cote dAzur_Var"
    ]
   },
   {
@@ -3467,7 +3791,9 @@
    "license_url": "https://transport.data.gouv.fr/datasets/ilevia-localisation-des-arrets-bus-metro-et-tram-gtfs",
    "maps": [
     "Belgium_Hainaut",
-    "France_Nord-Pas-de-Calais_Lille"
+    "Belgium_West Flanders",
+    "France_Nord-Pas-de-Calais_Lille",
+    "France_Nord-Pas-de-Calais_Pas-de-Calais"
    ]
   },
   {
@@ -3491,6 +3817,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/issoudun-offre-theorique-mobilite-reseau-urbain",
    "maps": [
+    "France_Centre-Val de Loire_Cher",
     "France_Centre-Val de Loire_Indre"
    ]
   },
@@ -3515,6 +3842,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/le-37-horaires-theoriques-du-reseau-de-transport-urbain-de-la-communaute-de-communes-entre-bievre-et-rhone",
    "maps": [
+    "France_Rhone-Alpes_Drome",
     "France_Rhone-Alpes_Isere"
    ]
   },
@@ -3593,6 +3921,9 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/lignes-des-reseaux-transport-zou-provence-alpes-cote-d-azur-express-3-3",
    "maps": [
+    "France_Burgundy_Saone-et-Loire",
+    "France_Languedoc-Roussillon_Aude",
+    "France_Languedoc-Roussillon_Gard",
     "France_Languedoc-Roussillon_Herault",
     "France_Provence-Alpes-Cote dAzur_Alpes-de-Haute-Provence",
     "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
@@ -3600,9 +3931,14 @@
     "France_Provence-Alpes-Cote dAzur_Maritime Alps",
     "France_Provence-Alpes-Cote dAzur_Var",
     "France_Provence-Alpes-Cote dAzur_Vaucluse",
+    "France_Rhone-Alpes_Ardeche",
     "France_Rhone-Alpes_Drome",
+    "France_Rhone-Alpes_Haute-Savoie",
     "France_Rhone-Alpes_Isere",
     "France_Rhone-Alpes_Rhone",
+    "France_Rhone-Alpes_Savoie",
+    "Italy_Liguria",
+    "Italy_Piemont_Torino",
     "Monaco"
    ]
   },
@@ -3639,12 +3975,14 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/lignes-des-reseaux-transport-zou-provence-alpes-cote-d-azur-scolaire-1-3",
    "maps": [
+    "France_Languedoc-Roussillon_Gard",
     "France_Provence-Alpes-Cote dAzur_Alpes-de-Haute-Provence",
     "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
     "France_Provence-Alpes-Cote dAzur_Hautes-Alpes",
     "France_Provence-Alpes-Cote dAzur_Maritime Alps",
     "France_Provence-Alpes-Cote dAzur_Var",
     "France_Provence-Alpes-Cote dAzur_Vaucluse",
+    "France_Rhone-Alpes_Ardeche",
     "France_Rhone-Alpes_Drome"
    ]
   },
@@ -3657,7 +3995,9 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/lignes-regulieres-de-transports-sillages-en-pays-de-grasse-urbain-et-scolaire",
    "maps": [
-    "France_Provence-Alpes-Cote dAzur_Maritime Alps"
+    "France_Provence-Alpes-Cote dAzur_Alpes-de-Haute-Provence",
+    "France_Provence-Alpes-Cote dAzur_Maritime Alps",
+    "France_Provence-Alpes-Cote dAzur_Var"
    ]
   },
   {
@@ -3669,7 +4009,9 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/lignes-regulieres-de-transports-sillages-en-pays-de-grasse-urbain-et-scolaire",
    "maps": [
-    "France_Provence-Alpes-Cote dAzur_Maritime Alps"
+    "France_Provence-Alpes-Cote dAzur_Alpes-de-Haute-Provence",
+    "France_Provence-Alpes-Cote dAzur_Maritime Alps",
+    "France_Provence-Alpes-Cote dAzur_Var"
    ]
   },
   {
@@ -3681,6 +4023,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/lot-gtfs-stibus",
    "maps": [
+    "Belgium_Hainaut",
     "France_Nord-Pas-de-Calais_Nord"
    ]
   },
@@ -3695,6 +4038,7 @@
    "license": "ODbL-1.0",
    "license_url": "",
    "maps": [
+    "France_Burgundy_Saone-et-Loire",
     "France_Rhone-Alpes_Ain",
     "France_Rhone-Alpes_Isere",
     "France_Rhone-Alpes_Loire",
@@ -3847,9 +4191,12 @@
    "license_url": "https://transport.data.gouv.fr/datasets/nomad-car-region-normandie",
    "maps": [
     "France_Centre-Val de Loire_Eure-et-Loir",
+    "France_Ile-de-France_Val-dOise",
+    "France_Ile-de-France_Yvelines",
     "France_Lower Normandy_Calvados",
     "France_Lower Normandy_Manche",
     "France_Lower Normandy_Orne",
+    "France_Pays de la Loire_Mayenne",
     "France_Pays de la Loire_Sarthe",
     "France_Picardy_Oise",
     "France_Picardy_Somme",
@@ -3877,6 +4224,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-ca-du-bocage-bressuirais-1",
    "maps": [
+    "France_Pays de la Loire_Maine-et-Loire",
+    "France_Pays de la Loire_Vendee",
     "France_Poitou-Charentes_Deux-Sevres"
    ]
   },
@@ -3990,7 +4339,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-de-la-c-a-beaune-cote-sud-gtfs",
    "maps": [
-    "France_Burgundy_Cote-dOr"
+    "France_Burgundy_Cote-dOr",
+    "France_Burgundy_Saone-et-Loire"
    ]
   },
   {
@@ -4016,6 +4366,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-de-laval-agglomeration-gtfs",
    "maps": [
+    "France_Brittany_Ille-et-Vilaine",
     "France_Pays de la Loire_Mayenne"
    ]
   },
@@ -4043,7 +4394,9 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-fluo-grand-est-ardennes-08",
    "maps": [
-    "France_Champagne-Ardenne"
+    "France_Champagne-Ardenne",
+    "France_Lorraine_Meuse",
+    "France_Picardy_Aisne"
    ]
   },
   {
@@ -4055,7 +4408,9 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-fluo-grand-est-aube-10",
    "maps": [
-    "France_Champagne-Ardenne"
+    "France_Burgundy_Cote-dOr",
+    "France_Champagne-Ardenne",
+    "France_Ile-de-France_Seine-et-Marne"
    ]
   },
   {
@@ -4067,7 +4422,10 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-fluo-grand-est-bas-rhin-67",
    "maps": [
-    "France_Alsace_Bas-Rhin"
+    "France_Alsace_Bas-Rhin",
+    "France_Lorraine_Moselle",
+    "Germany_Baden-Wurttemberg_Regierungsbezirk Freiburg",
+    "Germany_Baden-Wurttemberg_Regierungsbezirk Karlsruhe"
    ]
   },
   {
@@ -4083,7 +4441,10 @@
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-fluo-grand-est-haut-rhin-68",
    "maps": [
     "France_Alsace_Bas-Rhin",
-    "France_Alsace_Haut-Rhin"
+    "France_Alsace_Haut-Rhin",
+    "France_Free County_North",
+    "France_Lorraine_Vosges",
+    "Germany_Baden-Wurttemberg_Regierungsbezirk Freiburg"
    ]
   },
   {
@@ -4095,6 +4456,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-fluo-grand-est-haute-marne-52",
    "maps": [
+    "France_Burgundy_Cote-dOr",
     "France_Champagne-Ardenne"
    ]
   },
@@ -4107,7 +4469,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-fluo-grand-est-marne-51",
    "maps": [
-    "France_Champagne-Ardenne"
+    "France_Champagne-Ardenne",
+    "France_Lorraine_Meuse"
    ]
   },
   {
@@ -4122,7 +4485,8 @@
     "France_Lorraine_Meurthe-et-Moselle",
     "France_Lorraine_Meuse",
     "France_Lorraine_Moselle",
-    "France_Lorraine_Vosges"
+    "France_Lorraine_Vosges",
+    "Luxembourg"
    ]
   },
   {
@@ -4135,6 +4499,7 @@
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-fluo-grand-est-meuse-55",
    "maps": [
     "France_Champagne-Ardenne",
+    "France_Lorraine_Meurthe-et-Moselle",
     "France_Lorraine_Meuse"
    ]
   },
@@ -4150,6 +4515,7 @@
     "France_Alsace_Haut-Rhin",
     "France_Champagne-Ardenne",
     "France_Lorraine_Meurthe-et-Moselle",
+    "France_Lorraine_Meuse",
     "France_Lorraine_Vosges"
    ]
   },
@@ -4203,6 +4569,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-ole-lunel-agglo-gtfs-et-gtfs-rt",
    "maps": [
+    "France_Languedoc-Roussillon_Gard",
     "France_Languedoc-Roussillon_Herault"
    ]
   },
@@ -4247,7 +4614,8 @@
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-temob-syndicat-mixte-des-transports-urbains-thionville-fensch",
    "maps": [
     "France_Lorraine_Meurthe-et-Moselle",
-    "France_Lorraine_Moselle"
+    "France_Lorraine_Moselle",
+    "Luxembourg"
    ]
   },
   {
@@ -4259,7 +4627,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transport-du-reseau-trema-gtfs",
    "maps": [
-    "France_Burgundy_Saone-et-Loire"
+    "France_Burgundy_Saone-et-Loire",
+    "France_Rhone-Alpes_Ain"
    ]
   },
   {
@@ -4348,6 +4717,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transports-reseau-dk-bus-de-la-communaute-urbaine-de-dunkerque-gtfs",
    "maps": [
+    "Belgium_West Flanders",
     "France_Nord-Pas-de-Calais_Lille"
    ]
   },
@@ -4375,7 +4745,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-de-transports-sibra-a-annecy-gtfs",
    "maps": [
-    "France_Rhone-Alpes_Haute-Savoie"
+    "France_Rhone-Alpes_Haute-Savoie",
+    "France_Rhone-Alpes_Savoie"
    ]
   },
   {
@@ -4403,7 +4774,8 @@
    "license_url": "https://transport.data.gouv.fr/datasets/offre-transport-du-reseau-txik-txak",
    "maps": [
     "France_Aquitaine_Landes",
-    "France_Aquitaine_Pyrenees-Atlantiques"
+    "France_Aquitaine_Pyrenees-Atlantiques",
+    "Spain_Basque Country"
    ]
   },
   {
@@ -4417,6 +4789,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/offre-transport-en-commun-du-reseau-transpor-gtfs",
    "maps": [
+    "France_Languedoc-Roussillon_Gard",
     "France_Languedoc-Roussillon_Herault"
    ]
   },
@@ -4447,6 +4820,25 @@
    "license_url": "https://transport.data.gouv.fr/datasets/ozcar-navette-intercommunale",
    "maps": [
     "France_Provence-Alpes-Cote dAzur_Var"
+   ]
+  },
+  {
+   "id": "programme-des-rotations-corsica-ferries",
+   "name": "Corsica Ferries",
+   "format": "gtfs",
+   "url": "https://www.data.gouv.fr/api/1/datasets/r/b95d6838-1143-4653-840f-eebc33c16fa7",
+   "realtime": [],
+   "license": "etalab-2.0",
+   "license_url": "https://transport.data.gouv.fr/datasets/programme-des-rotations-corsica-ferries",
+   "maps": [
+    "France_Corsica",
+    "France_Languedoc-Roussillon_Herault",
+    "France_Provence-Alpes-Cote dAzur_Maritime Alps",
+    "France_Provence-Alpes-Cote dAzur_Var",
+    "Italy_Liguria",
+    "Italy_Sardinia",
+    "Italy_Tuscany_Massa e Carrara",
+    "Spain_Balearic Islands"
    ]
   },
   {
@@ -4487,6 +4879,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/remi-offre-theorique-mobilite-reseau-interurbain-regional",
    "maps": [
+    "France_Burgundy_Nievre",
     "France_Centre-Val de Loire_Cher",
     "France_Centre-Val de Loire_Eure-et-Loir",
     "France_Centre-Val de Loire_Indre",
@@ -4494,7 +4887,11 @@
     "France_Centre-Val de Loire_Loir-et-Cher",
     "France_Centre-Val de Loire_Loiret",
     "France_Ile-de-France_Essonne",
-    "France_Pays de la Loire_Maine-et-Loire"
+    "France_Ile-de-France_Seine-et-Marne",
+    "France_Ile-de-France_Yvelines",
+    "France_Pays de la Loire_Maine-et-Loire",
+    "France_Poitou-Charentes_Vienne",
+    "France_Upper Normandy"
    ]
   },
   {
@@ -4549,6 +4946,7 @@
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-interurbain-cars-region-isere-38-1",
    "maps": [
     "France_Provence-Alpes-Cote dAzur_Hautes-Alpes",
+    "France_Rhone-Alpes_Ain",
     "France_Rhone-Alpes_Drome",
     "France_Rhone-Alpes_Isere",
     "France_Rhone-Alpes_Rhone",
@@ -4678,6 +5076,7 @@
     "France_Champagne-Ardenne",
     "France_Free County_North",
     "France_Free County_South",
+    "France_Lorraine_Vosges",
     "France_Rhone-Alpes_Ain"
    ]
   },
@@ -4690,6 +5089,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-interurbain-mobigo-en-bourgogne-franche-comte",
    "maps": [
+    "France_Burgundy_Cote-dOr",
+    "France_Burgundy_Nievre",
     "France_Burgundy_Yonne"
    ]
   },
@@ -4702,7 +5103,10 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-interurbain-mobigo-en-bourgogne-franche-comte",
    "maps": [
-    "France_Burgundy_Saone-et-Loire"
+    "France_Burgundy_Cote-dOr",
+    "France_Burgundy_Nievre",
+    "France_Burgundy_Saone-et-Loire",
+    "France_Free County_South"
    ]
   },
   {
@@ -4715,7 +5119,8 @@
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-interurbain-mobigo-en-bourgogne-franche-comte",
    "maps": [
     "France_Champagne-Ardenne",
-    "France_Free County_North"
+    "France_Free County_North",
+    "France_Lorraine_Vosges"
    ]
   },
   {
@@ -4727,7 +5132,9 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-interurbain-mobigo-en-bourgogne-franche-comte",
    "maps": [
-    "France_Burgundy_Nievre"
+    "France_Burgundy_Cote-dOr",
+    "France_Burgundy_Nievre",
+    "France_Burgundy_Yonne"
    ]
   },
   {
@@ -4753,6 +5160,9 @@
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-de-transport-interurbain-mobigo-en-bourgogne-franche-comte",
    "maps": [
     "France_Burgundy_Cote-dOr",
+    "France_Burgundy_Saone-et-Loire",
+    "France_Burgundy_Yonne",
+    "France_Champagne-Ardenne",
     "France_Free County_North"
    ]
   },
@@ -4887,8 +5297,10 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-interurbain-cars-region-ain-01",
    "maps": [
+    "France_Burgundy_Saone-et-Loire",
     "France_Free County_South",
     "France_Rhone-Alpes_Ain",
+    "France_Rhone-Alpes_Isere",
     "France_Rhone-Alpes_Rhone",
     "France_Rhone-Alpes_Savoie"
    ]
@@ -4905,7 +5317,9 @@
     "France_Auvergne_Allier",
     "France_Auvergne_Puy-de-Dome",
     "France_Burgundy_Nievre",
-    "France_Centre-Val de Loire_Cher"
+    "France_Burgundy_Saone-et-Loire",
+    "France_Centre-Val de Loire_Cher",
+    "France_Rhone-Alpes_Loire"
    ]
   },
   {
@@ -4917,8 +5331,11 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-interurbain-cars-region-ardeche-07",
    "maps": [
+    "Algeria_Central",
     "France_Auvergne_Haute-Loire",
     "France_Languedoc-Roussillon_Gard",
+    "France_Languedoc-Roussillon_Lozere",
+    "France_Provence-Alpes-Cote dAzur_Vaucluse",
     "France_Rhone-Alpes_Ardeche",
     "France_Rhone-Alpes_Drome",
     "France_Rhone-Alpes_Isere"
@@ -4933,7 +5350,11 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-interurbain-cars-region-cantal-15",
    "maps": [
-    "France_Auvergne_Cantal"
+    "France_Auvergne_Cantal",
+    "France_Auvergne_Haute-Loire",
+    "France_Auvergne_Puy-de-Dome",
+    "France_Languedoc-Roussillon_Lozere",
+    "France_Limousin"
    ]
   },
   {
@@ -4947,8 +5368,11 @@
    "maps": [
     "France_Auvergne_Puy-de-Dome",
     "France_Burgundy_Saone-et-Loire",
+    "France_Free County_South",
     "France_Rhone-Alpes_Ain",
     "France_Rhone-Alpes_Ardeche",
+    "France_Rhone-Alpes_Drome",
+    "France_Rhone-Alpes_Isere",
     "France_Rhone-Alpes_Loire",
     "France_Rhone-Alpes_Rhone"
    ]
@@ -4964,6 +5388,8 @@
    "maps": [
     "France_Auvergne_Haute-Loire",
     "France_Auvergne_Puy-de-Dome",
+    "France_Languedoc-Roussillon_Lozere",
+    "France_Rhone-Alpes_Ardeche",
     "France_Rhone-Alpes_Loire"
    ]
   },
@@ -4976,6 +5402,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-interurbain-cars-region-haute-savoie-74",
    "maps": [
+    "France_Rhone-Alpes_Ain",
     "France_Rhone-Alpes_Haute-Savoie",
     "France_Rhone-Alpes_Savoie",
     "Switzerland_Lake Geneva region"
@@ -4990,6 +5417,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-interurbain-cars-region-loire-42",
    "maps": [
+    "France_Auvergne_Haute-Loire",
+    "France_Auvergne_Puy-de-Dome",
     "France_Burgundy_Saone-et-Loire",
     "France_Rhone-Alpes_Ardeche",
     "France_Rhone-Alpes_Isere",
@@ -5007,7 +5436,11 @@
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-interurbain-cars-region-puy-de-dome-63",
    "maps": [
     "France_Auvergne_Allier",
-    "France_Auvergne_Puy-de-Dome"
+    "France_Auvergne_Cantal",
+    "France_Auvergne_Haute-Loire",
+    "France_Auvergne_Puy-de-Dome",
+    "France_Limousin",
+    "France_Rhone-Alpes_Loire"
    ]
   },
   {
@@ -5019,6 +5452,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-interurbain-cars-region-savoie-73",
    "maps": [
+    "France_Rhone-Alpes_Haute-Savoie",
     "France_Rhone-Alpes_Isere",
     "France_Rhone-Alpes_Savoie"
    ]
@@ -5100,8 +5534,12 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-lio-occitanie",
    "maps": [
+    "France_Aquitaine_Landes",
     "France_Aquitaine_Lot-et-Garonne",
     "France_Aquitaine_Pyrenees-Atlantiques",
+    "France_Auvergne_Cantal",
+    "France_Auvergne_Haute-Loire",
+    "France_Auvergne_Puy-de-Dome",
     "France_Languedoc-Roussillon_Aude",
     "France_Languedoc-Roussillon_Gard",
     "France_Languedoc-Roussillon_Herault",
@@ -5115,7 +5553,10 @@
     "France_Midi-Pyrenees_Lot",
     "France_Midi-Pyrenees_Tarn",
     "France_Midi-Pyrenees_Tarn-et-Garonne",
-    "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone"
+    "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
+    "France_Provence-Alpes-Cote dAzur_Vaucluse",
+    "Spain_Catalonia_Provincia de Girona",
+    "Spain_Catalonia_Provincia de Lleida"
    ]
   },
   {
@@ -5147,6 +5588,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseau-nemus",
    "maps": [
+    "France_Lower Normandy_Calvados",
     "France_Lower Normandy_Orne"
    ]
   },
@@ -5307,6 +5749,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/donnees-theoriques-et-temps-reel-du-reseau-pass-thelle-bus-communaute-de-communes-thelloise",
    "maps": [
+    "France_Ile-de-France_Val-dOise",
     "France_Picardy_Oise"
    ]
   },
@@ -5409,6 +5852,7 @@
     "France_Burgundy_Yonne",
     "France_Centre-Val de Loire_Eure-et-Loir",
     "France_Centre-Val de Loire_Loiret",
+    "France_Champagne-Ardenne",
     "France_Ile-de-France_Essonne",
     "France_Ile-de-France_Hauts-de-Seine",
     "France_Ile-de-France_Paris",
@@ -5795,7 +6239,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseaux-de-transports-en-commun-de-la-metropole-daix-marseille-provence-et-des-bouches-du-rhone",
    "maps": [
-    "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone"
+    "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
+    "France_Provence-Alpes-Cote dAzur_Var"
    ]
   },
   {
@@ -5868,6 +6313,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/reseauzoom-horaires-theoriques",
    "maps": [
+    "France_Burgundy_Cote-dOr",
     "France_Burgundy_Saone-et-Loire"
    ]
   },
@@ -5882,6 +6328,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/rubis-grand-bourg-mobilites-offre-de-transport-theorique-et-temps-reel",
    "maps": [
+    "France_Burgundy_Saone-et-Loire",
     "France_Rhone-Alpes_Ain"
    ]
   },
@@ -5894,6 +6341,8 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/rubis-grand-bourg-mobilites-offre-de-transport-theorique-et-temps-reel",
    "maps": [
+    "France_Burgundy_Saone-et-Loire",
+    "France_Free County_South",
     "France_Rhone-Alpes_Ain"
    ]
   },
@@ -5906,6 +6355,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/rubis-horaires-theoriques-du-reseau-de-transport-urbain-de-grand-bourg-agglomeration",
    "maps": [
+    "France_Burgundy_Saone-et-Loire",
     "France_Rhone-Alpes_Ain"
    ]
   },
@@ -5932,7 +6382,8 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/saonibus-horaires-theoriques-et-temps-reel-du-reseau-de-transport-urbain-de-la-cc-dsv",
    "maps": [
-    "France_Rhone-Alpes_Ain"
+    "France_Rhone-Alpes_Ain",
+    "France_Rhone-Alpes_Rhone"
    ]
   },
   {
@@ -5962,6 +6413,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/simouv-horaires-theoriques-format-gtfs-et-temps-reel-format-siri-transvilles-valenciennes",
    "maps": [
+    "Belgium_Hainaut",
     "France_Nord-Pas-de-Calais_Nord"
    ]
   },
@@ -5974,6 +6426,7 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/slam-scolaire-lignes-de-transports-scolaires-gtfs-saint-lo-agglo-rentree-2026-2027",
    "maps": [
+    "France_Lower Normandy_Calvados",
     "France_Lower Normandy_Manche"
    ]
   },
@@ -5986,6 +6439,7 @@
    "license": "ODbL-1.0",
    "license_url": "https://transport.data.gouv.fr/datasets/smtut-horaires-des-bus-de-lagglomeration-de-thiers",
    "maps": [
+    "France_Auvergne_Allier",
     "France_Auvergne_Puy-de-Dome"
    ]
   },
@@ -6197,6 +6651,9 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/trains-zou-en-provence-alpes-cote-dazur",
    "maps": [
+    "France_Burgundy_Saone-et-Loire",
+    "France_Languedoc-Roussillon_Aude",
+    "France_Languedoc-Roussillon_Gard",
     "France_Languedoc-Roussillon_Herault",
     "France_Provence-Alpes-Cote dAzur_Alpes-de-Haute-Provence",
     "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
@@ -6204,9 +6661,15 @@
     "France_Provence-Alpes-Cote dAzur_Maritime Alps",
     "France_Provence-Alpes-Cote dAzur_Var",
     "France_Provence-Alpes-Cote dAzur_Vaucluse",
+    "France_Rhone-Alpes_Ardeche",
     "France_Rhone-Alpes_Drome",
+    "France_Rhone-Alpes_Haute-Savoie",
     "France_Rhone-Alpes_Isere",
-    "France_Rhone-Alpes_Rhone"
+    "France_Rhone-Alpes_Rhone",
+    "France_Rhone-Alpes_Savoie",
+    "Italy_Liguria",
+    "Italy_Piemont_Torino",
+    "Monaco"
    ]
   },
   {
@@ -6341,10 +6804,12 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/transports-a-la-demande-en-pays-de-la-loire-gtfs-flex-aleop",
    "maps": [
+    "France_Brittany_Ille-et-Vilaine",
     "France_Pays de la Loire_Loire-Atlantique_Nantes",
     "France_Pays de la Loire_Loire-Atlantique_Saint-Nazaire",
     "France_Pays de la Loire_Maine-et-Loire",
     "France_Pays de la Loire_Mayenne",
+    "France_Pays de la Loire_Sarthe",
     "France_Pays de la Loire_Vendee"
    ]
   },
@@ -6529,8 +6994,30 @@
    "license": "etalab-2.0",
    "license_url": "https://transport.data.gouv.fr/datasets/yceo-arrets-horaires-et-lignes-urbaines-et-scolaires-gtfs-1",
    "maps": [
+    "France_Brittany_Ille-et-Vilaine",
+    "France_Centre-Val de Loire_Indre-et-Loire",
+    "France_Centre-Val de Loire_Loir-et-Cher",
+    "France_Centre-Val de Loire_Loiret",
     "France_Pays de la Loire_Loire-Atlantique_Nantes",
-    "France_Pays de la Loire_Loire-Atlantique_Saint-Nazaire"
+    "France_Pays de la Loire_Loire-Atlantique_Saint-Nazaire",
+    "France_Pays de la Loire_Maine-et-Loire",
+    "France_Pays de la Loire_Sarthe"
+   ]
+  },
+  {
+   "id": "zou",
+   "name": "TransDev RAIL_5241",
+   "format": "gtfs",
+   "url": "https://www.data.gouv.fr/api/1/datasets/r/764d6d5b-d04e-4aa7-94b7-f8b2274d2964",
+   "realtime": [
+    "https://www.data.gouv.fr/api/1/datasets/r/74db080b-3d7c-4f30-8811-b344e79f4092"
+   ],
+   "license": "etalab-2.0",
+   "license_url": "https://transport.data.gouv.fr/datasets/zou",
+   "maps": [
+    "France_Provence-Alpes-Cote dAzur_Bouches-du-Rhone",
+    "France_Provence-Alpes-Cote dAzur_Maritime Alps",
+    "France_Provence-Alpes-Cote dAzur_Var"
    ]
   }
  ]

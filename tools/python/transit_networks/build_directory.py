@@ -16,13 +16,21 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 from array import array
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from operator import itemgetter
 from pathlib import Path
 
 CATALOGUE_URL = "https://raw.githubusercontent.com/public-transport/transitous/main/feeds/{}.json"
 USER_AGENT = "CoMaps-transit-directory"
 DOWNLOAD_DEADLINE_SECONDS = 600
 BAND_COUNT = 256
+GTFS_WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+NETEX_WEEKDAYS = {
+    "Monday": {0}, "Tuesday": {1}, "Wednesday": {2}, "Thursday": {3}, "Friday": {4}, "Saturday": {5}, "Sunday": {6},
+    "Weekdays": {0, 1, 2, 3, 4}, "Weekend": {5, 6}, "Everyday": {0, 1, 2, 3, 4, 5, 6},
+}
 FEED_FORMATS = {None: "gtfs", "gtfs": "gtfs", "netex": "netex"}
 
 
@@ -184,10 +192,80 @@ def read_stops(zip_source):
         if (row.get("location_type") or "").strip() not in ("", "0"):
             continue
         try:
-            stops.append((float(row["stop_lon"]), float(row["stop_lat"])))
+            stops.append((row["stop_id"], float(row["stop_lon"]), float(row["stop_lat"])))
         except (KeyError, TypeError, ValueError):
             continue
     return stops
+
+
+def _iter_columns(z, name, columns):
+    """Streams the rows of a table, reduced to `columns`; nothing when the feed lacks the table or one of the
+    columns, as an on-demand service that names zones in stop_times.txt and no stop_id."""
+    member = _find_member(z, name)
+    if member is None:
+        return
+    try:
+        with z.open(member) as f:
+            rows = csv.reader(io.TextIOWrapper(f, encoding="utf-8-sig", newline=""))
+            header = [column.strip() for column in next(rows)]
+            if not set(columns) <= set(header):
+                return
+            pick = itemgetter(*map(header.index, columns))
+            for row in rows:
+                if row:
+                    yield pick(row)
+    except (UnicodeDecodeError, csv.Error, zipfile.BadZipFile, NotImplementedError, RuntimeError) as e:
+        raise FeedError(f"unreadable {name}") from e
+
+
+def _gtfs_day(text):
+    return date(int(text[:4]), int(text[4:6]), int(text[6:])).toordinal()
+
+
+def _gtfs_seconds(text):
+    hours, minutes, seconds = text.split(":")
+    return int(hours) * 3600 + int(minutes) * 60 + int(seconds)
+
+
+def read_departures(zip_source):
+    """Departures per day at each stop: every call of a trip counts once per day the trip runs, as many times as
+    frequencies.txt repeats it, and the sum is divided by the number of days on which the feed runs at least one
+    trip. A call at a location group, as on-demand services make, counts at each stop of the group."""
+    days = defaultdict(set)
+    with _open_zip(zip_source) as z:
+        for service, *weekdays, start, end in _iter_columns(
+                z, "calendar.txt", ("service_id",) + GTFS_WEEKDAYS + ("start_date", "end_date")):
+            for day in range(_gtfs_day(start), _gtfs_day(end) + 1):
+                if weekdays[date.fromordinal(day).weekday()] == "1":
+                    days[service].add(day)
+        for service, day, exception in _iter_columns(
+                z, "calendar_dates.txt", ("service_id", "date", "exception_type")):
+            if exception == "1":
+                days[service].add(_gtfs_day(day))
+            elif exception == "2":
+                days[service].discard(_gtfs_day(day))
+        service_of_trip = dict(_iter_columns(z, "trips.txt", ("trip_id", "service_id")))
+        repeats = defaultdict(float)
+        for trip, start, end, headway in _iter_columns(
+                z, "frequencies.txt", ("trip_id", "start_time", "end_time", "headway_secs")):
+            repeats[trip] += (_gtfs_seconds(end) - _gtfs_seconds(start)) / int(headway)
+        runs = {trip: len(days[service]) * repeats.get(trip, 1) for trip, service in service_of_trip.items()}
+        group_stops = defaultdict(list)
+        for group, stop in _iter_columns(z, "location_group_stops.txt", ("location_group_id", "stop_id")):
+            group_stops[group].append(stop)
+        calls = defaultdict(int)
+        for trip, stop in _iter_columns(z, "stop_times.txt", ("trip_id", "stop_id")):
+            if stop:
+                calls[stop] += runs[trip]
+        for trip, group in _iter_columns(z, "stop_times.txt", ("trip_id", "location_group_id")):
+            for stop in group_stops.get(group, ()):
+                calls[stop] += runs[trip]
+    return _per_day(calls, (days[service] for service in set(service_of_trip.values())))
+
+
+def _per_day(calls, service_days):
+    feed_days = len(set().union(*service_days))
+    return {stop: n / feed_days for stop, n in calls.items()} if feed_days else {}
 
 
 def read_names(zip_source):
@@ -267,46 +345,108 @@ def _netex_location(location):
         return None
 
 
-def read_stops_netex(zip_source):
-    """Scheduled stop points where they have a position, otherwise the centroids of the stop places."""
+def _descendants(element, names):
+    return (e for e in element.iter() if _local_name(e.tag) in names)
+
+
+def _refs(element, names):
+    return [e.get("ref") for e in _descendants(element, names)]
+
+
+def _netex_day(text):
+    return date.fromisoformat(text[:10]).toordinal()
+
+
+def _netex_days(weekdays, periods, assignments):
+    """The days each day type runs on, as the app's importer reads them: what an assignment makes unavailable is
+    taken out of its day type wherever it stands among the assignments."""
+    available, unavailable = defaultdict(set), defaultdict(set)
+    for day_type, period, day, is_available in assignments:
+        days = (available if is_available else unavailable)[day_type]
+        if day:
+            days.add(_netex_day(day))
+        if period in periods:
+            first, last, bits = periods[period]
+            first = _netex_day(first)
+            count = len(bits) if bits else _netex_day(last) - first + 1
+            days.update(
+                first + i for i in range(count)
+                if (not bits or bits[i] == "1")
+                and date.fromordinal(first + i).weekday() in weekdays.get(day_type, NETEX_WEEKDAYS["Everyday"]))
+    for day_type, days in unavailable.items():
+        available[day_type] -= days
+    return available
+
+
+def read_netex(zip_source):
+    """One pass over the archive, for three results: the stops as (id, lon, lat), scheduled stop points where
+    they have a position, otherwise the centroids of the stop places; the departures per day at each scheduled
+    stop point, as read_departures counts them; the names as read_names gives them, without a publisher."""
     points, places = [], []
-    for element in _iter_netex(zip_source, {"ScheduledStopPoint", "StopPlace"}):
-        if _local_name(element.tag) == "ScheduledStopPoint":
+    name_by_id, names, line_operators = {}, [], []
+    stop_of_point, weekdays, periods, assignments = {}, {}, {}, []
+    journey_calls = defaultdict(int)
+    for element in _iter_netex(zip_source, {
+            "ScheduledStopPoint", "StopPlace", "Operator", "Line", "StopPointInJourneyPattern", "DayType",
+            "OperatingPeriod", "UicOperatingPeriod", "DayTypeAssignment", "ServiceJourney"}):
+        tag = _local_name(element.tag)
+        if tag == "ScheduledStopPoint":
             position = _netex_location(_child(element, "Location"))
-            target = points
-        else:
+            if position is not None:
+                points.append((element.get("id"), *position))
+        elif tag == "StopPlace":
             centroid = _child(element, "Centroid")
             position = _netex_location(_child(centroid, "Location") if centroid is not None else None)
-            target = places
-        if position is not None:
-            target.append(position)
-    return points or places
-
-
-def read_names_netex(zip_source):
-    """Same result as read_names: operator names, no publisher, and how many lines each operator name runs."""
-    name_by_id = {}
-    names = []
-    line_operators = []
-    for element in _iter_netex(zip_source, {"Operator", "Line"}):
-        if _local_name(element.tag) == "Operator":
+            if position is not None:
+                places.append((element.get("id"), *position))
+        elif tag == "Operator":
             name = _child_text(element, "Name")
             if not name:
                 continue
             name_by_id[element.get("id")] = name
             if name not in names:
                 names.append(name)
-        else:
+        elif tag == "Line":
             ref = _child(element, "OperatorRef")
             if ref is not None and ref.get("ref"):
                 line_operators.append(ref.get("ref"))
+        elif tag == "StopPointInJourneyPattern":
+            stop_of_point[element.get("id")] = _child(element, "ScheduledStopPointRef").get("ref")
+        elif tag == "DayType":
+            listed = [day for e in _descendants(element, {"DaysOfWeek"}) for day in (e.text or "").split()]
+            if listed:
+                weekdays[element.get("id")] = set().union(*(NETEX_WEEKDAYS[day] for day in listed))
+        elif tag in ("OperatingPeriod", "UicOperatingPeriod"):
+            periods[element.get("id")] = tuple(
+                _child_text(element, name) for name in ("FromDate", "ToDate", "ValidDayBits"))
+        elif tag == "DayTypeAssignment":
+            period = _child(element, "OperatingPeriodRef")
+            assignments.append((
+                _child(element, "DayTypeRef").get("ref"),
+                period.get("ref") if period is not None else None,
+                _child_text(element, "Date"),
+                _child_text(element, "isAvailable") != "false"))
+        elif _child_text(element, "ServiceAlteration") != "cancellation":
+            day_types = tuple(sorted(_refs(element, {"DayTypeRef"})))
+            for point in _refs(element, {"PointInJourneyPatternRef", "StopPointInJourneyPatternRef"}):
+                journey_calls[point, day_types] += 1
+
     routes_by_name = {}
     # A line may come before the operator it references, even in another member.
     for operator_id in line_operators:
         name = name_by_id.get(operator_id)
         if name:
             routes_by_name[name] = routes_by_name.get(name, 0) + 1
-    return names, None, routes_by_name
+
+    days = _netex_days(weekdays, periods, assignments)
+    # A journey runs on the days of all its day types; journeys, patterns and calendars come in any order.
+    service_days = {}
+    calls = defaultdict(int)
+    for (point, day_types), n in journey_calls.items():
+        if day_types not in service_days:
+            service_days[day_types] = set().union(*(days[day_type] for day_type in day_types))
+        calls[stop_of_point[point]] += n * len(service_days[day_types])
+    return points or places, _per_day(calls, service_days.values()), (names, None, routes_by_name)
 
 
 def _is_word_boundary(text, i):
@@ -385,16 +525,21 @@ def count_in_maps(stops, polys):
     for name, poly in polys.items():
         if not poly.intersects_box(*box):
             continue
-        n = sum(1 for lon, lat in stops if poly.contains(lon, lat))
-        if n:
-            counts[name] = n
+        inside = [departures for lon, lat, departures in stops if poly.contains(lon, lat)]
+        if inside:
+            counts[name] = (len(inside), sum(inside))
     return counts
 
 
-def attach(stops, polys, min_stops):
-    total = len(stops)
-    counts = count_in_maps(stops, polys)
-    return sorted(m for m, n in counts.items() if n >= min_stops or 2 * n >= total)
+def has_departures(stops):
+    return any(departures for _, _, departures in stops)
+
+
+def attach(stops, polys):
+    """The maps holding a stop with a departure; the maps holding a stop when no departure of the feed could be
+    counted, so that such a feed stays in the directory."""
+    by_stops = not has_departures(stops)
+    return sorted(m for m, (_, departures) in count_in_maps(stops, polys).items() if departures or by_stops)
 
 
 def _request(url):
@@ -449,14 +594,14 @@ def load_feed(network, cache):
     try:
         download(network["url"], target)
         if network["format"] == "netex":
-            stops = read_stops_netex(str(target))
-            names = read_names_netex(str(target))
+            stops, departures, names = read_netex(str(target))
         else:
             stops = read_stops(str(target))
+            departures = read_departures(str(target))
             names = read_names(str(target))
         if not stops:
             raise FeedError("no stops")
-        return stops, names, None
+        return [(lon, lat, departures.get(stop, 0.0)) for stop, lon, lat in stops], names, None
     except Exception as e:  # one broken feed never stops the run
         return None, None, _failure_reason(e)
 
@@ -467,8 +612,7 @@ def main():
     parser.add_argument("--borders", required=True, help="directory of .poly files")
     parser.add_argument("--cache", required=True, help="download cache; catalogue and feeds are reused if present")
     parser.add_argument("--out", required=True)
-    parser.add_argument("--min-stops", type=int, default=10)
-    parser.add_argument("--report", help="CSV: id,name,stops,map,stops_in_map,attached")
+    parser.add_argument("--report", help="CSV: id,name,stops,map,stops_in_map,departures_in_map,attached")
     parser.add_argument("--jobs", type=int, default=8, help="parallel downloads")
     args = parser.parse_args()
 
@@ -495,9 +639,12 @@ def main():
             continue
         name = display_name(network["id"], *names)
         counts = count_in_maps(stops, polys)
-        maps = attach(stops, polys, args.min_stops)
+        if not has_departures(stops):
+            print(f"WARNING {network['id']}: no departures counted, attached by stops", file=sys.stderr)
+        maps = attach(stops, polys)
         for m in sorted(counts):
-            report_rows.append((network["id"], name, len(stops), m, counts[m], m in maps))
+            n, departures = counts[m]
+            report_rows.append((network["id"], name, len(stops), m, n, round(departures, 1), int(m in maps)))
         if not maps:
             continue
         out_networks.append({
@@ -517,9 +664,8 @@ def main():
     if args.report:
         with open(args.report, "w", encoding="utf-8", newline="") as f:
             w = csv.writer(f)
-            w.writerow(["id", "name", "stops", "map", "stops_in_map", "attached"])
-            for row in report_rows:
-                w.writerow(row[:5] + (int(row[5]),))
+            w.writerow(["id", "name", "stops", "map", "stops_in_map", "departures_in_map", "attached"])
+            w.writerows(report_rows)
 
     failed = sum(len(v) for v in failures.values())
     print(f"{len(networks)} selected, {len(networks) - failed} read, {failed} failed, "
