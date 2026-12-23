@@ -38,10 +38,12 @@ struct ImportReport
     MissingFile,
     MissingColumn,
     NoTrips,
+    MissingStops,
+    InvalidXml,
   };
 
   Status m_status = Status::Ok;
-  // Name of the file or column at fault.
+  // Name of the file or column at fault, id of the first stop without position, or where the XML is invalid.
   std::string m_detail;
   // Unknown trip or stop, invalid time.
   size_t m_skippedStopTimes = 0;

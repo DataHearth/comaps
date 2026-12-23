@@ -551,6 +551,8 @@ std::string DebugPrint(ImportReport::Status status)
   case ImportReport::Status::MissingFile: return "MissingFile";
   case ImportReport::Status::MissingColumn: return "MissingColumn";
   case ImportReport::Status::NoTrips: return "NoTrips";
+  case ImportReport::Status::MissingStops: return "MissingStops";
+  case ImportReport::Status::InvalidXml: return "InvalidXml";
   }
   UNREACHABLE();
 }

@@ -7,6 +7,7 @@ set(SRC
   gtfs_importer_tests.cpp
   local_time_tests.cpp
   name_match_tests.cpp
+  netex_importer_tests.cpp
   network_directory_tests.cpp
   network_name_tests.cpp
   network_store_tests.cpp

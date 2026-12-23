@@ -15,6 +15,8 @@ set(SRC
   local_time.hpp
   name_match.cpp
   name_match.hpp
+  netex_importer.cpp
+  netex_importer.hpp
   network_directory.cpp
   network_directory.hpp
   network_name.cpp
