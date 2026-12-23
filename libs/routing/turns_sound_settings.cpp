@@ -5,6 +5,7 @@
 #include "base/math.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace routing
 {
@@ -170,6 +171,33 @@ VecPairDist const & GetAllSoundedDistFromFeet()
       {4000, "from_4000_feet"}, {4500, "from_4500_feet"}, {5000, "from_5000_feet"}, {5280, "from_1_mile"},
       {7920, "from_1_5_miles"}, {10560, "from_2_miles"}};
   return inst;
+}
+
+VecPairDist const & GetSpeedCameraSoundedDist(Units units)
+{
+  static VecPairDist const meters = {{50, "in_50_meters"},   {100, "in_100_meters"}, {150, "in_150_meters"},
+                                     {200, "in_200_meters"}, {250, "in_250_meters"}, {300, "in_300_meters"},
+                                     {350, "in_350_meters"}, {400, "in_400_meters"}, {500, "in_500_meters"}};
+  static VecPairDist const feet = {{100, "in_100_feet"},   {200, "in_200_feet"},  {300, "in_300_feet"},
+                                   {400, "in_400_feet"},   {500, "in_500_feet"},  {600, "in_600_feet"},
+                                   {700, "in_700_feet"},   {800, "in_800_feet"},  {900, "in_900_feet"},
+                                   {1000, "in_1000_feet"}, {1500, "in_1500_feet"}};
+
+  switch (units)
+  {
+  case Units::Metric: return meters;
+  case Units::Imperial: return feet;
+  }
+  UNREACHABLE();
+}
+
+uint32_t GetNearestSpeedCameraDist(double distanceUnits, Units units)
+{
+  auto const & dists = GetSpeedCameraSoundedDist(units);
+  return min_element(dists.begin(), dists.end(), [distanceUnits](PairDist const & l, PairDist const & r)
+  {
+    return abs(l.first - distanceUnits) < abs(r.first - distanceUnits);
+  })->first;
 }
 
 vector<uint32_t> const & GetSoundedDistMeters()

@@ -29,7 +29,8 @@ public:
 
   std::string GetOffRouteNotification(uint32_t distanceUnits, measurement_utils::Units lengthUnits) const;
 
-  std::string GetSpeedCameraNotification() const;
+  /// \param distanceUnits is one of the distances of GetSpeedCameraSoundedDist().
+  std::string GetSpeedCameraNotification(uint32_t distanceUnits, measurement_utils::Units units) const;
 
   /// \brief Sets a locale.
   /// @param locale is a string representation of locale. For example "en", "ru", "zh-Hant" and so on.

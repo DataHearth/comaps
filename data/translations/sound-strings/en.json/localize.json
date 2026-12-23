@@ -103,6 +103,9 @@
         "defaultMessage": "In one hundred meters",
         "description": "Used in dist_direction_onto_street, e.g. in fifty meters you will arrive"
     },
+    "in_150_meters": {
+        "defaultMessage": "In one hundred and fifty meters"
+    },
     "in_200_meters": {
         "defaultMessage": "In two hundred meters",
         "description": "Used in dist_direction_onto_street, e.g. in fifty meters you will arrive"
@@ -114,6 +117,9 @@
     "in_300_meters": {
         "defaultMessage": "In three hundred meters",
         "description": "Used in dist_direction_onto_street, e.g. in fifty meters you will arrive"
+    },
+    "in_350_meters": {
+        "defaultMessage": "In three hundred and fifty meters"
     },
     "in_400_meters": {
         "defaultMessage": "In four hundred meters",
@@ -533,5 +539,8 @@
     },
     "unknown_camera": {
         "defaultMessage": "Speed camera ahead"
+    },
+    "speed_camera": {
+        "defaultMessage": "speed camera"
     }
 }

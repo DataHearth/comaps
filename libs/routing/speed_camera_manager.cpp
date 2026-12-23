@@ -101,7 +101,9 @@ void SpeedCameraManager::GenerateNotifications(std::vector<std::string> & notifi
 
   if (VoiceSignalAvailable())
   {
-    notifications.emplace_back(m_notificationManager.GenerateSpeedCameraText());
+    double const distanceMeters =
+        m_closestCamera.m_distFromBeginMeters - m_route.lock()->GetCurrentDistanceFromBeginMeters();
+    notifications.emplace_back(m_notificationManager.GenerateSpeedCameraText(distanceMeters));
     ++m_voiceSignalCounter;
   }
 

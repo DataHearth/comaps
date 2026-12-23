@@ -60,7 +60,7 @@ public:
   std::string GenerateOffRouteText(uint32_t distanceMeters) const;
 
   /// \brief Generate text of speed camera notification.
-  std::string GenerateSpeedCameraText() const;
+  std::string GenerateSpeedCameraText(double distanceMeters) const;
 
   /// \brief GenerateTurnNotifications updates information about the next turn notification.
   /// It also fills turnNotifications when it's necessary.
@@ -126,10 +126,9 @@ private:
   /// \param useThenPrefix false emits the instruction on its own, without "Then". It is
   /// used when there is no notification about the preceding turn to chain it to.
   /// @return an empty string when the turn is too far after the preceding one to be chained
-  
+
   std::string GenerateFollowingTurnSound(std::vector<TurnItemDist> const & turns, size_t followingIdx,
-                                         RouteSegment::RoadNameInfo const & nextStreetInfo,
-                                         bool useThenPrefix) const;
+                                         RouteSegment::RoadNameInfo const & nextStreetInfo, bool useThenPrefix) const;
 
   /// Generates a combined "In X meters, at the roundabout, take the Nth exit [onto Street]"
   /// notification when the upcoming turn pair is a classic roundabout entrance+exit.

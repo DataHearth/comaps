@@ -103,9 +103,12 @@ std::string NotificationManager::GenerateOffRouteText(uint32_t distanceMeters) c
   return m_getTtsText.GetOffRouteNotification(distanceUnits, m_settings.GetLengthUnits());
 }
 
-std::string NotificationManager::GenerateSpeedCameraText() const
+std::string NotificationManager::GenerateSpeedCameraText(double distanceMeters) const
 {
-  return m_getTtsText.GetSpeedCameraNotification();
+  auto const units = m_settings.GetLengthUnits();
+  double const distanceUnits = m_settings.ConvertMetersToUnits(distanceMeters);
+
+  return m_getTtsText.GetSpeedCameraNotification(GetNearestSpeedCameraDist(distanceUnits, units), units);
 }
 
 std::string NotificationManager::GenerateRoundaboutNotification(TurnItemDist const & entranceTurn,
@@ -145,12 +148,13 @@ std::string NotificationManager::GenerateRoundaboutNotification(TurnItemDist con
 
           // First (advance) notification: "In X meters, at the roundabout, take the Nth exit [onto Street]".
           double const distToPronounceUnits = m_settings.ConvertMetersToUnits(distToPronounceMeters);
-          uint32_t const roundedDistToPronounceUnits = m_settings.RoundByPresetSoundedDistancesUnits(distToPronounceUnits);
+          uint32_t const roundedDistToPronounceUnits =
+              m_settings.RoundByPresetSoundedDistancesUnits(distToPronounceUnits);
           m_nextTurnNotificationProgress = PronouncedNotification::First;
-          return m_getTtsText.GetTurnNotification(
-              {roundedDistToPronounceUnits, static_cast<uint8_t>(exitTurn.m_turnItem.m_exitNum),
-               false /* useThenInsteadOfDistance */, CarDirection::LeaveRoundAbout, lengthUnits, nextStreetInfo,
-               true /* useAtRoundaboutPrefix */});
+          return m_getTtsText.GetTurnNotification({roundedDistToPronounceUnits,
+                                                   static_cast<uint8_t>(exitTurn.m_turnItem.m_exitNum),
+                                                   false /* useThenInsteadOfDistance */, CarDirection::LeaveRoundAbout,
+                                                   lengthUnits, nextStreetInfo, true /* useAtRoundaboutPrefix */});
         }
       }
     }
@@ -170,10 +174,9 @@ std::string NotificationManager::GenerateRoundaboutNotification(TurnItemDist con
     // Reminder at entrance: "Take the Nth exit [onto Street]". useThenInsteadOfDistance routes
     // GetRoundaboutTextId to the "take_the_N_exit" key; the "Then" word itself is suppressed for
     // this specific case (LeaveRoundAbout + distance 0 + no roundabout prefix) inside GetTurnNotification.
-    return m_getTtsText.GetTurnNotification(
-        {0 /* distanceUnits */, static_cast<uint8_t>(exitTurn.m_turnItem.m_exitNum),
-         true /* useThenInsteadOfDistance */, CarDirection::LeaveRoundAbout, lengthUnits, nextStreetInfo,
-         false /* useAtRoundaboutPrefix */});
+    return m_getTtsText.GetTurnNotification({0 /* distanceUnits */, static_cast<uint8_t>(exitTurn.m_turnItem.m_exitNum),
+                                             true /* useThenInsteadOfDistance */, CarDirection::LeaveRoundAbout,
+                                             lengthUnits, nextStreetInfo, false /* useAtRoundaboutPrefix */});
   }
   return {};
 }
@@ -293,7 +296,7 @@ void NotificationManager::GenerateTurnNotifications(std::vector<TurnItemDist> co
       // be announced, and here there is no exit notification left to chain it to with "Then".
       //
       // Clearing m_turnNotificationWithThen would let a turn that was already chained to the
-      // roundabout instruction be announced a second time. 
+      // roundabout instruction be announced a second time.
 
       bool const followingTurnAnnounced =
           m_turnNotificationWithThen || m_nextTurnNotificationProgress == PronouncedNotification::Second;
@@ -313,7 +316,7 @@ void NotificationManager::GenerateTurnNotifications(std::vector<TurnItemDist> co
 
     // Large roundabout: the exit is far enough to still be worth calling out
     // The advance instruction was already given as "In X meters, at the roundabout, take
-    // the Nth exit", skip distance-prefixed "In X meters, exit the roundabout" 
+    // the Nth exit", skip distance-prefixed "In X meters, exit the roundabout"
 
     if (m_nextTurnNotificationProgress == PronouncedNotification::Nothing)
       FastForwardFirstTurnNotification();
