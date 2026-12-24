@@ -20,8 +20,6 @@ namespace routing
 {
 namespace
 {
-double constexpr kMatchRadiusM = 25.0;  // tune on-device
-
 struct Exit
 {
   Edge m_edge;

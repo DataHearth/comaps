@@ -27,7 +27,9 @@ using RoadTraitsFn = std::function<RoadTraits(FeatureID const &)>;
 std::optional<IRoadGraph::EdgeProjectionT> FindRoadAlongBearing(IRoadGraph const & graph, m2::PointD const & point,
                                                                 double bearingDeg);
 
-/// Same as FindRoadAlongBearing(), but the road is at most 25 meters away from |point|.
+double constexpr kMatchRadiusM = 25.0;  // tune on-device
+
+/// Same as FindRoadAlongBearing(), but the road is less than |kMatchRadiusM| away from |point|.
 std::optional<IRoadGraph::EdgeProjectionT> MatchRoad(IRoadGraph const & graph, m2::PointD const & point,
                                                      double bearingDeg);
 
