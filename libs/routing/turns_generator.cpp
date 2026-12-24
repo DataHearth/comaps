@@ -369,7 +369,10 @@ bool GetTurnInfo(IRoutingResult const & result, size_t const outgoingSegmentInde
   if (!turnInfo.m_ingoing->m_segmentRange.GetFeature().IsValid())
     return false;
 
-  if (isStartFakeLoop)
+  // The ring a mini-roundabout becomes at map generation has a zero-length segment where a road joins it, and its arcs
+  // are shorter than the minimum distances: this guard would drop the turns onto and off the ring.
+  bool const isRoundaboutTurn = turnInfo.m_ingoing->m_onRoundabout || turnInfo.m_outgoing->m_onRoundabout;
+  if (isStartFakeLoop && !isRoundaboutTurn)
   {
     if (mercator::DistanceOnEarth(turnInfo.m_ingoing->m_path.front().GetPoint(),
                                   turnInfo.m_ingoing->m_path.back().GetPoint()) <

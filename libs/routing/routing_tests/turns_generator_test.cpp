@@ -371,6 +371,64 @@ UNIT_TEST(GetTurnDirectionBasic_ContinuousHairpin)
   TestStraightCandidate(ftypes::HighwayClass::Primary, CarDirection::TurnSharpLeft);
 }
 
+LoadedPathSegment MakeTwoPointSegment(uint32_t featureId, uint32_t segmentIdx, m2::PointD const & from,
+                                      m2::PointD const & to, bool onRoundabout)
+{
+  LoadedPathSegment segment;
+  segment.m_highwayClass = ftypes::HighwayClass::Tertiary;
+  segment.m_onRoundabout = onRoundabout;
+  segment.m_path = {{from, 0}, {to, 0}};
+  segment.m_segmentRange =
+      SegmentRange(routing_test::MakeTestFeatureID(featureId), segmentIdx, segmentIdx, true /* forward */, from, to);
+  return segment;
+}
+
+// A mini-roundabout becomes a small ring at map generation, and the ring can hold a segment of zero length where a
+// road joins it. The turns onto and off the ring must still be found next to that segment.
+UNIT_TEST(GetTurnInfo_ZeroLengthSegmentOnRoundabout)
+{
+  m2::PointD const ringEntry(0.0, 0.002);
+  // Arcs shorter than the car's minimum distances.
+  m2::PointD const ringExit(0.00003, 0.00203);
+  TUnpackedPathSegments pathSegments;
+  pathSegments.push_back(MakeTwoPointSegment(1, 0, {0.0, 0.0}, {0.0, 0.001}, false));
+  pathSegments.push_back(MakeTwoPointSegment(1, 1, {0.0, 0.001}, ringEntry, false));
+  pathSegments.push_back(MakeTwoPointSegment(2, 0, ringEntry, ringEntry, true));
+  pathSegments.push_back(MakeTwoPointSegment(2, 1, ringEntry, ringExit, true));
+  pathSegments.push_back(MakeTwoPointSegment(2, 2, ringExit, ringExit, true));
+  pathSegments.push_back(MakeTwoPointSegment(3, 0, ringExit, {0.001, 0.00203}, false));
+
+  RoutingResultTest resultTest(pathSegments);
+  auto const & segments = resultTest.GetSegments();
+  RoutingSettings const settings = GetRoutingSettings(VehicleType::Car);
+
+  TurnInfo turnInfo;
+  TEST(!GetTurnInfo(resultTest, 2 /* outgoingSegmentIndex */, settings, turnInfo), ());
+
+  TEST(GetTurnInfo(resultTest, 3 /* outgoingSegmentIndex */, settings, turnInfo), ());
+  TEST_EQUAL(turnInfo.m_ingoing, &segments[1], ());
+  TEST_EQUAL(turnInfo.m_outgoing, &segments[3], ());
+
+  TEST(GetTurnInfo(resultTest, 5 /* outgoingSegmentIndex */, settings, turnInfo), ());
+  TEST_EQUAL(turnInfo.m_ingoing, &segments[3], ());
+  TEST_EQUAL(turnInfo.m_outgoing, &segments[5], ());
+}
+
+// Away from roundabouts a tiny road after a zero-length segment, e.g. right before the finish, gives no turn.
+UNIT_TEST(GetTurnInfo_ShortRoadAfterZeroLengthSegment)
+{
+  m2::PointD const junction(0.0, 0.002);
+  TUnpackedPathSegments pathSegments;
+  pathSegments.push_back(MakeTwoPointSegment(1, 0, {0.0, 0.0}, {0.0, 0.001}, false));
+  pathSegments.push_back(MakeTwoPointSegment(1, 1, {0.0, 0.001}, junction, false));
+  pathSegments.push_back(MakeTwoPointSegment(2, 0, junction, junction, false));
+  pathSegments.push_back(MakeTwoPointSegment(2, 1, junction, {0.00003, 0.00203}, false));
+
+  RoutingResultTest resultTest(pathSegments);
+  TurnInfo turnInfo;
+  TEST(!GetTurnInfo(resultTest, 3 /* outgoingSegmentIndex */, GetRoutingSettings(VehicleType::Car), turnInfo), ());
+}
+
 UNIT_TEST(GetNextRoutePointIndex)
 {
   TUnpackedPathSegments pathSegments(2, LoadedPathSegment());
