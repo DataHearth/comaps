@@ -41,11 +41,12 @@ std::optional<CameraAhead> SpeedCameraTracker::Update(location::GpsInfo const & 
   double const elapsedS = std::max(info.m_timestamp - m_timestampS, 0.0);
   m_timestampS = info.m_timestamp;
 
-  if (!info.HasBearing() || (info.HasSpeed() && info.m_speed < kMinSpeedMpS))
+  bool const isStopped = info.HasSpeed() && info.m_speed < kMinSpeedMpS;
+  if (isStopped || (!info.HasBearing() && !info.HasSpeed()))
     return m_camera;
 
   auto const point = mercator::FromLatLon(info.m_latitude, info.m_longitude);
-  auto place = FindOnPath(point, info.m_bearing);
+  auto place = info.HasBearing() ? FindOnPath(point, info.m_bearing) : std::nullopt;
 
   std::optional<IRoadGraph::EdgeProjectionT> closerRoad;
   if (place && place->m_offsetM > kCloserRoadM)
@@ -64,7 +65,7 @@ std::optional<CameraAhead> SpeedCameraTracker::Update(location::GpsInfo const & 
     place = FindOnPath(point, info.m_bearing);
   }
 
-  if (!place)
+  if (!place && info.HasBearing())
   {
     auto const road = MatchRoad(m_graph, point, info.m_bearing);
     // One position is not enough to leave the path, because it may be a GPS error.
@@ -149,6 +150,9 @@ std::optional<SpeedCameraTracker::Place> SpeedCameraTracker::FindOnPath(m2::Poin
       {
         minDistanceM = distanceM;
         place = {i, edgeStartM, edgeStartM + mercator::DistanceOnEarth(start, projection), distanceM};
+        // The path may end at a camera: the car has to go past the end to pass it.
+        if (i + 1 == m_path.size() && m2::DotProduct(point - end, end - start) > 0)
+          place->m_distanceM += distanceM;
       }
     }
     edgeStartM += mercator::DistanceOnEarth(start, end);

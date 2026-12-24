@@ -338,7 +338,7 @@ MwmRoadData & RoutingManager::GetRoadData()
 {
   if (m_roadData && !m_roadData->IsAlive())
   {
-    m_speedCameraTracker.reset();
+    StopSpeedCamerasWithoutRoute();
     m_roadData.reset();
   }
 

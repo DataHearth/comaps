@@ -221,6 +221,48 @@ UNIT_TEST(SpeedCameraTracker_StoppedWithoutBearing)
   TestCamera(drive.MoveTo(150, 0), 50, 80);
 }
 
+UNIT_TEST(SpeedCameraTracker_MovingWithoutBearing)
+{
+  Drive drive;
+  drive.m_graph.AddRoad({PointInMeters(0, 0), PointInMeters(400, 0)});
+  drive.AddCameras(0, 0, {{0.75, 80}});
+
+  TestCamera(drive.MoveTo(100, 0), 200, 80);
+  TestCamera(drive.MoveTo(110, 0, -1), 190, 80);
+  TestCamera(drive.MoveTo(120, 0, -1), 180, 80);
+  TestCamera(drive.MoveTo(130, 0), 170, 80);
+}
+
+UNIT_TEST(SpeedCameraTracker_CameraAtEndOfPath)
+{
+  Drive drive;
+  drive.m_graph.AddRoad({PointInMeters(0, 0), PointInMeters(200, 0)});
+  // The path ends at this fork.
+  drive.m_graph.AddRoad({PointInMeters(200, 0), PointInMeters(386.6, 50)});
+  drive.m_graph.AddRoad({PointInMeters(200, 0), PointInMeters(386.6, -50)});
+  drive.AddCameras(0, 0, {{1.0, 80}});
+
+  TestCamera(drive.MoveTo(190, 0), 10, 80);
+  TestCamera(drive.MoveTo(198, 0), 2, 80);
+  TEST(!drive.MoveTo(203, 0), ());
+  TEST(!drive.MoveTo(210, 2), ());
+}
+
+UNIT_TEST(SpeedCameraTracker_ExtendsPath)
+{
+  Drive drive;
+  std::vector<m2::PointD> points;
+  for (double xM = 0; xM <= 2000; xM += 100)
+    points.push_back(PointInMeters(xM, 0));
+  drive.m_graph.AddRoad(std::move(points));
+  drive.AddCameras(0, 15, {{0.5, 80}});
+
+  for (double xM = 0; xM < 950; xM += 10)
+    TEST(!drive.MoveTo(xM, 0), (xM));
+  for (double xM = 951; xM < 1550; xM += 10)
+    TestCamera(drive.MoveTo(xM, 0), 1550 - xM, 80);
+}
+
 UNIT_TEST(SpeedCameraTracker_LostMatch)
 {
   Drive drive;

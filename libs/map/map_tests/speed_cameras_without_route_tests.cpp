@@ -100,6 +100,18 @@ UNIT_TEST(SpeedCamerasWithoutRoute_MapRemoved)
   TEST(f.IsMapOpen(), ());
 }
 
+UNIT_TEST(SpeedCamerasWithoutRoute_MapRemovedDuringAlert)
+{
+  Fixture f;
+  f.Update();
+  f.ShowAlert();
+
+  f.RemoveMap();
+  f.m_manager.GetRoadSpeedLimitMps(kOnRoad.m_lat, kOnRoad.m_lon, 90);
+  f.m_manager.StopSpeedCamerasWithoutRoute();
+  TEST(!f.m_cameras.GetAlert(), ());
+}
+
 UNIT_TEST(SpeedCamerasWithoutRoute_Stop)
 {
   Fixture f;
