@@ -24,6 +24,7 @@ set(SRC
   routing_test_tools.hpp
   small_routes.cpp
   speed_camera_notifications_tests.cpp
+  speed_camera_tracker_tests.cpp
   street_names_test.cpp
   transit_route_test.cpp
   turn_test.cpp
