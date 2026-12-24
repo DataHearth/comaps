@@ -13,6 +13,9 @@ double constexpr kReminderTimeS = 4.0;
 double constexpr kMinVoiceDistanceM = 50.0;
 // Time to pronounce an announcement.
 double constexpr kVoiceDurationS = 3.0;
+// Allows for inexact distances. It is less than 0.5 seconds, the period of the positions that iOS predicts between GPS
+// measures, so that no signal comes a whole position too early.
+double constexpr kVoiceToleranceS = 0.25;
 // GPS usually gives one measure per second, so the measure nearest to a threshold is within half a second of it.
 double constexpr kHalfMeasurePeriodS = 0.5;
 
@@ -49,7 +52,7 @@ SpeedCameraAnnouncer::Signals SpeedCameraAnnouncer::Update(double distanceM, dou
   }
 
   bool const isLastVoiceOver =
-      speedMpS > 0.0 && *m_lastVoiceDistanceM - distanceM >= speedMpS * (kVoiceDurationS - kHalfMeasurePeriodS);
+      speedMpS > 0.0 && *m_lastVoiceDistanceM - distanceM >= speedMpS * (kVoiceDurationS - kVoiceToleranceS);
 
   if (!m_reminderDone && IsThresholdReached(distanceM, speedMpS, kReminderTimeS, units))
   {

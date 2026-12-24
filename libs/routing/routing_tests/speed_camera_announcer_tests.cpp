@@ -6,6 +6,7 @@
 #include "platform/measurement_utils.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace speed_camera_announcer_tests
@@ -90,6 +91,31 @@ UNIT_TEST(SpeedCameraAnnouncer_BeepOnce)
     {
       TEST_EQUAL(Drive(speedKmpH, startM, true).m_beeps, 1, (speedKmpH, startM));
       TEST_EQUAL(Drive(speedKmpH, startM, false).m_beeps, 0, (speedKmpH, startM));
+    }
+  }
+}
+
+// iOS adds a predicted position between two GPS measures.
+UNIT_TEST(SpeedCameraAnnouncer_NoSignalDuringVoice)
+{
+  double constexpr kPeriodS = 0.5;
+  for (double const speedKmpH : {30, 50, 90, 130})
+  {
+    double const speedMpS = measurement_utils::KmphToMps(speedKmpH);
+    for (double startM = 50.0; startM <= 400.0; startM += 1.0)
+    {
+      SpeedCameraAnnouncer announcer;
+      std::optional<double> lastVoiceS;
+      for (double timeS = 0.0; startM - speedMpS * timeS >= 0.0; timeS += kPeriodS)
+      {
+        auto const signals =
+            announcer.Update(startM - speedMpS * timeS, speedMpS, true /* limitExceeded */, Units::Metric);
+        if (!signals.m_voice && !signals.m_beep)
+          continue;
+        TEST(!lastVoiceS || timeS - *lastVoiceS >= 3.0, (speedKmpH, startM, timeS, *lastVoiceS));
+        if (signals.m_voice)
+          lastVoiceS = timeS;
+      }
     }
   }
 }

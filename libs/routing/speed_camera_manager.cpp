@@ -182,6 +182,7 @@ void SpeedCameraManager::FindCamerasOnRouteAndCache(double passedDistanceMeters)
 
       // A camera on a point shared by two segments belongs to both of them. The first copy is still in the queue
       // here, because kLookAheadDistanceMeters is greater than kShowCameraDistanceM.
+      static_assert(kLookAheadDistanceMeters > kShowCameraDistanceM);
       if (!m_cachedSpeedCameras.empty() &&
           distFromBegin - m_cachedSpeedCameras.back().m_distFromBeginMeters < kSameCameraDistanceM)
       {
