@@ -126,6 +126,15 @@ void DirectionsEngine::GetSegmentRangeAndAdjacentEdges(IRoadGraph::EdgeListT con
     if (edge.IsFake())
       continue;
 
+    // The ring a mini-roundabout becomes at map generation has a zero-length segment where a road joins it. It leads
+    // nowhere by itself, and the graph lists the edges of its junction once per end. Neither is one more way to go.
+    if (edge.GetStartPoint() == edge.GetEndPoint())
+      continue;
+
+    auto const segment = ConvertEdgeToSegment(*m_numMwmIds, edge);
+    if (base::AnyOf(outgoingTurns.candidates, [&segment](TurnCandidate const & c) { return c.m_segment == segment; }))
+      continue;
+
     auto ft = GetFeature(edge.GetFeatureId());
     if (!ft)
       continue;
@@ -154,8 +163,7 @@ void DirectionsEngine::GetSegmentRangeAndAdjacentEdges(IRoadGraph::EdgeListT con
       outgoingTurns.isCandidatesAngleValid = false;
     }
 
-    outgoingTurns.candidates.emplace_back(angle, ConvertEdgeToSegment(*m_numMwmIds, edge), highwayClass,
-                                          m_linkChecker(types));
+    outgoingTurns.candidates.emplace_back(angle, segment, highwayClass, m_linkChecker(types));
   }
 
   if (outgoingTurns.isCandidatesAngleValid)

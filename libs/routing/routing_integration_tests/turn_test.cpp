@@ -1395,4 +1395,28 @@ UNIT_TEST(Toulouse_NoUTurnWhenLeavingRoutePoint)
                                  CarDirection::TurnRight, CarDirection::TurnSlightRight});
 }
 
+// The mini-roundabout at 43.64029, 1.45437: the living street to the west is the first exit, the route takes the second.
+UNIT_TEST(Toulouse_MiniRoundabout_TurnTest)
+{
+  TRouteResult const routeResult = integration::CalculateRoute(integration::GetVehicleComponents(VehicleType::Car),
+                                                               mercator::FromLatLon(43.64055, 1.45436), {0., 0.},
+                                                               mercator::FromLatLon(43.63985, 1.45437));
+
+  Route const & route = *routeResult.first;
+  RouterResultCode const result = routeResult.second;
+
+  TEST_EQUAL(result, RouterResultCode::NoError, ());
+  integration::TestTurnCount(route, 2 /* expectedTurnCount */);
+  integration::GetNthTurn(route, 0)
+      .TestValid()
+      .TestPoint(mercator::FromLatLon(43.64032, 1.45437), 5.0 /* inaccuracyMeters */)
+      .TestDirection(CarDirection::EnterRoundAbout)
+      .TestRoundAboutExitNum(2);
+  integration::GetNthTurn(route, 1)
+      .TestValid()
+      .TestPoint(mercator::FromLatLon(43.64025, 1.45437), 5.0 /* inaccuracyMeters */)
+      .TestDirection(CarDirection::LeaveRoundAbout)
+      .TestRoundAboutExitNum(2);
+}
+
 }  // namespace turn_test
