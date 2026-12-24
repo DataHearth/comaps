@@ -121,8 +121,11 @@ fonde donc sur la forme de la route :
 - Une quatre voies sans séparation est dessinée comme une route à double sens.
   Elle est donc annoncée dans les deux sens, par prudence.
 
-À confirmer en premier : que ce point radar est bien lisible dans les cartes
-déjà publiées. Sinon, la troisième ligne demande de régénérer les cartes.
+Les cartes déjà publiées contiennent ce point (`highway-speed_camera`), donc la
+troisième ligne ne demande pas de les régénérer. Mesuré sur la version 261105 :
+les 65 points de `France_Midi-Pyrenees_Haute-Garonne.mwm` sont tous à moins de
+0,2 m d'un nœud radar d'OpenStreetMap au 5 novembre 2026, y compris le nœud
+1133526390, placé entre les deux chaussées de l'A 620.
 
 ## Sans itinéraire
 
