@@ -48,7 +48,7 @@ std::optional<CameraAhead> SpeedCameraTracker::Update(location::GpsInfo const & 
     // One position is not enough to leave the path, because it may be a GPS error.
     if (road && (m_path.empty() || m_isOnOtherRoad))
     {
-      SetPath(road->first);
+      SetPath({road->first});
       place = FindOnPath(point, info.m_bearing);
     }
     m_isOnOtherRoad = road.has_value();
@@ -84,7 +84,7 @@ std::optional<CameraAhead> SpeedCameraTracker::Update(location::GpsInfo const & 
   if (place->m_edgeIdx > 0)
   {
     distanceM -= place->m_edgeStartM;
-    SetPath(m_path[place->m_edgeIdx]);
+    SetPath({m_path.begin() + place->m_edgeIdx, m_path.end()});
   }
 
   m_camera.reset();
@@ -133,9 +133,15 @@ std::optional<SpeedCameraTracker::Place> SpeedCameraTracker::FindOnPath(m2::Poin
   return place;
 }
 
-void SpeedCameraTracker::SetPath(Edge start)
+void SpeedCameraTracker::SetPath(std::vector<Edge> && start)
 {
-  m_path = FollowRoad(m_graph, m_traits, start, kLookAheadM);
+  double lookAheadM = kLookAheadM;
+  for (size_t i = 1; i < start.size(); ++i)
+    lookAheadM -= mercator::DistanceOnEarth(start[i].GetStartPoint(), start[i].GetEndPoint());
+
+  auto const next = FollowRoad(m_graph, m_traits, start.back(), lookAheadM);
+  m_path = std::move(start);
+  m_path.insert(m_path.end(), next.begin() + 1, next.end());
 
   m_pathCameras.clear();
   double edgeStartM = 0.0;

@@ -49,7 +49,8 @@ private:
   };
 
   std::optional<Place> FindOnPath(m2::PointD const & point, double bearingDeg) const;
-  void SetPath(Edge start);
+  /// Follows the road after |start|, the edges that are already known.
+  void SetPath(std::vector<Edge> && start);
   void ForgetPath();
   bool IsPassed(m2::PointD const & camera) const;
 
