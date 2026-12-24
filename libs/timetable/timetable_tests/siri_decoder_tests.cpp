@@ -448,6 +448,47 @@ UNIT_TEST(Siri_Unreadable)
   TEST(DecodeSiri("<Siri><ServiceDelivery><GeneralMessageDelivery/></ServiceDelivery></Siri>"), ());
 }
 
+UNIT_TEST(Siri_ErrorCondition)
+{
+  auto const xml = [](std::string const & delivery, std::string const & content)
+  {
+    return DecodeSiri("<Siri><ServiceDelivery><" + delivery + ">" + content + "</" + delivery +
+                      "></ServiceDelivery></Siri>");
+  };
+  std::string const unavailable =
+      "<Status>false</Status><ErrorCondition><ServiceNotAvailableError><ErrorText>down</ErrorText>"
+      "</ServiceNotAvailableError></ErrorCondition>";
+  for (std::string const delivery :
+       {"EstimatedTimetableDelivery", "SituationExchangeDelivery", "GeneralMessageDelivery"})
+  {
+    TEST(!xml(delivery, unavailable), (delivery));
+    TEST(!xml(delivery, "<ErrorCondition><Description>down</Description></ErrorCondition>"), (delivery));
+  }
+  TEST(!DecodeSiri(R"({"Siri": {"ServiceDelivery": {"EstimatedTimetableDelivery": [
+      {"Status": "false", "ErrorCondition": {"ErrorInformation": {"ErrorText": "down"}}}]}}})"),
+       ());
+
+  // The producer answered, and has nothing: that is an empty feed.
+  for (std::string const code : {"NoInfoForTopicError", "ParametersIgnoredError", "UnknownExtensionsError"})
+  {
+    TEST(xml("EstimatedTimetableDelivery", "<ErrorCondition><" + code + "><ErrorText>x</ErrorText></" + code +
+                                               "><Description>x</Description></ErrorCondition>"),
+         (code));
+  }
+  // Producers send a false status with real data, and empty members in JSON.
+  TEST(xml("EstimatedTimetableDelivery", "<Status>false</Status>"), ());
+  TEST(DecodeSiri(R"({"Siri": {"ServiceDelivery": {"EstimatedTimetableDelivery": [{"ErrorCondition": null}]}}})"), ());
+  TEST(DecodeSiri(R"({"Siri": {"ServiceDelivery": {"EstimatedTimetableDelivery": [{"ErrorCondition": {}}]}}})"), ());
+
+  // A warning next to journeys does not throw them away.
+  auto const partial = DecodeSiri("<Siri><ServiceDelivery><EstimatedTimetableDelivery>" + unavailable +
+                                  "<EstimatedJourneyVersionFrame>" + kJourney +
+                                  "</EstimatedJourneyVersionFrame></EstimatedTimetableDelivery></ServiceDelivery>"
+                                  "</Siri>");
+  TEST(partial, ());
+  TEST_EQUAL(partial->m_trips.size(), 1, ());
+}
+
 UNIT_TEST(Siri_DeeplyNestedJson)
 {
   size_t constexpr kDepth = 100000;

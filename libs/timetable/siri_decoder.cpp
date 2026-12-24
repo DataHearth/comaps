@@ -44,6 +44,7 @@ enum class SiriTag : uint8_t
   Description,
   DestinationName,
   EndTime,
+  ErrorCondition,
   EstimatedCall,
   EstimatedJourneyVersionFrame,
   EstimatedTimetableDelivery,
@@ -60,6 +61,8 @@ enum class SiriTag : uint8_t
   Message,
   MessageText,
   MessageType,
+  NoInfoForTopicError,
+  ParametersIgnoredError,
   Places,
   Progress,
   PtSituationElement,
@@ -74,6 +77,7 @@ enum class SiriTag : uint8_t
   Summary,
   TrainNumberRef,
   TrainNumbers,
+  UnknownExtensionsError,
   ValidUntilTime,
   ValidityPeriod,
   VehicleJourneyRef,
@@ -103,6 +107,7 @@ SiriTag ToSiriTag(std::string_view localName)
       {"Description", SiriTag::Description},
       {"DestinationName", SiriTag::DestinationName},
       {"EndTime", SiriTag::EndTime},
+      {"ErrorCondition", SiriTag::ErrorCondition},
       {"EstimatedCall", SiriTag::EstimatedCall},
       {"EstimatedJourneyVersionFrame", SiriTag::EstimatedJourneyVersionFrame},
       {"EstimatedTimetableDelivery", SiriTag::EstimatedTimetableDelivery},
@@ -119,6 +124,8 @@ SiriTag ToSiriTag(std::string_view localName)
       {"Message", SiriTag::Message},
       {"MessageText", SiriTag::MessageText},
       {"MessageType", SiriTag::MessageType},
+      {"NoInfoForTopicError", SiriTag::NoInfoForTopicError},
+      {"ParametersIgnoredError", SiriTag::ParametersIgnoredError},
       {"Places", SiriTag::Places},
       {"Progress", SiriTag::Progress},
       {"PtSituationElement", SiriTag::PtSituationElement},
@@ -133,6 +140,7 @@ SiriTag ToSiriTag(std::string_view localName)
       {"Summary", SiriTag::Summary},
       {"TrainNumberRef", SiriTag::TrainNumberRef},
       {"TrainNumbers", SiriTag::TrainNumbers},
+      {"UnknownExtensionsError", SiriTag::UnknownExtensionsError},
       {"ValidUntilTime", SiriTag::ValidUntilTime},
       {"ValidityPeriod", SiriTag::ValidityPeriod},
       {"VehicleJourneyRef", SiriTag::VehicleJourneyRef},
@@ -221,6 +229,11 @@ public:
     case SiriTag::SituationExchangeDelivery:
     case SiriTag::GeneralMessageDelivery:
     case SiriTag::EstimatedJourneyVersionFrame: m_sawDelivery = true; break;
+    case SiriTag::ErrorCondition: m_isAnsweredError = false; break;
+    // The producer did answer: it holds nothing on the subject, or it left out a part of the request.
+    case SiriTag::NoInfoForTopicError:
+    case SiriTag::ParametersIgnoredError:
+    case SiriTag::UnknownExtensionsError: m_isAnsweredError = true; break;
     case SiriTag::EstimatedVehicleJourney: m_journey = {}; break;
     case SiriTag::RecordedCall:
     case SiriTag::EstimatedCall: m_call = {}; break;
@@ -259,11 +272,12 @@ public:
     m_lang.clear();
   }
 
-  // To call once the whole document went through. nullopt when it carried no delivery: an error answer must
-  // not pass for a feed without journeys, which would erase the real time the app holds.
+  // To call once the whole document went through. nullopt when it carried no delivery, or an error and nothing
+  // else: an error answer must not pass for a feed without journeys, which would erase the real time the app holds.
+  // Status is no help there: some producers (TBM) send a false one with real data.
   std::optional<RtFeed> TakeFeed()
   {
-    if (!m_sawDelivery)
+    if (!m_sawDelivery || (m_sawError && m_feed.m_trips.empty() && m_feed.m_alerts.empty()))
       return {};
     return std::move(m_feed);
   }
@@ -368,6 +382,10 @@ private:
       // That of the envelope and that of each delivery are the same instant; the first one read is kept.
       if (m_feed.m_timestampUtc == 0)
         m_feed.m_timestampUtc = ParseSiriTime(m_text);
+      break;
+    case SiriTag::ErrorCondition:
+      if (m_hasChildren.back() && !m_isAnsweredError)
+        m_sawError = true;
       break;
     case SiriTag::EstimatedVehicleJourney: EndJourney(); break;
     case SiriTag::RecordedCall:
@@ -628,6 +646,8 @@ private:
 
   RtFeed m_feed;
   bool m_sawDelivery = false;
+  bool m_sawError = false;
+  bool m_isAnsweredError = false;
   std::vector<SiriTag> m_path;
   std::string m_text;
   // Whether each element of m_path has a child element so far.
