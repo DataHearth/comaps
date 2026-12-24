@@ -1,4 +1,5 @@
 #include "routing_common/decoder_model.hpp"
+#include "routing_common/country_speed_limits.hpp"
 
 #include "indexer/classificator.hpp"
 
@@ -185,7 +186,7 @@ namespace routing
 {
 DecoderModel::DecoderModel() : DecoderModel(decoder_model::kDefaultOptions) {}
 
-DecoderModel::DecoderModel(VehicleModel::LimitsInitList const & roadLimits)
+DecoderModel::DecoderModel(VehicleModel::LimitsInitList const & roadLimits, MaxspeedType highestSpeedLimitKmPH)
   : VehicleModel(classif(), roadLimits, decoder_model::kDecoderSurface,
                  {decoder_model::kDefaultSpeeds, decoder_model::kDefaultFactors})
 {
@@ -205,6 +206,8 @@ DecoderModel::DecoderModel(VehicleModel::LimitsInitList const & roadLimits)
   SpeedKMpH constexpr kMaxCarSpeedKMpH(200.0);
   CHECK_LESS(m_maxModelSpeed, kMaxCarSpeedKMpH, ());
   m_maxModelSpeed = kMaxCarSpeedKMpH;
+
+  m_highestSpeedLimitKmPH = highestSpeedLimitKmPH;
 }
 
 SpeedKMpH DecoderModel::GetSpeed(FeatureTypes const & types, SpeedParams const & speedParams) const
@@ -238,22 +241,27 @@ DecoderModelFactory::DecoderModelFactory(CountryParentNameGetterFn const & count
 
   // Names must be the same with country names from countries.txt
   m_models[""] = make_shared<DecoderModel>();
+  for (auto const & [country, speedLimit] : kHighestSpeedLimitsKmPH)
+    m_models[country] = make_shared<DecoderModel>(kDefaultOptions, speedLimit);
+
+  auto const setRoadLimits = [this](std::string const & country, VehicleModel::LimitsInitList const & roadLimits)
+  { m_models[country] = make_shared<DecoderModel>(roadLimits, kHighestSpeedLimitsKmPH.at(country)); };
 
   /*
    * This section should mirror the definitions in `CarModel`. Any deviations should be considered
    * a bug, unless there is a comment stating that this is intentional (and ideally also the reason
    * it is needed).
    */
-  m_models["Austria"] = make_shared<DecoderModel>(NoPassThroughLivingStreet());
-  m_models["Belarus"] = make_shared<DecoderModel>(NoPassThroughLivingStreet());
-  m_models["Brazil"] = make_shared<DecoderModel>(NoPassThroughService(NoPassThroughTrack()));
-  m_models["Denmark"] = make_shared<DecoderModel>(NoTrack());
-  m_models["Germany"] = make_shared<DecoderModel>(NoPassThroughTrack());
-  m_models["Hungary"] = make_shared<DecoderModel>(NoPassThroughLivingStreet());
-  m_models["Poland"] = make_shared<DecoderModel>(NoPassThroughService());
-  m_models["Romania"] = make_shared<DecoderModel>(NoPassThroughLivingStreet());
-  m_models["Russian Federation"] = make_shared<DecoderModel>(NoPassThroughService(NoPassThroughLivingStreet()));
-  m_models["Slovakia"] = make_shared<DecoderModel>(NoPassThroughLivingStreet());
-  m_models["Ukraine"] = make_shared<DecoderModel>(NoPassThroughService(NoPassThroughLivingStreet()));
+  setRoadLimits("Austria", NoPassThroughLivingStreet());
+  setRoadLimits("Belarus", NoPassThroughLivingStreet());
+  setRoadLimits("Brazil", NoPassThroughService(NoPassThroughTrack()));
+  setRoadLimits("Denmark", NoTrack());
+  setRoadLimits("Germany", NoPassThroughTrack());
+  setRoadLimits("Hungary", NoPassThroughLivingStreet());
+  setRoadLimits("Poland", NoPassThroughService());
+  setRoadLimits("Romania", NoPassThroughLivingStreet());
+  setRoadLimits("Russian Federation", NoPassThroughService(NoPassThroughLivingStreet()));
+  setRoadLimits("Slovakia", NoPassThroughLivingStreet());
+  setRoadLimits("Ukraine", NoPassThroughService(NoPassThroughLivingStreet()));
 }
 }  // namespace routing

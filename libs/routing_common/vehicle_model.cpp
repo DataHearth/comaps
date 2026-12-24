@@ -118,6 +118,11 @@ void VehicleModel::GetAdditionalRoadSpeed(uint32_t type, bool isCityRoad, option
   }
 }
 
+bool VehicleModel::IsPossibleSpeedLimit(Maxspeed const & maxspeed, bool forward) const
+{
+  return !IsNumeric(maxspeed.GetSpeedInUnits(forward)) || maxspeed.GetSpeedKmPH(forward) <= m_highestSpeedLimitKmPH;
+}
+
 /// @note Saved speed |params| is taken into account only if isCar == true.
 SpeedKMpH VehicleModel::GetTypeSpeedImpl(FeatureTypes const & types, SpeedParams const & params, bool isCar) const
 {
@@ -139,7 +144,7 @@ SpeedKMpH VehicleModel::GetTypeSpeedImpl(FeatureTypes const & types, SpeedParams
   SpeedKMpH speed;
   if (hwType)
   {
-    if (isCar && params.m_maxspeed.IsValid())
+    if (isCar && params.m_maxspeed.IsValid() && IsPossibleSpeedLimit(params.m_maxspeed, params.m_forward))
     {
       MaxspeedType const s = params.m_maxspeed.GetSpeedKmPH(params.m_forward);
       ASSERT(s != kInvalidSpeed, (*hwType, params.m_forward, params.m_maxspeed));

@@ -94,7 +94,8 @@ class DecoderModel : public VehicleModel
 {
 public:
   DecoderModel();
-  explicit DecoderModel(LimitsInitList const & roadLimits);
+  explicit DecoderModel(LimitsInitList const & roadLimits,
+                        MaxspeedType highestSpeedLimitKmPH = kWorldHighestSpeedLimitKmPH);
 
   // VehicleModelInterface overrides:
   SpeedKMpH GetSpeed(FeatureTypes const & types, SpeedParams const & speedParams) const override;
