@@ -233,6 +233,9 @@ public class Framework
   @Nullable
   public static native String[] nativeGenerateNotifications(boolean announceStreets);
 
+  // Returns true once per requested beep, so it shall be called only by the code that plays the sound.
+  public static native boolean nativeShouldPlaySpeedCamBeep();
+
   private static native void nativeSetSpeedCamManagerMode(int mode);
 
   public static native void nativeSetRoutingListener(@NonNull RoutingListener listener);

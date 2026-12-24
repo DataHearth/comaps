@@ -423,6 +423,9 @@ void RoutingSession::GetRouteFollowingInfo(FollowingInfo & info) const
 
   info.m_speedLimitMps = GetCurrentSpeedLimit();
 
+  // The distance to a camera is updated only on the route.
+  info.m_speedCamera = IsOnRoute() ? m_speedCameraManager.GetAlert() : std::nullopt;
+
   // The turn after the next one.
   if (m_routingSettings.m_showTurnAfterNext)
     info.m_nextTurn = m_turnNotificationsMgr.GetSecondTurnNotification();

@@ -1367,6 +1367,11 @@ JNIEXPORT jobjectArray JNICALL Java_app_organicmaps_sdk_Framework_nativeGenerate
   return jni::ToJavaStringArray(env, notifications);
 }
 
+JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeShouldPlaySpeedCamBeep(JNIEnv *, jclass)
+{
+  return frm()->GetRoutingManager().GetSpeedCamManager().ShouldPlayBeepSignal();
+}
+
 JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeSetSpeedCamManagerMode(JNIEnv * env, jclass, jint mode)
 {
   frm()->GetRoutingManager().GetSpeedCamManager().SetMode(static_cast<routing::SpeedCameraManagerMode>(mode));

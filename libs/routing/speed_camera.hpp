@@ -29,4 +29,11 @@ struct SpeedCameraOnRoute
   uint8_t m_maxSpeedKmH = kNoSpeedInfo;  // Maximum speed allowed by the camera.
   m2::PointD m_position = m2::PointD::Max();
 };
+
+struct SpeedCameraAlert
+{
+  double m_distanceM = 0.0;
+  double m_limitMps = -1.0;  // Negative if the limit is unknown.
+  bool m_limitExceeded = false;
+};
 }  // namespace routing

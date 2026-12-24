@@ -9,8 +9,11 @@
 #include "routing/routing_callbacks.hpp"
 #include "routing/routing_helpers.hpp"
 #include "routing/routing_session.hpp"
+#include "routing/speed_camera.hpp"
+#include "routing/speed_camera_manager.hpp"
 
 #include "platform/location.hpp"
+#include "platform/measurement_utils.hpp"
 
 #include "geometry/mercator.hpp"
 #include "geometry/point2d.hpp"
@@ -68,6 +71,81 @@ UNIT_TEST(FollowingInfoProvidesRoadShieldsForUnannotatedLink)
   TEST_EQUAL(info.m_nextStreetShields.m_targetRoadShields.size(), 2, ());
   TEST_EQUAL(info.m_nextStreetShields.m_targetRoadShields[0].m_name, "150", ());
   TEST_EQUAL(info.m_nextStreetShields.m_targetRoadShields[1].m_name, "Ring 3", ());
+}
+
+void ListenToSpeedCamera(RoutingSession & session)
+{
+  session.SetLocaleWithJsonForTesting(R"({"in_100_meters": "100", "speed_camera": "camera"})", "en");
+  vector<string> notifications;
+  session.GetSpeedCamManager().GenerateNotifications(notifications);
+  TEST_EQUAL(notifications, vector<string>({"100, camera"}), ());
+}
+
+UNIT_TEST(FollowingInfoProvidesSpeedCamera)
+{
+  RoutingSession session;
+  session.Init(nullptr /* pointCheckCallback */);
+  session.GetSpeedCamManager().SetMode(SpeedCameraManagerMode::Always);
+  session.SetAutoReroute(false);
+  // The camera is about 111 meters after the beginning.
+  session.AssignRouteForTesting(MakeCameraRoute({0, 0.002, 0.004}, {{1, {{0.5, 80}}}}), RouterResultCode::NoError);
+
+  FollowingInfo info;
+  session.GetRouteFollowingInfo(info);
+  TEST(!info.m_speedCamera, ());
+
+  location::GpsInfo gps;
+  gps.m_horizontalAccuracy = 2;
+  gps.m_longitude = 0.0001;
+  gps.m_speed = measurement_utils::KmphToMps(100);
+  session.OnLocationPositionChanged(gps);
+  ListenToSpeedCamera(session);
+  session.GetRouteFollowingInfo(info);
+
+  auto const alert = session.GetSpeedCamManager().GetAlert();
+  TEST(alert, ());
+  TEST(info.m_speedCamera, ());
+  TEST_EQUAL(info.m_speedCamera->m_distanceM, alert->m_distanceM, ());
+  TEST_EQUAL(info.m_speedCamera->m_limitMps, alert->m_limitMps, ());
+  TEST(info.m_speedCamera->m_limitExceeded, ());
+
+  // Leave the route before the camera.
+  SessionState state = SessionState::OnRoute;
+  for (size_t i = 1; i <= 10; ++i)
+  {
+    gps.m_latitude = 0.001 * i;
+    state = session.OnLocationPositionChanged(gps);
+  }
+  TEST_EQUAL(state, SessionState::OffRoute, ());
+  session.GetRouteFollowingInfo(info);
+  TEST(!info.m_speedCamera, ());
+}
+
+UNIT_TEST(FollowingInfoDropsSpeedCameraAtFinish)
+{
+  RoutingSession session;
+  session.Init(nullptr /* pointCheckCallback */);
+  session.SetRoutingSettings(GetRoutingSettings(VehicleType::Car));
+  session.SetCheckpointCallback([](size_t) {});
+  session.GetSpeedCamManager().SetMode(SpeedCameraManagerMode::Always);
+  // The camera is about 7 meters before the finish.
+  session.AssignRouteForTesting(MakeCameraRoute({0, 0.002}, {{1, {{0.97, 80}}}}), RouterResultCode::NoError);
+
+  location::GpsInfo gps;
+  gps.m_horizontalAccuracy = 2;
+  gps.m_longitude = 0.001;
+  gps.m_speed = measurement_utils::KmphToMps(50);
+  TEST_EQUAL(session.OnLocationPositionChanged(gps), SessionState::OnRoute, ());
+  ListenToSpeedCamera(session);
+  FollowingInfo info;
+  session.GetRouteFollowingInfo(info);
+  TEST(info.m_speedCamera, ());
+
+  // The route finishes a bit before its last point.
+  gps.m_longitude = 0.0019;
+  TEST_EQUAL(session.OnLocationPositionChanged(gps), SessionState::RouteFinished, ());
+  session.GetRouteFollowingInfo(info);
+  TEST(!info.m_speedCamera, ());
 }
 
 // Simple router. It returns route given to him on creation.

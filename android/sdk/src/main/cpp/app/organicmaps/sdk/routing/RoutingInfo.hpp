@@ -61,7 +61,6 @@ jobject CreateRoutingInfo(JNIEnv * env, routing::FollowingInfo const & info, Rou
                             "[Lapp/organicmaps/sdk/routing/LaneInfo;"                 // lanes
                             "D"                                                       // speedLimitMps
                             "Z"                                                       // speedLimitExceeded
-                            "Z"                                                       // shouldPlayWarningSignal
                             "I"                                                       // routingSessionState
                             "I"                                                       // indexOfNextStop
                             "Lapp/organicmaps/sdk/util/Distance;"                     // distToNextStop
@@ -87,7 +86,6 @@ jobject CreateRoutingInfo(JNIEnv * env, routing::FollowingInfo const & info, Rou
   jni::TScopedLocalRef nextStepRef(env, toJavaStep(info.m_nextStep));
 
   auto const isSpeedCamLimitExceeded = rm.IsSpeedCamLimitExceeded();
-  auto const shouldPlaySignal = rm.GetSpeedCamManager().ShouldPlayBeepSignal();
   jobject const result = env->NewObject(klass, ctorRouteInfoID,
                                         ToJavaDistance(env, info.m_distToTarget),
                                         ToJavaDistance(env, info.m_distToTurn),
@@ -105,7 +103,6 @@ jobject CreateRoutingInfo(JNIEnv * env, routing::FollowingInfo const & info, Rou
                                         jLanes,
                                         info.m_speedLimitMps,
                                         static_cast<jboolean>(isSpeedCamLimitExceeded),
-                                        static_cast<jboolean>(shouldPlaySignal),
                                         static_cast<jint>(info.m_routingSessionState),
                                         info.m_indexOfNextStop,
                                         ToJavaDistance(env, info.m_distToNextStop),
