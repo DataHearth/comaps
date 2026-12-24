@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<app.organicmaps.widget.SpeedCameraBanner
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:layout_width="match_parent"
+  android:layout_height="56dp"
+  android:background="@drawable/bg_nav_street"
+  android:clickable="true"
+  android:gravity="center_vertical"
+  android:orientation="horizontal"
+  android:paddingStart="@dimen/margin_half"
+  android:paddingEnd="@dimen/margin_half">
+  <ImageView
+    android:layout_width="32dp"
+    android:layout_height="32dp"
+    android:importantForAccessibility="no"
+    app:srcCompat="@drawable/ic_speed_camera" />
+  <com.google.android.material.textview.MaterialTextView
+    style="@style/MwmWidget.TextView.NavStreet"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_marginStart="@dimen/margin_half"
+    android:layout_marginEnd="@dimen/margin_half"
+    android:layout_weight="1"
+    android:autoSizeMaxTextSize="19sp"
+    android:autoSizeMinTextSize="12sp"
+    android:autoSizeTextType="uniform"
+    android:ellipsize="end"
+    android:gravity="center_vertical"
+    android:maxLines="2"
+    android:text="@string/type.highway.speed_camera"
+    android:textColor="@android:color/white" />
+  <com.google.android.material.textview.MaterialTextView
+    android:id="@+id/camera_distance"
+    style="@style/MwmWidget.TextView.NavStreet"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:maxLines="1"
+    android:textColor="@android:color/white"
+    tools:text="350 m" />
+  <app.organicmaps.widget.SpeedLimitView
+    android:id="@+id/camera_limit"
+    style="@style/MwmWidget.SpeedLimit"
+    android:layout_width="44dp"
+    android:layout_height="44dp"
+    android:layout_marginStart="@dimen/margin_half" />
+</app.organicmaps.widget.SpeedCameraBanner>

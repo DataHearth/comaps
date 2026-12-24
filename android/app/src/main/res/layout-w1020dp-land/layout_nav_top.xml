@@ -138,6 +138,23 @@
       app:lanesEditModeLanesCount="10"
       tools:visibility="visible" />
 
+  <!-- Ends level with the lanes (416dp), or earlier to leave the end edge to the map buttons. -->
+  <include
+      android:id="@+id/speed_camera_banner"
+      layout="@layout/view_speed_camera_banner"
+      android:layout_width="0dp"
+      android:layout_height="56dp"
+      android:layout_marginStart="@dimen/margin_half"
+      android:layout_marginTop="@dimen/margin_half"
+      android:layout_marginEnd="@dimen/margin_quadruple"
+      android:visibility="gone"
+      app:layout_constraintStart_toEndOf="@+id/nav_current_speed"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintHorizontal_bias="0"
+      app:layout_constraintTop_toBottomOf="@id/lanes"
+      app:layout_constraintWidth_max="416dp"
+      tools:visibility="visible" />
+
   <app.organicmaps.widget.CurrentSpeedView
       android:id="@+id/nav_current_speed"
       style="@style/MwmWidget.CurrentSpeed"
