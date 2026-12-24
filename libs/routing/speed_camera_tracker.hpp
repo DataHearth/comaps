@@ -46,6 +46,7 @@ private:
     size_t m_edgeIdx = 0;
     double m_edgeStartM = 0.0;  // From the beginning of |m_path|.
     double m_distanceM = 0.0;   // From the beginning of |m_path|.
+    double m_offsetM = 0.0;     // From the car to |m_path|.
   };
 
   std::optional<Place> FindOnPath(m2::PointD const & point, double bearingDeg) const;
@@ -70,6 +71,8 @@ private:
   double m_timestampS = 0.0;
   // Time since the car left |m_path|.
   double m_lostTimeS = 0.0;
+  // Time with another road closer to the car than |m_path|, minus the time without it.
+  double m_closerRoadTimeS = 0.0;
   // The last position is not on |m_path|, but on another road.
   bool m_isOnOtherRoad = false;
 };

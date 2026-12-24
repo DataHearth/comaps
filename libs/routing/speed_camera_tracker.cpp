@@ -20,6 +20,10 @@ double constexpr kMaxAngleToPathDeg = 45.0;
 // GPS bearing is not reliable at a lower speed.
 double constexpr kMinSpeedMpS = 0.7;
 double constexpr kMaxLostTimeS = 3.0;
+// Parallel roads may be closer to each other than kMatchRadiusM. The car leaves its path for another road that is
+// closer by this distance for this time: a short GPS error is not enough.
+double constexpr kCloserRoadM = 5.0;
+double constexpr kMaxCloserRoadTimeS = 10.0;
 double constexpr kForgetPassedCameraM = 100.0;
 // Cameras closer to each other than this distance are one camera.
 double constexpr kSameCameraDistanceM = 1.0;
@@ -42,12 +46,31 @@ std::optional<CameraAhead> SpeedCameraTracker::Update(location::GpsInfo const & 
 
   auto const point = mercator::FromLatLon(info.m_latitude, info.m_longitude);
   auto place = FindOnPath(point, info.m_bearing);
+
+  std::optional<IRoadGraph::EdgeProjectionT> closerRoad;
+  if (place && place->m_offsetM > kCloserRoadM)
+  {
+    closerRoad = MatchRoad(m_graph, point, info.m_bearing);
+    if (closerRoad &&
+        place->m_offsetM - mercator::DistanceOnEarth(point, closerRoad->second.GetPoint()) <= kCloserRoadM)
+      closerRoad.reset();
+  }
+  // Because of GPS errors, some positions on the other road are near the path.
+  m_closerRoadTimeS = std::max(m_closerRoadTimeS + (closerRoad ? elapsedS : -elapsedS), 0.0);
+  if (m_closerRoadTimeS >= kMaxCloserRoadTimeS)
+  {
+    m_closerRoadTimeS = 0.0;
+    SetPath({closerRoad->first});
+    place = FindOnPath(point, info.m_bearing);
+  }
+
   if (!place)
   {
     auto const road = MatchRoad(m_graph, point, info.m_bearing);
     // One position is not enough to leave the path, because it may be a GPS error.
     if (road && (m_path.empty() || m_isOnOtherRoad))
     {
+      m_closerRoadTimeS = 0.0;
       SetPath({road->first});
       place = FindOnPath(point, info.m_bearing);
     }
@@ -125,7 +148,7 @@ std::optional<SpeedCameraTracker::Place> SpeedCameraTracker::FindOnPath(m2::Poin
       if (distanceM < minDistanceM)
       {
         minDistanceM = distanceM;
-        place = {i, edgeStartM, edgeStartM + mercator::DistanceOnEarth(start, projection)};
+        place = {i, edgeStartM, edgeStartM + mercator::DistanceOnEarth(start, projection), distanceM};
       }
     }
     edgeStartM += mercator::DistanceOnEarth(start, end);

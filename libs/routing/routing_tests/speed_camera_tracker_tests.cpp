@@ -153,6 +153,30 @@ UNIT_TEST(SpeedCameraTracker_ParallelRoad)
     TestCamera(drive.MoveTo(i * 10.0, kNoiseM[i % kNoiseM.size()]), 550 - i * 10.0, 80);
 }
 
+UNIT_TEST(SpeedCameraTracker_WrongParallelRoad)
+{
+  Drive drive;
+  drive.m_graph.AddRoad({PointInMeters(0, 0), PointInMeters(1000, 0)});
+  drive.m_graph.AddRoad({PointInMeters(0, 14), PointInMeters(1000, 14)});
+  drive.AddCameras(0, 0, {{0.55, 80}});
+  drive.AddCameras(1, 0, {{0.55, 30}});
+
+  // A GPS error of 5 seconds.
+  for (double xM = 0; xM < 100; xM += 10)
+    TestCamera(drive.MoveTo(xM, xM < 50 ? 0 : 14), 550 - xM, 80);
+  for (double xM = 100; xM < 150; xM += 10)
+    TestCamera(drive.MoveTo(xM, 0), 550 - xM, 80);
+
+  // The car is on the other road, and some positions are between the roads.
+  std::array<double, 4> constexpr kPositionsM = {14, 14, 14, 6};
+  for (size_t i = 15; i < 55; ++i)
+  {
+    auto const camera = drive.MoveTo(i * 10.0, kPositionsM[i % kPositionsM.size()]);
+    if (i >= 40)
+      TestCamera(camera, 550 - i * 10.0, 30);
+  }
+}
+
 UNIT_TEST(SpeedCameraTracker_OnePositionOnOtherRoad)
 {
   Drive drive;
