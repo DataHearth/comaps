@@ -115,9 +115,9 @@ fonde donc sur la forme de la route :
 
 - Une chaussée séparée est une route à sens unique avec, à côté, une route à
   sens unique de direction opposée.
-- Un radar est « entre les deux » quand il se trouve du côté intérieur des deux
-  chaussées. La carte ne le rattache aujourd'hui qu'à la plus proche ; l'app
-  ajoute l'autre à partir de la position du point radar affiché sur la carte.
+- Un radar est « entre les deux » quand il se trouve entre les deux chaussées.
+  La carte ne le rattache aujourd'hui qu'à la plus proche ; l'app ajoute l'autre
+  à partir de la position du point radar affiché sur la carte.
 - Une quatre voies sans séparation est dessinée comme une route à double sens.
   Elle est donc annoncée dans les deux sens, par prudence.
 
@@ -126,6 +126,20 @@ troisième ligne ne demande pas de les régénérer. Mesuré sur la version 2611
 les 65 points de `France_Midi-Pyrenees_Haute-Garonne.mwm` sont tous à moins de
 0,2 m d'un nœud radar d'OpenStreetMap au 5 novembre 2026, y compris le nœud
 1133526390, placé entre les deux chaussées de l'A 620.
+
+La carte rattache un radar posé à côté de la route à une seule route, la plus
+proche. Un radar au bord de la chaussée opposée n'est donc déjà pas annoncé. Le
+défaut est inverse : des radars manquent. Mesuré sur les 3 888 radars des cartes
+françaises 261105 :
+
+| Cas | Radars | Aujourd'hui |
+|---|---|---|
+| Entre deux chaussées | 343 | muet dans un sens |
+| Rattaché à aucune route, tous à plus de 10 m de la plus proche | 116 | jamais annoncé |
+| Rattaché à un chemin ou une voie de service, avec une vraie route à moins de 30 m | 115 | jamais annoncé sur la vraie route |
+
+L'app refait donc ce rattachement elle-même, sans attendre de nouvelles cartes.
+Un radar posé sur un point de la route garde le rattachement de la carte.
 
 ## Sans itinéraire
 
