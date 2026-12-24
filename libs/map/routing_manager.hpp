@@ -62,6 +62,7 @@ class CountryInfoGetter;
 
 namespace routing
 {
+class MwmRoadData;
 class NumMwmIds;
 using NumMwmId = std::uint16_t;
 RouterType GetLastUsedRouter();
@@ -424,8 +425,7 @@ private:
   std::optional<uint32_t> m_currentPreviewedTurnIndex;
   PreviewedTurnChangedCallback m_previewedTurnChangedCallback;
 
-  struct RoadSpeedLimitState;
-  std::unique_ptr<RoadSpeedLimitState> m_roadSpeedLimit;
+  std::unique_ptr<routing::MwmRoadData> m_roadData;
 
   BookmarkManager * m_bmManager = nullptr;
   extrapolation::Extrapolator m_extrapolator;

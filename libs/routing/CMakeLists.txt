@@ -101,6 +101,8 @@ set(SRC
   maxspeeds_serialization.hpp
   mwm_hierarchy_handler.cpp
   mwm_hierarchy_handler.hpp
+  mwm_road_data.cpp
+  mwm_road_data.hpp
   nearest_edge_finder.cpp
   nearest_edge_finder.hpp
   opening_hours_serdes.cpp
@@ -121,6 +123,8 @@ set(SRC
   road_access.hpp
   road_access_serialization.cpp
   road_access_serialization.hpp
+  road_ahead.cpp
+  road_ahead.hpp
   road_penalty.cpp
   road_penalty.hpp
   road_penalty_serialization.hpp
