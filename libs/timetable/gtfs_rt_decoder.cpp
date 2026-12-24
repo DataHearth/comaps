@@ -457,12 +457,14 @@ bool ReadHeader(std::string_view bytes, RtFeed & feed)
 std::optional<RtFeed> DecodeGtfsRt(std::string_view bytes)
 {
   RtFeed feed;
+  bool hasHeader = false;
   WireReader reader(bytes);
   while (reader.Next())
   {
     switch (reader.Field())
     {
     case feed_message::kHeader:
+      hasHeader = true;
       if (!ReadHeader(reader.Bytes(), feed))
         return std::nullopt;
       break;
@@ -472,7 +474,7 @@ std::optional<RtFeed> DecodeGtfsRt(std::string_view bytes)
       break;
     }
   }
-  if (!reader.Ok())
+  if (!reader.Ok() || !hasHeader)
     return std::nullopt;
   return feed;
 }

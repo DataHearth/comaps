@@ -454,7 +454,8 @@ UNIT_TEST(TransitRealtime_FailureBacksOff)
 
 UNIT_TEST(TransitRealtime_FailureKeepsThePreviousIndex)
 {
-  for (auto const & [status, body] : {std::pair(200, kHtml), std::pair(500, std::string())})
+  for (auto const & [status, body] :
+       {std::pair(200, kHtml), std::pair(200, std::string()), std::pair(500, std::string())})
   {
     Fixture f;
     f.Serve(kUrl, 200, DelayFeed(kStartUtc));

@@ -111,8 +111,9 @@ UNIT_TEST(GtfsRt_DepartureBeforeArrival)
   auto const emptyDeparture =
       Field(kStopId, "B") + Field(kStopArrival, Field(kEventTime, 300)) + Field(kStopDeparture, "");
 
-  auto const feed = DecodeGtfsRt(TripUpdateEntity(Field(kUpdateTrip, Field(kTripId, "T1")) + Field(kUpdateStop, both) +
-                                                  Field(kUpdateStop, emptyDeparture)));
+  auto const feed =
+      DecodeGtfsRt(Header(0) + TripUpdateEntity(Field(kUpdateTrip, Field(kTripId, "T1")) + Field(kUpdateStop, both) +
+                                                Field(kUpdateStop, emptyDeparture)));
   TEST(feed, ());
   TEST_EQUAL(feed->m_timestampUtc, 0, ());
   TEST_EQUAL(feed->m_trips.size(), 1, ());
@@ -130,9 +131,9 @@ UNIT_TEST(GtfsRt_NegativeDelay)
   TEST_EQUAL(delay.size(), 11, ());
 
   auto const feed =
-      DecodeGtfsRt(TripUpdateEntity(Field(kUpdateTrip, Field(kTripId, "T1")) +
-                                    Field(kUpdateStop, Field(kStopId, "A") + Field(kStopDeparture, delay)) +
-                                    Field(kUpdateDelay, static_cast<uint64_t>(int64_t{-30}))));
+      DecodeGtfsRt(Header(0) + TripUpdateEntity(Field(kUpdateTrip, Field(kTripId, "T1")) +
+                                                Field(kUpdateStop, Field(kStopId, "A") + Field(kStopDeparture, delay)) +
+                                                Field(kUpdateDelay, static_cast<uint64_t>(int64_t{-30}))));
   TEST(feed, ());
   TEST_EQUAL(feed->m_trips.size(), 1, ());
   TEST_EQUAL(*feed->m_trips[0].m_stops[0].m_delaySec, -60, ());
@@ -148,7 +149,7 @@ UNIT_TEST(GtfsRt_Relationships)
                      Field(kUpdateStop, Field(kStopId, "C") + Field(kStopRelationship, 0));
 
   auto const feed = DecodeGtfsRt(
-      trip("canceled", kTripCanceled) + trip("added", kTripAdded) + trip("unscheduled", kTripUnscheduled) +
+      Header(0) + trip("canceled", kTripCanceled) + trip("added", kTripAdded) + trip("unscheduled", kTripUnscheduled) +
       trip("replacement", kTripReplacement) + trip("duplicated", kTripDuplicated) + trip("new", kTripNew) +
       trip("deleted", kTripDeleted) + TripUpdateEntity(Field(kUpdateTrip, Field(kTripId, "stops")) + stops) +
       TripUpdateEntity(Field(kUpdateTrip, Field(kTripId, "late")) + Field(kUpdateDelay, 90)) +
@@ -232,9 +233,10 @@ UNIT_TEST(GtfsRt_Alert)
 
 UNIT_TEST(GtfsRt_AlertSelectorOnRouteOfTrip)
 {
-  auto const feed = DecodeGtfsRt(AlertEntity(
-      Field(kAlertSelector, Field(kSelectorTrip, Field(kTripRouteId, "R7") + Field(kTripStartTime, "08:00:00"))) +
-      Field(kAlertHeader, Translation("Travaux", ""))));
+  auto const feed = DecodeGtfsRt(
+      Header(0) + AlertEntity(Field(kAlertSelector, Field(kSelectorTrip, Field(kTripRouteId, "R7") +
+                                                                             Field(kTripStartTime, "08:00:00"))) +
+                              Field(kAlertHeader, Translation("Travaux", ""))));
   TEST(feed, ());
   TEST_EQUAL(feed->m_alerts.size(), 1, ());
   TEST(feed->m_alerts[0].m_periods.empty(), ());
@@ -249,7 +251,7 @@ UNIT_TEST(GtfsRt_AlertNotDisplayable)
 {
   auto const title = Field(kAlertHeader, Translation("Travaux", "fr"));
   auto const feed = DecodeGtfsRt(
-      AlertEntity(Field(kAlertSelector, Field(kSelectorDirection, 1)) + title) +
+      Header(0) + AlertEntity(Field(kAlertSelector, Field(kSelectorDirection, 1)) + title) +
       AlertEntity(Field(kAlertSelector, Field(kSelectorTrip, Field(kTripStartTime, "08:00:00"))) + title) +
       AlertEntity(Field(kAlertSelector, "") + title) + AlertEntity(title) +
       AlertEntity(Field(kAlertSelector, Field(kSelectorStop, "S1")) + Field(kAlertHeader, Translation("<br>", "fr"))) +
@@ -323,11 +325,18 @@ UNIT_TEST(GtfsRt_Unreadable)
   // A known field in another encoding is not this format.
   TEST(!DecodeGtfsRt(Field(kMessageHeader, 5)), ());
   TEST(!DecodeGtfsRt(TripUpdateEntity(Field(kUpdateTrip, Field(kTripId, 5)))), ());
+}
 
-  auto const empty = DecodeGtfsRt("");
-  TEST(empty, ());
-  TEST_EQUAL(empty->m_timestampUtc, 0, ());
-  TEST(empty->m_trips.empty(), ());
-  TEST(empty->m_alerts.empty(), ());
+UNIT_TEST(GtfsRt_HeaderIsRequired)
+{
+  TEST(!DecodeGtfsRt(""), ());
+  TEST(!DecodeGtfsRt(TripUpdateEntity(Field(kUpdateTrip, Field(kTripId, "T1")))), ());
+  TEST(!DecodeGtfsRt(Field(kUnknownField, "not a feed")), ());
+
+  auto const nothingToReport = DecodeGtfsRt(Header(1798051568));
+  TEST(nothingToReport, ());
+  TEST_EQUAL(nothingToReport->m_timestampUtc, 1798051568, ());
+  TEST(nothingToReport->m_trips.empty(), ());
+  TEST(nothingToReport->m_alerts.empty(), ());
 }
 }  // namespace gtfs_rt_decoder_tests
