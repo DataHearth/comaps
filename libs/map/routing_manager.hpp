@@ -64,6 +64,7 @@ namespace routing
 {
 class MwmRoadData;
 class NumMwmIds;
+class SpeedCameraTracker;
 using NumMwmId = std::uint16_t;
 RouterType GetLastUsedRouter();
 }  // namespace routing
@@ -83,6 +84,13 @@ struct RoutePointInfo
   bool m_isPassed = false;
   bool m_isMyPosition = false;
   m2::PointD m_position;
+};
+
+struct SpeedCameraWarnings
+{
+  std::optional<routing::SpeedCameraAlert> m_alert;
+  std::vector<std::string> m_voice;
+  bool m_beep = false;
 };
 
 class RoutingManager final
@@ -207,6 +215,14 @@ public:
   // @returns m/s, 0 for "no limit" (maxspeed=none), -1 if unknown.
   double GetRoadSpeedLimitMps(double lat, double lon, double bearingDeg);
   void ResetRoadSpeedLimitCache();
+
+  /// Should be called at each GPS position while the map is on the screen.
+  /// @return Nothing while there is a route: the warnings are in GenerateNotifications() and FollowingInfo then.
+  SpeedCameraWarnings UpdateSpeedCamerasWithoutRoute(location::GpsInfo const & info);
+  /// Should be called when the map leaves the screen.
+  void StopSpeedCamerasWithoutRoute();
+  bool AreSpeedCamerasWithoutRouteEnabled() const;
+  void EnableSpeedCamerasWithoutRoute(bool enable);
 
   TransitRouteInfo GetTransitRouteInfo() const;
 
@@ -409,6 +425,8 @@ private:
 
   void OnExtrapolatedLocationUpdate(location::GpsInfo const & info);
 
+  routing::MwmRoadData & GetRoadData();
+
   RouteBuildingCallback m_routingBuildingCallback;
   RouteSpeedCamShowCallback m_routeSpeedCamShowCallback;
   RouteSpeedCamsClearCallback m_routeSpeedCamsClearCallback;
@@ -426,6 +444,8 @@ private:
   PreviewedTurnChangedCallback m_previewedTurnChangedCallback;
 
   std::unique_ptr<routing::MwmRoadData> m_roadData;
+  // Refers to |m_roadData|. Null while there is a route.
+  std::unique_ptr<routing::SpeedCameraTracker> m_speedCameraTracker;
 
   BookmarkManager * m_bmManager = nullptr;
   extrapolation::Extrapolator m_extrapolator;

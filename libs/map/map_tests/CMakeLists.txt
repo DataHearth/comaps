@@ -15,6 +15,7 @@ set(SRC
   mwm_url_tests.cpp
   power_manager_tests.cpp
   search_api_tests.cpp
+  speed_cameras_without_route_tests.cpp
   elevation_info_tests.cpp
   track_statistics_tests.cpp
 )

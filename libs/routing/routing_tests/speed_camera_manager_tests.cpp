@@ -4,6 +4,7 @@
 #include "routing/route.hpp"
 #include "routing/speed_camera.hpp"
 #include "routing/speed_camera_manager.hpp"
+#include "routing/speed_camera_tracker.hpp"
 #include "routing/turns_notification_manager.hpp"
 
 #include "routing/routing_tests/tools.hpp"
@@ -18,6 +19,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -44,13 +46,10 @@ double LonAt(double distanceM)
   return distanceM / D(0, 1);
 }
 
-class Drive
+class DriveBase
 {
 public:
-  Drive(std::vector<double> const & lons, std::map<size_t, Cams> const & cameras,
-        SpeedCameraManagerMode mode = SpeedCameraManagerMode::Always)
-    : m_route(MakeCameraRoute(lons, cameras))
-    , m_manager(m_notificationManager)
+  explicit DriveBase(SpeedCameraManagerMode mode) : m_manager(m_notificationManager)
   {
     m_notificationManager.SetLocaleWithJsonForTesting(R"({
         "in_50_meters": "50", "in_100_meters": "100", "in_150_meters": "150", "in_200_meters": "200",
@@ -59,6 +58,37 @@ public:
                                                       "en");
     m_manager.SetMode(mode);
     m_manager.SetSpeedCamShowCallback([this](m2::PointD const &, double) { ++m_shownCount; });
+    m_manager.SetSpeedCamClearCallback([this]() { ++m_clearedCount; });
+  }
+
+  /// Listens to every signal.
+  void Listen()
+  {
+    m_manager.GenerateNotifications(m_voices);
+    if (m_manager.ShouldPlayBeepSignal())
+      ++m_beeps;
+    if (m_manager.GetAlert())
+      ++m_alerts;
+  }
+
+  turns::sound::NotificationManager m_notificationManager;
+  SpeedCameraManager m_manager;
+
+  std::vector<std::string> m_voices;
+  size_t m_beeps = 0;
+  size_t m_alerts = 0;
+  size_t m_shownCount = 0;
+  size_t m_clearedCount = 0;
+};
+
+class Drive : public DriveBase
+{
+public:
+  Drive(std::vector<double> const & lons, std::map<size_t, Cams> const & cameras,
+        SpeedCameraManagerMode mode = SpeedCameraManagerMode::Always)
+    : DriveBase(mode)
+    , m_route(MakeCameraRoute(lons, cameras))
+  {
     m_manager.SetRoute(m_route);
   }
 
@@ -81,22 +111,42 @@ public:
     for (double distanceM = fromM; distanceM <= toM; distanceM += measurement_utils::KmphToMps(speedKmpH))
     {
       MoveTo(LonAt(distanceM), speedKmpH);
-      m_manager.GenerateNotifications(m_voices);
-      if (m_manager.ShouldPlayBeepSignal())
-        ++m_beeps;
-      if (m_manager.GetAlert())
-        ++m_alerts;
+      Listen();
     }
   }
 
   std::shared_ptr<Route> m_route;
-  turns::sound::NotificationManager m_notificationManager;
-  SpeedCameraManager m_manager;
+};
 
-  std::vector<std::string> m_voices;
-  size_t m_beeps = 0;
-  size_t m_alerts = 0;
-  size_t m_shownCount = 0;
+/// The manager has no route here.
+class DriveWithoutRoute : public DriveBase
+{
+public:
+  /// @param cameras Distances from the beginning of the road and limits.
+  explicit DriveWithoutRoute(std::map<double, uint8_t> cameras,
+                             SpeedCameraManagerMode mode = SpeedCameraManagerMode::Always)
+    : DriveBase(mode)
+    , m_cameras(std::move(cameras))
+  {}
+
+  void MoveTo(double distanceM, double speedKmpH)
+  {
+    std::optional<CameraAhead> camera;
+    auto const it = m_cameras.lower_bound(distanceM);
+    if (it != m_cameras.end() && it->first - distanceM <= 600.0)
+      camera = {it->first - distanceM, it->second, OnEquator(LonAt(it->first))};
+    m_manager.OnCameraAhead(camera, measurement_utils::KmphToMps(speedKmpH));
+    Listen();
+  }
+
+  void Ride(double fromM, double toM, double speedKmpH)
+  {
+    for (double distanceM = fromM; distanceM <= toM; distanceM += measurement_utils::KmphToMps(speedKmpH))
+      MoveTo(distanceM, speedKmpH);
+  }
+
+private:
+  std::map<double, uint8_t> const m_cameras;
 };
 
 using Voices = std::vector<std::string>;
@@ -358,6 +408,115 @@ UNIT_TEST(SpeedCameraManager_RouteRebuilt)
   drive.m_manager.SetRoute(drive.m_route);
   drive.Ride(850, 1500, 90);
   TEST_EQUAL(drive.m_voices, Voices({"250, camera", "150, camera"}), ());
+}
+
+UNIT_TEST(SpeedCameraManager_AheadSameAsRoute)
+{
+  Drive route(kRoad, {{1, {{0.505, 80}, {0.535, 80}, {0.805, 110}}}});
+  route.Ride(0, 1900, 90);
+  TEST_EQUAL(route.m_voices, Voices({"250, camera", "100, camera", "50, camera", "250, camera", "100, camera"}), ());
+  TEST_EQUAL(route.m_beeps, 1, ());
+
+  DriveWithoutRoute ahead({{1010, 80}, {1070, 80}, {1610, 110}});
+  ahead.Ride(0, 1900, 90);
+  TEST_EQUAL(ahead.m_voices, route.m_voices, ());
+  TEST_EQUAL(ahead.m_beeps, route.m_beeps, ());
+  TEST_EQUAL(ahead.m_alerts, route.m_alerts, ());
+  TEST_EQUAL(ahead.m_shownCount, route.m_shownCount, ());
+}
+
+UNIT_TEST(SpeedCameraManager_AheadAlert)
+{
+  DriveWithoutRoute drive({{1000, 80}});
+  drive.Ride(700, 800, 90);
+  auto const alert = drive.m_manager.GetAlert();
+  TEST(alert, ());
+  TEST_ALMOST_EQUAL_ABS(alert->m_distanceM, 200.0, 1e-6, ());
+  TEST_ALMOST_EQUAL_ABS(alert->m_limitMps, measurement_utils::KmphToMps(80), 1e-6, ());
+  TEST(alert->m_limitExceeded, ());
+}
+
+UNIT_TEST(SpeedCameraManager_AheadBelow20)
+{
+  DriveWithoutRoute drive({{1000, 30}});
+  drive.Ride(800, 1000, 15);
+  TEST(drive.m_voices.empty(), (drive.m_voices));
+  TEST_EQUAL(drive.m_beeps, 0, ());
+  TEST_EQUAL(drive.m_alerts, 0, ());
+  TEST_EQUAL(drive.m_shownCount, 0, ());
+}
+
+UNIT_TEST(SpeedCameraManager_AheadStopAndGo)
+{
+  DriveWithoutRoute drive({{1000, 50}});
+  drive.Ride(700, 940, 50);
+  TEST_EQUAL(drive.m_voices, Voices({"150, camera"}), ());
+
+  auto const alerts = drive.m_alerts;
+  for (size_t i = 0; i < 30; ++i)
+    drive.MoveTo(940, 0);
+  drive.MoveTo(942, 10);
+  drive.MoveTo(946, 19);
+  TEST_EQUAL(drive.m_alerts, alerts + 32, ());
+  TEST_ALMOST_EQUAL_ABS(drive.m_manager.GetAlert()->m_distanceM, 54.0, 1e-6, ());
+  TEST_EQUAL(drive.m_voices, Voices({"150, camera"}), ());
+
+  drive.Ride(950, 1100, 40);
+  TEST_EQUAL(drive.m_voices, Voices({"150, camera", "50, camera"}), ());
+}
+
+UNIT_TEST(SpeedCameraManager_AheadModes)
+{
+  {
+    DriveWithoutRoute drive({{1000, 80}}, SpeedCameraManagerMode::Auto);
+    drive.Ride(0, 1500, 70);
+    TEST(drive.m_voices.empty(), (drive.m_voices));
+    TEST_EQUAL(drive.m_beeps, 0, ());
+    TEST_EQUAL(drive.m_alerts, 0, ());
+  }
+  {
+    DriveWithoutRoute drive({{1000, 80}}, SpeedCameraManagerMode::Auto);
+    drive.Ride(0, 1500, 100);
+    TEST_EQUAL(drive.m_voices, Voices({"300, camera", "100, camera"}), ());
+    TEST_EQUAL(drive.m_beeps, 1, ());
+  }
+  {
+    DriveWithoutRoute drive({{1000, 80}}, SpeedCameraManagerMode::Never);
+    drive.Ride(0, 1500, 100);
+    TEST(drive.m_voices.empty(), (drive.m_voices));
+    TEST_EQUAL(drive.m_beeps, 0, ());
+    TEST_EQUAL(drive.m_alerts, 0, ());
+    TEST_EQUAL(drive.m_shownCount, 0, ());
+  }
+}
+
+UNIT_TEST(SpeedCameraManager_AheadLost)
+{
+  DriveWithoutRoute drive({{1000, 80}});
+  drive.Ride(700, 850, 90);
+  TEST(drive.m_manager.GetAlert(), ());
+
+  auto const cleared = drive.m_clearedCount;
+  for (size_t i = 0; i < 5; ++i)
+  {
+    drive.m_manager.OnCameraAhead({}, measurement_utils::KmphToMps(90));
+    TEST(!drive.m_manager.GetAlert(), (i));
+  }
+  TEST_EQUAL(drive.m_clearedCount, cleared + 1, ());
+}
+
+// The driver starts to follow a route in front of a camera.
+UNIT_TEST(SpeedCameraManager_AheadThenRoute)
+{
+  Drive drive(kRoad, OneCamera(80));
+  drive.m_manager.OnCameraAhead(CameraAhead{200, 80, OnEquator(LonAt(1000))}, measurement_utils::KmphToMps(90));
+  drive.Listen();
+  TEST(drive.m_manager.GetAlert(), ());
+
+  drive.m_manager.Reset();
+  drive.Ride(850, 900, 90);
+  TEST(drive.m_manager.GetAlert(), ());
+  TEST_ALMOST_EQUAL_ABS(drive.m_manager.GetAlert()->m_distanceM, 100.0, 1.0, ());
 }
 
 UNIT_TEST(GetCamerasAlongSegment_Backward)

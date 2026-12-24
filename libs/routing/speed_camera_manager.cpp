@@ -2,12 +2,14 @@
 
 #include "routing/route.hpp"
 #include "routing/speed_camera.hpp"
+#include "routing/speed_camera_tracker.hpp"
 #include "routing/turns_notification_manager.hpp"
 
 #include "platform/location.hpp"
 #include "platform/measurement_utils.hpp"
 #include "platform/settings.hpp"
 
+#include "geometry/mercator.hpp"
 #include "geometry/point_with_altitude.hpp"
 
 #include "base/assert.hpp"
@@ -43,11 +45,7 @@ void SpeedCameraManager::OnLocationPositionChanged(location::GpsInfo const & inf
   FindCamerasOnRouteAndCache(passedDistanceMeters);
 
   if (m_closestCamera.IsValid() && GetDistanceToClosestCameraM() < 0)
-  {
-    m_closestCamera.Invalidate();
-    ResetNotifications();
-    m_speedCamClearCallback();
-  }
+    DropClosestCamera();
 
   // Step 2. Check cached cameras. Do it only after pass through closest camera.
   while (!m_cachedSpeedCameras.empty() && m_cachedSpeedCameras.front().m_distFromBeginMeters < passedDistanceMeters)
@@ -56,17 +54,53 @@ void SpeedCameraManager::OnLocationPositionChanged(location::GpsInfo const & inf
   if (!m_closestCamera.IsValid() && !m_cachedSpeedCameras.empty() &&
       m_cachedSpeedCameras.front().m_distFromBeginMeters - passedDistanceMeters < kShowCameraDistanceM)
   {
-    m_closestCamera = m_cachedSpeedCameras.front();
+    SetClosestCamera(m_cachedSpeedCameras.front());
     m_cachedSpeedCameras.pop();
-    PassClosestCameraToUI();
   }
 
-  if (!m_closestCamera.IsValid())
+  if (m_closestCamera.IsValid())
+    OnDistanceToClosestCameraChanged(info.m_speed);
+}
+
+void SpeedCameraManager::OnCameraAhead(std::optional<CameraAhead> const & camera, double speedMpS)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+
+  bool const isSameCamera =
+      camera && m_closestCamera.IsValid() &&
+      mercator::DistanceOnEarth(camera->m_position, m_closestCamera.m_position) < kSameCameraDistanceM;
+  if (m_closestCamera.IsValid() && !isSameCamera)
+    DropClosestCamera();
+
+  // The alert stays when the car slows down in front of the camera.
+  bool const isTooSlow = speedMpS < measurement_utils::KmphToMps(kMinSpeedWithoutRouteKmpH);
+  if (!camera || (isTooSlow && !m_announcer.IsActive()))
     return;
 
+  m_distanceAheadM = camera->m_distanceM;
+  if (!isSameCamera)
+    SetClosestCamera({camera->m_distanceM, camera->m_maxSpeedKmH, camera->m_position});
+  OnDistanceToClosestCameraChanged(speedMpS);
+}
+
+void SpeedCameraManager::SetClosestCamera(SpeedCameraOnRoute const & camera)
+{
+  m_closestCamera = camera;
+  PassClosestCameraToUI();
+}
+
+void SpeedCameraManager::DropClosestCamera()
+{
+  m_closestCamera.Invalidate();
+  ResetNotifications();
+  m_speedCamClearCallback();
+}
+
+void SpeedCameraManager::OnDistanceToClosestCameraChanged(double speedMpS)
+{
   m_speedLimitExceeded =
-      !m_closestCamera.NoSpeed() && info.m_speed > measurement_utils::KmphToMps(m_closestCamera.m_maxSpeedKmH);
-  m_speedMpS = std::max(info.m_speed, 0.0);
+      !m_closestCamera.NoSpeed() && speedMpS > measurement_utils::KmphToMps(m_closestCamera.m_maxSpeedKmH);
+  m_speedMpS = std::max(speedMpS, 0.0);
   m_positionTimer.Reset();
   m_hasNewPosition = true;
 }
@@ -118,6 +152,7 @@ void SpeedCameraManager::Reset()
   m_speedCamClearCallback();
 
   m_closestCamera.Invalidate();
+  m_distanceAheadM.reset();
 
   m_firstNotCheckedSpeedCameraIndex = 1;
   m_cachedSpeedCameras = std::queue<SpeedCameraOnRoute>();
@@ -215,6 +250,8 @@ void SpeedCameraManager::PassClosestCameraToUI()
 
 double SpeedCameraManager::GetDistanceToClosestCameraM() const
 {
+  if (m_distanceAheadM)
+    return *m_distanceAheadM;
   return m_closestCamera.m_distFromBeginMeters - m_route.lock()->GetCurrentDistanceFromBeginMeters();
 }
 

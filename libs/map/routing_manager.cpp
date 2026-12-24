@@ -21,6 +21,7 @@
 #include "routing/ruler_router.hpp"
 #include "routing/segment.hpp"
 #include "routing/speed_camera.hpp"
+#include "routing/speed_camera_tracker.hpp"
 #include "routing/vehicle_mask.hpp"
 
 #include "storage/country_info_getter.hpp"
@@ -71,6 +72,7 @@ using namespace std;
 namespace
 {
 std::string_view constexpr kRouterTypeKey = "router";
+std::string_view constexpr kSpeedCamerasWithoutRouteKey = "SpeedCamerasWithoutRoute";
 
 double constexpr kRouteScaleMultiplier = 1.5;
 
@@ -332,17 +334,28 @@ drape_ptr<df::Subroute> CreateDrapeSubroute(vector<RouteSegment> const & segment
 }
 }  // namespace
 
-double RoutingManager::GetRoadSpeedLimitMps(double lat, double lon, double bearingDeg)
+MwmRoadData & RoutingManager::GetRoadData()
 {
+  if (m_roadData && !m_roadData->IsAlive())
+  {
+    m_speedCameraTracker.reset();
+    m_roadData.reset();
+  }
+
   if (!m_roadData)
     m_roadData =
         std::make_unique<MwmRoadData>(m_callbacks.m_dataSourceGetter(), m_callbacks.m_countryParentNameGetterFn);
+  return *m_roadData;
+}
 
-  auto const road = FindRoadAlongBearing(m_roadData->GetGraph(), mercator::FromLatLon(lat, lon), bearingDeg);
+double RoutingManager::GetRoadSpeedLimitMps(double lat, double lon, double bearingDeg)
+{
+  auto & roadData = GetRoadData();
+  auto const road = FindRoadAlongBearing(roadData.GetGraph(), mercator::FromLatLon(lat, lon), bearingDeg);
   if (!road)
     return -1;
 
-  routing::SpeedInUnits const limit = m_roadData->GetMaxspeed(road->first);
+  routing::SpeedInUnits const limit = roadData.GetMaxspeed(road->first);
 
   // Same mapping as RoutingSession::GetCurrentSpeedLimit.
   if (limit.IsNumeric())
@@ -354,7 +367,54 @@ double RoutingManager::GetRoadSpeedLimitMps(double lat, double lon, double beari
 
 void RoutingManager::ResetRoadSpeedLimitCache()
 {
+  if (!m_speedCameraTracker)
+    m_roadData.reset();
+}
+
+SpeedCameraWarnings RoutingManager::UpdateSpeedCamerasWithoutRoute(location::GpsInfo const & info)
+{
+  auto & manager = GetSpeedCamManager();
+  if (!AreSpeedCamerasWithoutRouteEnabled() || !manager.Enable() || IsRoutingActive())
+  {
+    StopSpeedCamerasWithoutRoute();
+    return {};
+  }
+
+  auto & roadData = GetRoadData();
+  if (!m_speedCameraTracker)
+    m_speedCameraTracker = std::make_unique<SpeedCameraTracker>(roadData.GetGraph(), [&roadData](FeatureID const & id)
+    { return roadData.GetTraits(id); }, [&roadData](Edge const & edge) { return roadData.GetCameras(edge); });
+
+  manager.OnCameraAhead(m_speedCameraTracker->Update(info), info.m_speed);
+
+  SpeedCameraWarnings warnings;
+  manager.GenerateNotifications(warnings.m_voice);
+  warnings.m_beep = manager.ShouldPlayBeepSignal();
+  warnings.m_alert = manager.GetAlert();
+  return warnings;
+}
+
+void RoutingManager::StopSpeedCamerasWithoutRoute()
+{
+  // The manager may already have the cameras of a route.
+  if (!m_speedCameraTracker)
+    return;
+
+  m_speedCameraTracker.reset();
   m_roadData.reset();
+  GetSpeedCamManager().Reset();
+}
+
+bool RoutingManager::AreSpeedCamerasWithoutRouteEnabled() const
+{
+  bool enabled = true;
+  settings::TryGet(kSpeedCamerasWithoutRouteKey, enabled);
+  return enabled;
+}
+
+void RoutingManager::EnableSpeedCamerasWithoutRoute(bool enable)
+{
+  settings::Set(kSpeedCamerasWithoutRouteKey, enable);
 }
 
 RoutingManager::RoutingManager(Callbacks && callbacks, Delegate & delegate)
@@ -1234,6 +1294,8 @@ void RoutingManager::BuildRoute(uint32_t timeoutSec)
 
   if (IsRoutingActive())
     CloseRouting(false /* remove route points */);
+
+  StopSpeedCamerasWithoutRoute();
 
   ShowPreviewSegments(routePoints);
 

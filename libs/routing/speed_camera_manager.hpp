@@ -23,6 +23,8 @@ class GpsInfo;
 
 namespace routing
 {
+struct CameraAhead;
+
 namespace turns::sound
 {
 class NotificationManager;
@@ -40,7 +42,7 @@ enum class SpeedCameraManagerMode
 
 // This class represents manager for speed cameras. On each changing of position
 // called the |OnLocationPositionChanged()| method, that finds cameras on the following
-// route and cache them.
+// route and cache them. Without a route |OnCameraAhead()| is called instead, and |Reset()| between the two.
 // We use next system of notifications:
 // 3 Modes:
 //   1) Auto
@@ -64,6 +66,8 @@ public:
 
   bool Enable() const { return m_mode != SpeedCameraManagerMode::Never; }
   void OnLocationPositionChanged(location::GpsInfo const & info);
+  /// \param camera is the next camera on the road that the car follows without a route.
+  void OnCameraAhead(std::optional<CameraAhead> const & camera, double speedMpS);
 
   void GenerateNotifications(std::vector<std::string> & notifications);
   bool ShouldPlayBeepSignal();
@@ -86,10 +90,16 @@ private:
   // Distance that we use for look ahead to search camera on the route.
   static double constexpr kLookAheadDistanceMeters = 2000.0;
 
+  static double constexpr kMinSpeedWithoutRouteKmpH = 20.0;
+
   // Cameras closer to each other than this distance are one camera.
   static double constexpr kSameCameraDistanceM = 1.0;
 
   void FindCamerasOnRouteAndCache(double passedDistanceMeters);
+
+  void SetClosestCamera(SpeedCameraOnRoute const & camera);
+  void DropClosestCamera();
+  void OnDistanceToClosestCameraChanged(double speedMpS);
 
   void PassClosestCameraToUI();
 
@@ -100,16 +110,18 @@ private:
 
 private:
   SpeedCameraOnRoute m_closestCamera;
+  // Distance to |m_closestCamera| when there is no route.
+  std::optional<double> m_distanceAheadM;
   SpeedCameraAnnouncer m_announcer;
 
   // Beep requested by |m_announcer| and not played yet.
   bool m_makeBeepSignal;
 
-  // Speed at the last position on the route and time since that position.
+  // Speed at the last position and time since that position.
   double m_speedMpS = 0.0;
   base::Timer m_positionTimer;
 
-  // False after |GenerateNotifications()| until the next position on the route.
+  // False after |GenerateNotifications()| until the next position.
   bool m_hasNewPosition;
 
   // Flag if we exceed speed limit now.
