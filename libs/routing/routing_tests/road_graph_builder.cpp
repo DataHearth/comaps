@@ -114,7 +114,8 @@ m2::PointD PointInMeters(double xM, double yM)
   return mercator::GetSmPoint({0, 0}, xM, yM);
 }
 
-void OnewayRoadGraphMockSource::AddRoad(std::vector<m2::PointD> const & points, bool bidirectional /* = true */)
+void OnewayRoadGraphMockSource::AddRoad(std::vector<m2::PointD> const & points, bool bidirectional /* = true */,
+                                        RoadTraits traits /* = {} */)
 {
   RoadInfo road;
   road.m_bidirectional = bidirectional;
@@ -122,6 +123,7 @@ void OnewayRoadGraphMockSource::AddRoad(std::vector<m2::PointD> const & points, 
   for (auto const & point : points)
     road.m_junctions.push_back(geometry::MakePointWithAltitudeForTesting(point));
   RoadGraphMockSource::AddRoad(std::move(road));
+  m_traits.push_back(std::move(traits));
 }
 
 void OnewayRoadGraphMockSource::FindClosestEdges(m2::RectD const & rect, uint32_t count,

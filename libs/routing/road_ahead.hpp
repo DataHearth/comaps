@@ -9,6 +9,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace routing
 {
@@ -29,4 +30,8 @@ std::optional<IRoadGraph::EdgeProjectionT> FindRoadAlongBearing(IRoadGraph const
 /// Same as FindRoadAlongBearing(), but the road is at most 25 meters away from |point|.
 std::optional<IRoadGraph::EdgeProjectionT> MatchRoad(IRoadGraph const & graph, m2::PointD const & point,
                                                      double bearingDeg);
+
+/// @return The road that a car takes after |start|, the first edge is |start|. It finishes |lengthM| after the end of
+/// |start|, or at the first junction where it is not clear which way the car goes.
+std::vector<Edge> FollowRoad(IRoadGraph const & graph, RoadTraitsFn const & traits, Edge const & start, double lengthM);
 }  // namespace routing
