@@ -521,6 +521,8 @@ std::vector<RtPassage> NetworkRealtime::Passages(Date serviceDate, Trip const & 
                                                  std::span<PatternStop const> pattern,
                                                  RtTripUpdate const & update) const
 {
+  if (update.m_deleted)
+    return std::vector<RtPassage>(pattern.size(), RtPassage{true, 0, false, true});
   if (update.m_cancelled)
     return std::vector<RtPassage>(pattern.size(), RtPassage{true, 0, true});
 

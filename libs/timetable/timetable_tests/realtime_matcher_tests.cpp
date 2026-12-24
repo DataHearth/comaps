@@ -112,13 +112,15 @@ struct Matcher
 
   Matcher(Timetable const & tt, std::vector<RtTripUpdate> trips) : Matcher(tt, {Index(std::move(trips))}) {}
 
-  // "unknown", "cancelled" or the signed delay in seconds.
+  // "unknown", "deleted", "cancelled" or the signed delay in seconds.
   std::string At(std::string_view tripId, uint32_t pos, Date serviceDate = kDay, uint32_t nth = 0) const
   {
     auto const trip = Locate(m_tt, tripId, nth);
     RtPassage const passage = m_realtime.Find(serviceDate, trip.m_pattern, trip.m_tripInPattern, pos);
     if (!passage.m_known)
       return "unknown";
+    if (passage.m_deleted)
+      return "deleted";
     if (passage.m_cancelled)
       return "cancelled";
     return (passage.m_delaySec < 0 ? "" : "+") + std::to_string(passage.m_delaySec);
@@ -216,6 +218,17 @@ UNIT_TEST(Matcher_GtfsRtCancelledTrip)
   Matcher const m(tt, {update});
   for (uint32_t pos : {kA, kB, kC, kD})
     TEST_EQUAL(m.At("T1", pos), "cancelled", (pos));
+  TEST_EQUAL(m.At("T2", kB), "unknown", ());
+}
+
+UNIT_TEST(Matcher_GtfsRtDeletedTrip)
+{
+  auto const tt = Network();
+  auto update = Update("T1", {Delay("B", 120)});
+  update.m_deleted = true;
+  Matcher const m(tt, {update});
+  for (uint32_t pos : {kA, kB, kC, kD})
+    TEST_EQUAL(m.At("T1", pos), "deleted", (pos));
   TEST_EQUAL(m.At("T2", kB), "unknown", ());
 }
 

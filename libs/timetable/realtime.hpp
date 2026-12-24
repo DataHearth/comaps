@@ -33,6 +33,8 @@ struct RtTripUpdate
   std::optional<Date> m_startDate;
   std::optional<uint32_t> m_startSec;
   bool m_cancelled = false;
+  // Does not run either, but the producer wants nothing shown about it: another trip usually replaces it.
+  bool m_deleted = false;
   std::optional<int32_t> m_delaySec;
   std::vector<RtStopUpdate> m_stops;
 };

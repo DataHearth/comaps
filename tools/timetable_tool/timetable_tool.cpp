@@ -446,6 +446,7 @@ int DumpRealtime(std::string const & spec, std::string const & path)
   std::cout << "timestamp: " << feed->m_timestampUtc << "\ntrips: " << feed->m_trips.size()
             << "\nstop updates: " << stopUpdates
             << "\ncancelled trips: " << std::ranges::count_if(feed->m_trips, &RtTripUpdate::m_cancelled)
+            << "\ndeleted trips: " << std::ranges::count_if(feed->m_trips, &RtTripUpdate::m_deleted)
             << "\nalerts: " << feed->m_alerts.size() << '\n';
   return 0;
 }

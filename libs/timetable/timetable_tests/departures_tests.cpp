@@ -165,6 +165,11 @@ RtPassage Cancelled()
   return {true /* known */, 0, true /* cancelled */};
 }
 
+RtPassage Deleted()
+{
+  return {true /* known */, 0, false /* cancelled */, true /* deleted */};
+}
+
 Departure const * FindScheduled(DepartureRow const & row, uint32_t scheduledSec)
 {
   for (Departure const & d : row.m_departures)
@@ -252,6 +257,15 @@ UNIT_TEST(Departures_CancelledKeepsItsSlot)
   lookup.Set(kTuesday, "1C28800", 0, {true /* known */, 600, true /* cancelled */});
   d = GetDepartures(tt, {0}, kTuesday, 28800 + 60, 3, kAllModes, &lookup);
   TEST_EQUAL(ScheduledOf(RowTo(d, "C")), (std::vector<uint32_t>{29400, 30000, 30600}), ());
+}
+
+UNIT_TEST(Departures_DeletedIsNotShown)
+{
+  auto const tt = Network();
+  FakeRealtimeLookup lookup(tt);
+  lookup.Set(kTuesday, "1C29400", 0, Deleted());
+  auto const d = GetDepartures(tt, {0}, kTuesday, 28800 - 60, 3, kAllModes, &lookup);
+  TEST_EQUAL(ScheduledOf(RowTo(d, "C")), (std::vector<uint32_t>{28800, 30000, 30600}), ());
 }
 
 UNIT_TEST(Departures_UnknownStaysTheoretical)

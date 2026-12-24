@@ -52,6 +52,8 @@ void Collect(Timetable const & tt, std::vector<StopIdx> const & stops, Modes mod
         if (realtime)
         {
           RtPassage const passage = realtime->Find(serviceDate, visit.m_pattern, i, visit.m_pos);
+          if (passage.m_deleted)
+            continue;
           d.m_realtime = passage.m_known;
           d.m_cancelled = passage.m_known && passage.m_cancelled;
           if (passage.m_known && !passage.m_cancelled)

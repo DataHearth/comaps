@@ -280,12 +280,11 @@ bool ReadTripUpdate(std::string_view bytes, RtFeed & feed)
   if (!reader.Ok())
     return false;
 
-  // A deleted trip does not run either; the difference with a cancelled one is only what the producer wants shown.
-  bool const isCancelled =
-      trip.m_relationship == trip_descriptor::kCanceled || trip.m_relationship == trip_descriptor::kDeleted;
+  bool const isCancelled = trip.m_relationship == trip_descriptor::kCanceled;
+  bool const isDeleted = trip.m_relationship == trip_descriptor::kDeleted;
   // Added, duplicated and replacement trips are not in the installed timetable, and a trip without an id cannot
   // be looked up from the board.
-  if (trip.m_tripId.empty() || (!isCancelled && trip.m_relationship != trip_descriptor::kScheduled))
+  if (trip.m_tripId.empty() || (!isCancelled && !isDeleted && trip.m_relationship != trip_descriptor::kScheduled))
     return true;
 
   update.m_tripId = std::move(trip.m_tripId);
@@ -293,6 +292,7 @@ bool ReadTripUpdate(std::string_view bytes, RtFeed & feed)
   update.m_startDate = trip.m_startDate;
   update.m_startSec = trip.m_startSec;
   update.m_cancelled = isCancelled;
+  update.m_deleted = isDeleted;
   feed.m_trips.push_back(std::move(update));
   return true;
 }

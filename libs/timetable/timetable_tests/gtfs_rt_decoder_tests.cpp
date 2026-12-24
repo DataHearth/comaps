@@ -161,8 +161,10 @@ UNIT_TEST(GtfsRt_Relationships)
 
   TEST_EQUAL(feed->m_trips[0].m_tripId, "canceled", ());
   TEST(feed->m_trips[0].m_cancelled, ());
+  TEST(!feed->m_trips[0].m_deleted, ());
   TEST_EQUAL(feed->m_trips[1].m_tripId, "deleted", ());
-  TEST(feed->m_trips[1].m_cancelled, ());
+  TEST(feed->m_trips[1].m_deleted, ());
+  TEST(!feed->m_trips[1].m_cancelled, ());
 
   auto const & withStops = feed->m_trips[2];
   TEST_EQUAL(withStops.m_tripId, "stops", ());
