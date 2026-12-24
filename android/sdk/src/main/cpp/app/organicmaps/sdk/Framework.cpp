@@ -1407,6 +1407,42 @@ JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeResetRoadSpeedLi
   frm()->GetRoutingManager().ResetRoadSpeedLimitCache();
 }
 
+JNIEXPORT jobject JNICALL Java_app_organicmaps_sdk_Framework_nativeUpdateSpeedCamerasWithoutRoute(
+    JNIEnv * env, jclass, jlong time, jdouble lat, jdouble lon, jfloat speed, jfloat bearing)
+{
+  location::GpsInfo info;
+  info.m_source = location::EAndroidNative;
+  info.m_timestamp = static_cast<double>(time) / 1000.0;
+  info.m_latitude = lat;
+  info.m_longitude = lon;
+  info.m_speed = speed;
+  info.m_bearing = bearing;
+  auto const warnings = frm()->GetRoutingManager().UpdateSpeedCamerasWithoutRoute(info);
+
+  static jclass const warningsClass = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/routing/SpeedCameraWarnings");
+  static jmethodID const warningsConstructorID =
+      jni::GetConstructorID(env, warningsClass, "(Lapp/organicmaps/sdk/routing/SpeedCameraInfo;[Ljava/lang/String;Z)V");
+
+  return env->NewObject(warningsClass, warningsConstructorID, ToJavaSpeedCameraInfo(env, warnings.m_alert),
+                        jni::ToJavaStringArray(env, warnings.m_voice), static_cast<jboolean>(warnings.m_beep));
+}
+
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeStopSpeedCamerasWithoutRoute(JNIEnv *, jclass)
+{
+  frm()->GetRoutingManager().StopSpeedCamerasWithoutRoute();
+}
+
+JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeAreSpeedCamerasWithoutRouteEnabled(JNIEnv *, jclass)
+{
+  return frm()->GetRoutingManager().AreSpeedCamerasWithoutRouteEnabled();
+}
+
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeEnableSpeedCamerasWithoutRoute(JNIEnv *, jclass,
+                                                                                               jboolean enable)
+{
+  frm()->GetRoutingManager().EnableSpeedCamerasWithoutRoute(enable);
+}
+
 JNIEXPORT jobjectArray JNICALL Java_app_organicmaps_sdk_Framework_nativeGetRouteJunctionPoints(JNIEnv * env, jclass,
                                                                                                jdouble maxDistM)
 {

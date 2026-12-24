@@ -22,6 +22,7 @@ import app.organicmaps.sdk.routing.RoutingListener;
 import app.organicmaps.sdk.routing.RoutingLoadPointsListener;
 import app.organicmaps.sdk.routing.RoutingProgressListener;
 import app.organicmaps.sdk.routing.RoutingRecommendationListener;
+import app.organicmaps.sdk.routing.SpeedCameraWarnings;
 import app.organicmaps.sdk.routing.TransitRouteInfo;
 import app.organicmaps.sdk.settings.SpeedCameraMode;
 import app.organicmaps.sdk.util.Constants;
@@ -221,6 +222,15 @@ public class Framework
 
   public static native double nativeGetRoadSpeedLimit(double lat, double lon, double bearingDeg);
   public static native void nativeResetRoadSpeedLimit();
+
+  // Shall be called at each position while the map is on the screen.
+  // The speed (in meters per second) and the bearing (in degrees) are negative if unknown.
+  @NonNull
+  public static native SpeedCameraWarnings nativeUpdateSpeedCamerasWithoutRoute(long time, double lat, double lon,
+                                                                                float speed, float bearing);
+  public static native void nativeStopSpeedCamerasWithoutRoute();
+  public static native boolean nativeAreSpeedCamerasWithoutRouteEnabled();
+  public static native void nativeEnableSpeedCamerasWithoutRoute(boolean enable);
 
   @Nullable
   /// @param[in] maxDistM Max distance between points in meters.

@@ -31,6 +31,7 @@ import android.text.TextUtils;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.TextView;
@@ -84,6 +85,7 @@ import app.organicmaps.routing.RoutingBottomMenuListener;
 import app.organicmaps.routing.RoutingErrorDialogFragment;
 import app.organicmaps.routing.RoutingPlanFragment;
 import app.organicmaps.routing.RoutingPlanInplaceController;
+import app.organicmaps.routing.SpeedCameraWarner;
 import app.organicmaps.sdk.ChoosePositionMode;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
@@ -110,6 +112,7 @@ import app.organicmaps.sdk.routing.RouteMarkType;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingInfo;
 import app.organicmaps.sdk.routing.RoutingOptions;
+import app.organicmaps.sdk.routing.SpeedCameraInfo;
 import app.organicmaps.sdk.search.SearchEngine;
 import app.organicmaps.sdk.settings.RoadType;
 import app.organicmaps.sdk.settings.UnitLocale;
@@ -129,8 +132,10 @@ import app.organicmaps.util.ThemeSwitcher;
 import app.organicmaps.util.ThemeUtils;
 import app.organicmaps.util.UiUtils;
 import app.organicmaps.util.Utils;
+import app.organicmaps.util.WindowInsetUtils;
 import app.organicmaps.util.bottomsheet.MenuBottomSheetFragment;
 import app.organicmaps.util.bottomsheet.MenuBottomSheetItem;
+import app.organicmaps.widget.SpeedCameraBanner;
 import app.organicmaps.widget.StackedButtonsDialog;
 import app.organicmaps.widget.menu.MainMenu;
 import app.organicmaps.widget.placepage.PlacePageController;
@@ -191,6 +196,17 @@ public class MwmActivity extends BaseMwmFragmentActivity
   private RoutePreviewPanelController mRoutePreviewPanelController;
 
   private NavigationController mNavigationController;
+
+  @SuppressWarnings("NotNullFieldNotInitialized")
+  @NonNull
+  private SpeedCameraBanner mSpeedCameraBanner;
+  @SuppressWarnings("NotNullFieldNotInitialized")
+  @NonNull
+  private SpeedCameraWarner mSpeedCameraWarner;
+  private final Runnable mHideSpeedCameraBanner = () -> updateSpeedCameraBanner(null);
+  // Height at the top of the map that the banner takes from the map buttons and the compass.
+  private int mSpeedCameraBannerSpace;
+  private int mCompassOffsetY;
 
   private MainMenu mMainMenu;
 
@@ -642,6 +658,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
         new NavigationController(this, v -> onSettingsOptionSelected(), v -> onTrackRecordingOptionSelected(),
                 this::updateBottomWidgetsOffset);
     // TrafficManager.INSTANCE.attach(mNavigationController);
+
+    mSpeedCameraBanner = findViewById(R.id.map_speed_camera_banner);
+    ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.map_speed_camera_banner_frame),
+                                              WindowInsetUtils.PaddingInsetsListener.excludeBottom());
+    mSpeedCameraWarner = new SpeedCameraWarner(this);
 
     initMainMenu();
     initOnmapDownloader();
@@ -1301,6 +1322,14 @@ public class MwmActivity extends BaseMwmFragmentActivity
     Framework.nativeRemovePlacePageActivationListener(this);
     BookmarkManager.INSTANCE.removeLoadingListener(this);
     MwmApplication.from(this).getLocationHelper().removeListener(this);
+    // The recreated activity continues with the same camera, without announcing it again.
+    if (isChangingConfigurations())
+    {
+      mSpeedCameraWarner.release();
+      mSpeedCameraBanner.removeCallbacks(mHideSpeedCameraBanner);
+    }
+    else
+      stopSpeedCameraWarnings();
     if (mDisplayManager.isDeviceDisplayUsed() && !RoutingController.get().isNavigating())
     {
       LocationState.nativeRemoveListener();
@@ -1499,11 +1528,40 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
   void updateCompassOffset(int offsetY, int offsetX)
   {
-    mMapController.updateCompassOffset(offsetX, offsetY);
+    mCompassOffsetY = offsetY;
+    mMapController.updateCompassOffset(offsetX, offsetY + mSpeedCameraBannerSpace);
 
     final double north = MwmApplication.from(this).getSensorHelper().getSavedNorth();
     if (!Double.isNaN(north))
       Map.onCompassUpdated(north, true);
+  }
+
+  private void updateSpeedCameraBanner(@Nullable SpeedCameraInfo camera)
+  {
+    mSpeedCameraBanner.update(camera);
+    mSpeedCameraBanner.removeCallbacks(mHideSpeedCameraBanner);
+    if (camera != null)
+      mSpeedCameraBanner.postDelayed(mHideSpeedCameraBanner, SpeedCameraWarner.MAX_LOCATION_AGE_MS);
+
+    int space = 0;
+    // In landscape, the banner doesn't reach the map buttons.
+    if (camera != null && getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT)
+    {
+      final ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) mSpeedCameraBanner.getLayoutParams();
+      space = params.topMargin + params.height;
+    }
+    if (space == mSpeedCameraBannerSpace)
+      return;
+
+    mSpeedCameraBannerSpace = space;
+    mMapButtonsViewModel.setTopButtonsMarginTop(dimen(this, R.dimen.nav_frame_padding) + space);
+    updateCompassOffset(mCompassOffsetY);
+  }
+
+  private void stopSpeedCameraWarnings()
+  {
+    mSpeedCameraWarner.stop();
+    updateSpeedCameraBanner(null);
   }
 
   public void onMapBottomButtonsHeightChange(float height)
@@ -1792,6 +1850,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
   @Override
   public void onNavigationStarted()
   {
+    stopSpeedCameraWarnings();
     closeFloatingToolbarsAndPanels(true);
     ThemeSwitcher.INSTANCE.restart(mMapController.isRenderingActive());
     mMapButtonsViewModel.setLayoutMode(MapButtonsController.LayoutMode.navigation);
@@ -1820,6 +1879,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
   @Override
   public void onPlanningStarted()
   {
+    // Must be before the planning layout, where the map buttons have another margin.
+    updateSpeedCameraBanner(null);
     closeFloatingToolbarsAndPanels(true);
     mMapButtonsViewModel.setLayoutMode(MapButtonsController.LayoutMode.planning);
     refreshLightStatusBar();
@@ -2046,7 +2107,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     final RoutingController routing = RoutingController.get();
     if (!routing.isNavigating())
+    {
+      final SpeedCameraInfo camera = mSpeedCameraWarner.onLocation(location);
+      // The planning panel takes the top of the map.
+      updateSpeedCameraBanner(routing.isPlanning() ? null : camera);
       return;
+    }
 
     RoutingInfo info = Framework.nativeGetRouteFollowingInfo();
     routing.updateCachedRoutingInfo(info);

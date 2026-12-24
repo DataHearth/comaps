@@ -57,6 +57,13 @@
       android:entryValues="@array/speed_cameras_values"
       android:persistent="false"
       app:iconSpaceReserved="false" />
+  <SwitchPreferenceCompat
+      android:key="@string/pref_speed_cameras_without_route"
+      android:title="@string/speedcams_without_route"
+      app:singleLineTitle="false"
+      android:persistent="false"
+      android:widgetLayout="@layout/preference_switch"
+      app:iconSpaceReserved="false" />
   <Preference
       android:enabled="true"
       android:key="@string/pref_tts_speed_cameras_info"

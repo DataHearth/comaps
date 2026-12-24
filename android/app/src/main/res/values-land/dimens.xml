@@ -8,6 +8,8 @@
   <dimen name="nav_menu_content_height">48dp</dimen>
   <dimen name="nav_bottom_gap">24dp</dimen>
   <dimen name="zoom_buttons_margin">48dp</dimen>
+  <!-- Leaves the corners to the map buttons -->
+  <dimen name="map_speed_camera_banner_margin">@dimen/margin_quadruple</dimen>
 
   <!-- Altitude chart -->
   <dimen name="altitude_chart_image_width">334dp</dimen>

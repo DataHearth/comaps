@@ -624,6 +624,8 @@
     <string name="pref_tts_speedcams_always">Toujours avertir</string>
     <!-- Speed camera settings menu option - Never warn (about speedcams) -->
     <string name="pref_tts_speedcams_never">Ne jamais avertir</string>
+    <!-- Setting to warn about speed cameras also when there is no route -->
+    <string name="speedcams_without_route">Alertes sans itinéraire</string>
     <string name="power_managment_title">Mode économie d’énergie</string>
     <string name="power_managment_description">Essayer de réduire la consommation d’énergie au détriment de certaines fonctionnalités</string>
     <string name="power_managment_setting_never">Jamais</string>

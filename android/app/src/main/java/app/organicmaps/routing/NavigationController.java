@@ -133,7 +133,8 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
       final Insets safeDrawingInsets = windowInsets.getInsets(WindowInsetUtils.TYPE_SAFE_DRAWING);
       nextTurnContainer.setPadding(safeDrawingInsets.left, nextTurnContainer.getPaddingTop(),
                                    nextTurnContainer.getPaddingEnd(), nextTurnContainer.getPaddingBottom());
-      bannerParams.setMarginEnd(bannerMarginEnd + safeDrawingInsets.right);
+      bannerParams.setMarginEnd(bannerMarginEnd
+                                + (Utils.isRtlLayoutDirection() ? safeDrawingInsets.left : safeDrawingInsets.right));
       mSpeedCameraBanner.setLayoutParams(bannerParams);
       navigationBarBackground.getLayoutParams().height = safeDrawingInsets.bottom;
       // The gesture navigation bar stays at the bottom in landscape
@@ -229,6 +230,8 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
   {
     if (show && !UiUtils.isVisible(mFrame))
       collapseNavMenu();
+    if (!show)
+      mSpeedCameraBanner.update(null);
     UiUtils.showIf(show, mFrame);
   }
 

@@ -341,6 +341,14 @@ public class VoiceInstructionsSettingsFragment extends BaseXmlSettingsFragment
 
   private void initSpeedCamerasPrefs()
   {
+    final TwoStatePreference withoutRoutePref = getPreference(getString(R.string.pref_speed_cameras_without_route));
+    withoutRoutePref.setChecked(Framework.nativeAreSpeedCamerasWithoutRouteEnabled());
+    withoutRoutePref.setEnabled(Framework.getSpeedCamerasMode() != SpeedCameraMode.NEVER);
+    withoutRoutePref.setOnPreferenceChangeListener((preference, newValue) -> {
+      Framework.nativeEnableSpeedCamerasWithoutRoute((Boolean) newValue);
+      return true;
+    });
+
     final ListPreference pref = getPreference(getString(R.string.pref_tts_speed_cameras));
     pref.setValue(Framework.getSpeedCamerasMode().name());
     pref.setSummary(pref.getEntry());
@@ -353,6 +361,7 @@ public class VoiceInstructionsSettingsFragment extends BaseXmlSettingsFragment
         return true;
 
       onSpeedCamerasPrefChanged(newCamMode);
+      withoutRoutePref.setEnabled(newCamMode != SpeedCameraMode.NEVER);
       return true;
     });
   }

@@ -56,6 +56,8 @@ public class MapButtonsController extends Fragment
   private View mInnerLeftButtonsFrame;
   private View mInnerRightButtonsFrame;
   @Nullable
+  private View mTopButtonsFrame;
+  @Nullable
   private View mRoutePreviewButtonsFrame;
   @Nullable
   private View mRoutePreviewPreviousButton;
@@ -118,6 +120,7 @@ public class MapButtonsController extends Fragment
 
     mInnerLeftButtonsFrame = mFrame.findViewById(R.id.map_buttons_inner_left);
     mInnerRightButtonsFrame = mFrame.findViewById(R.id.map_buttons_inner_right);
+    mTopButtonsFrame = mFrame.findViewById(R.id.map_buttons_top);
     mBottomButtonsFrame = mFrame.findViewById(R.id.map_buttons_bottom);
     mRoutePreviewButtonsFrame = mFrame.findViewById(R.id.route_preview_buttons_container);
     mRoutePreviewCancelButton = mFrame.findViewById(R.id.nav_route_preview_cancel);
@@ -303,6 +306,12 @@ public class MapButtonsController extends Fragment
     ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) mTrackRecordingStatusButton.getLayoutParams();
     params.topMargin = margin;
     mTrackRecordingStatusButton.setLayoutParams(params);
+
+    if (mTopButtonsFrame == null)
+      return;
+    params = (ViewGroup.MarginLayoutParams) mTopButtonsFrame.getLayoutParams();
+    params.topMargin = margin - mTopButtonsFrame.getPaddingTop();
+    mTopButtonsFrame.setLayoutParams(params);
   }
 
   @OptIn(markerClass = ExperimentalBadgeUtils.class)
