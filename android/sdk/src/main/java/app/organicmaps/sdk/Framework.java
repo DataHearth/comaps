@@ -99,6 +99,12 @@ public class Framework
     nativeSetSpeedCamManagerMode(mode.ordinal());
   }
 
+  @NonNull
+  public static SpeedCameraMode getSpeedCamerasMode()
+  {
+    return SpeedCameraMode.values()[nativeGetSpeedCamManagerMode()];
+  }
+
   public static native void nativeRestoreDownloadQueue();
 
   public static native void nativeShowTrackRect(long track);
@@ -237,6 +243,8 @@ public class Framework
   public static native boolean nativeShouldPlaySpeedCamBeep();
 
   private static native void nativeSetSpeedCamManagerMode(int mode);
+
+  private static native int nativeGetSpeedCamManagerMode();
 
   public static native void nativeSetRoutingListener(@NonNull RoutingListener listener);
 

@@ -342,6 +342,7 @@ public class VoiceInstructionsSettingsFragment extends BaseXmlSettingsFragment
   private void initSpeedCamerasPrefs()
   {
     final ListPreference pref = getPreference(getString(R.string.pref_tts_speed_cameras));
+    pref.setValue(Framework.getSpeedCamerasMode().name());
     pref.setSummary(pref.getEntry());
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       final String speedCamModeValue = (String) newValue;

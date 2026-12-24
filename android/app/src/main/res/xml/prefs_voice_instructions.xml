@@ -55,7 +55,7 @@
       app:singleLineTitle="false"
       android:entries="@array/speed_cameras"
       android:entryValues="@array/speed_cameras_values"
-      android:defaultValue="@string/auto_enum_value"
+      android:persistent="false"
       app:iconSpaceReserved="false" />
   <Preference
       android:enabled="true"
