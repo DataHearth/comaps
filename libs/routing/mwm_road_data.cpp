@@ -1,6 +1,7 @@
 #include "routing/mwm_road_data.hpp"
 
 #include "routing/index_graph_loader.hpp"
+#include "routing/speed_camera_matcher.hpp"
 #include "routing/speed_camera_prohibition.hpp"
 
 #include "routing_common/car_model.hpp"
@@ -13,12 +14,21 @@
 
 #include "i18n/localisation.hpp"
 
+#include "geometry/mercator.hpp"
+
 #include "base/exception.hpp"
 
 #include <algorithm>
 
 namespace routing
 {
+namespace
+{
+// Cameras are read around a road, because reading a whole map is too slow for the UI thread. The distance is greater
+// than the length of the road that SpeedCameraTracker looks at, so the next roads need no other reading.
+double constexpr kCamerasRadiusM = 1000.0;
+}  // namespace
+
 MwmRoadData::MwmRoadData(DataSource & dataSource, CountryParentNameGetterFn const & parentGetter)
   : m_dataSource(dataSource, nullptr /* numMwmIds */)
   , m_graph(m_dataSource, IRoadGraph::Mode::ObeyOnewayTag, std::make_shared<CarModelFactory>(parentGetter))
@@ -39,12 +49,22 @@ std::vector<RouteSegment::SpeedCamera> MwmRoadData::GetCameras(Edge const & edge
   if (AreSpeedCamerasProhibited(id.m_mwmId.GetInfo()->GetLocalFile().GetCountryFile()))
     return {};
 
-  auto const [cameras, isNew] = m_cameras.try_emplace(id.m_mwmId);
-  if (isNew)
-    (void)ReadSpeedCamsFromMwm(*GetHandle(id.m_mwmId).GetValue(), cameras->second);
+  auto const getRectAround = [&edge](double sizeM)
+  {
+    auto rect = mercator::RectByCenterXYAndSizeInMeters(edge.GetStartPoint(), sizeM);
+    rect.Add(mercator::RectByCenterXYAndSizeInMeters(edge.GetEndPoint(), sizeM));
+    return rect;
+  };
 
-  auto const it = cameras->second.find({id.m_index, edge.GetSegId()});
-  if (it == cameras->second.end())
+  auto & [rect, cameras] = m_cameras[id.m_mwmId];
+  if (!rect.IsRectInside(getRectAround(kMaxCameraToRoadM)))
+  {
+    rect = getRectAround(kCamerasRadiusM);
+    cameras = LoadSpeedCameras(m_dataSource.GetDataSource(), GetHandle(id.m_mwmId), rect);
+  }
+
+  auto const it = cameras.find({id.m_index, edge.GetSegId()});
+  if (it == cameras.end())
     return {};
   return GetCamerasAlongSegment(it->second, edge.IsForward());
 }

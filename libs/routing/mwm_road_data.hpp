@@ -14,6 +14,8 @@
 #include "indexer/feature_decl.hpp"
 #include "indexer/mwm_set.hpp"
 
+#include "geometry/rect2d.hpp"
+
 #include <map>
 #include <memory>
 #include <set>
@@ -43,6 +45,12 @@ public:
   bool IsAlive() const;
 
 private:
+  struct CamerasInRect
+  {
+    m2::RectD m_rect;
+    SpeedCamerasMapT m_cameras;
+  };
+
   MwmSet::MwmHandle const & GetHandle(MwmSet::MwmId const & mwmId);
 
   MwmDataSource m_dataSource;  // declared before m_graph: the graph holds a reference
@@ -50,6 +58,6 @@ private:
 
   std::set<MwmSet::MwmId> m_mwmIds;
   std::map<MwmSet::MwmId, std::unique_ptr<Maxspeeds>> m_maxspeeds;
-  std::map<MwmSet::MwmId, SpeedCamerasMapT> m_cameras;
+  std::map<MwmSet::MwmId, CamerasInRect> m_cameras;
 };
 }  // namespace routing

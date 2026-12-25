@@ -4,13 +4,21 @@
 
 #include "routing_common/vehicle_model.hpp"
 
+#include "indexer/mwm_set.hpp"
+
 #include "geometry/point2d.hpp"
+#include "geometry/rect2d.hpp"
 
 #include <cstddef>
 #include <vector>
 
+class DataSource;
+
 namespace routing
 {
+/// A camera is not announced on a road that is farther away.
+double constexpr kMaxCameraToRoadM = 30.0;
+
 struct RoadNearCamera
 {
   SegmentCoord m_segment;
@@ -27,4 +35,9 @@ struct RoadNearCamera
 /// @return Indices of |roads| where the camera should be announced: the closest road, and the opposite carriageway
 /// if the camera is between the two. Empty if all the roads are too far.
 std::vector<size_t> ChooseCameraRoads(m2::PointD const & camera, std::vector<RoadNearCamera> const & roads);
+
+/// @return Cameras of the map |handle|. The ones that the map shows inside |rect| are on the roads that
+/// ChooseCameraRoads() gives. The others, or the ones that are a point of a road, are where the map puts them.
+SpeedCamerasMapT LoadSpeedCameras(DataSource const & dataSource, MwmSet::MwmHandle const & handle,
+                                  m2::RectD const & rect);
 }  // namespace routing

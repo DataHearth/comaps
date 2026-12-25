@@ -10,12 +10,15 @@
 #include "routing/road_penalty_serialization.hpp"
 #include "routing/route.hpp"
 #include "routing/segment.hpp"
+#include "routing/speed_camera_matcher.hpp"
 #include "routing/speed_camera_ser_des.hpp"
 
 #include "indexer/mwm_set.hpp"
 
 #include "coding/files_container.hpp"
 #include "coding/reader.hpp"
+
+#include "geometry/mercator.hpp"
 
 #include "base/assert.hpp"
 #include "base/exception.hpp"
@@ -117,7 +120,8 @@ SpeedCamerasMapT const & IndexGraphLoaderImpl::ReceiveSpeedCamsFromMwm(NumMwmId 
 {
   auto res = m_cachedCameras.try_emplace(numMwmId, SpeedCamerasMapT{});
   if (res.second)
-    (void)ReadSpeedCamsFromMwm(m_dataSource.GetMwmValue(numMwmId), res.first->second);
+    res.first->second =
+        LoadSpeedCameras(m_dataSource.GetDataSource(), m_dataSource.GetHandle(numMwmId), mercator::Bounds::FullRect());
   return res.first->second;
 }
 
