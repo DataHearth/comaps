@@ -19,6 +19,10 @@ namespace routing
 /// A camera is not announced on a road that is farther away.
 double constexpr kMaxCameraToRoadM = 30.0;
 
+/// A camera between two carriageways is not announced on the farther one if this one has another camera at less than
+/// this distance, the shortest one that the voice says: there is often a camera for each carriageway.
+double constexpr kMinCameraGapM = 50.0;
+
 struct RoadNearCamera
 {
   SegmentCoord m_segment;
@@ -37,7 +41,8 @@ struct RoadNearCamera
 std::vector<size_t> ChooseCameraRoads(m2::PointD const & camera, std::vector<RoadNearCamera> const & roads);
 
 /// @return Cameras of the map |handle|. The ones that the map shows inside |rect| are on the roads that
-/// ChooseCameraRoads() gives. The others, or the ones that are a point of a road, are where the map puts them.
+/// ChooseCameraRoads() gives, but see kMinCameraGapM. The others, or the ones that are a point of a road, are where the
+/// map puts them.
 SpeedCamerasMapT LoadSpeedCameras(DataSource const & dataSource, MwmSet::MwmHandle const & handle,
                                   m2::RectD const & rect);
 }  // namespace routing

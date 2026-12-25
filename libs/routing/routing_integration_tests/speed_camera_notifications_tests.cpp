@@ -192,6 +192,13 @@ UNIT_TEST(SpeedCameraNotification_OuterEdge)
   TestNoCamera({43.6069919, 1.3208069}, {43.6066054, 1.3141255});
 }
 
+UNIT_TEST(SpeedCameraNotification_BehindAnotherCarriageway)
+{
+  // On the left of A 3. The southbound carriageway of A 1 is between the camera and the northbound one.
+  TestCameraOnSegment({48.9781391, 2.4939676}, {48.9773257, 2.4927552}, {48.9780951, 2.4940159});
+  TestNoCamera({48.9768592, 2.492656}, {48.9779208, 2.4942921});
+}
+
 UNIT_TEST(SpeedCameraNotification_PointOfCarriageway)
 {
   // A point of the southbound carriageway of D 4096, 13 m from the northbound one.
@@ -252,7 +259,17 @@ UNIT_TEST(SpeedCameraNotification_NoLimitNearCameraWithLimit)
   // 49.1543742, 6.8456345 is between the carriageways of A 320. 49.1541953, 6.8457954 is on the right of this one, 11.8
   // m from it: the map has no road for it.
   TEST_EQUAL(GetLimitsOnRoute({49.1539953, 6.8444141}, {49.1548759, 6.8483167}),
-             vector<int>({110, SpeedCameraOnRoute::kNoSpeedInfo}), ());
+             vector<int>({SpeedCameraOnRoute::kNoSpeedInfo}), ());
+}
+
+UNIT_TEST(SpeedCameraNotification_CameraForEachCarriageway)
+{
+  // 47.9583679, 7.3082592 and 47.9584272, 7.3082887 are between the carriageways of D 83, each near its own one.
+  TEST_EQUAL(GetLimitsOnRoute({47.9588493, 7.3082968}, {47.9549694, 7.3072722}), vector<int>({110}), ());
+  TEST_EQUAL(GetLimitsOnRoute({47.9549712, 7.3074787}, {47.959196, 7.3085677}), vector<int>({90}), ());
+
+  // 43.3278111, 5.3781845 and 43.3279106, 5.3781765 are between the carriageways of A 7, both near the northbound one.
+  TEST_EQUAL(GetLimitsOnRoute({43.3301914, 5.3777661}, {43.3259731, 5.3783052}).size(), 1, ());
 }
 
 // Test on case when a feature is split by a mini_roundabout or by a turning_loop and

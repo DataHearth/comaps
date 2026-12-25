@@ -15,6 +15,7 @@
 #include "geometry/parametrized_segment.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <tuple>
@@ -26,7 +27,7 @@ namespace routing
 {
 namespace
 {
-double constexpr kMaxOppositeCos = -0.8;
+double constexpr kMinParallelCos = 0.8;
 double constexpr kMaxOnRoadDistanceM = 0.5;
 // The first scale where maps have cameras. Reading a whole map at the upper scale is much slower.
 int constexpr kCameraScale = 13;
@@ -96,16 +97,21 @@ std::vector<size_t> ChooseCameraRoads(m2::PointD const & camera, std::vector<Roa
   if (!road.m_isOneWay)
     return {chosen};
 
-  auto const opposite = std::ranges::find_if(closest, [&](size_t i)
+  // The first parallel road on the other side of the camera. A carriageway behind it is not opposite to the road.
+  auto const next = std::ranges::find_if(closest, [&](size_t i)
   {
     auto const & other = roads[i];
-    return other.m_isOneWay && other.m_type == road.m_type && other.m_layer == road.m_layer &&
-           m2::DotProduct(other.m_direction, road.m_direction) < kMaxOppositeCos &&
+    return other.m_isMinor == road.m_isMinor && other.m_layer == road.m_layer &&
+           std::abs(m2::DotProduct(other.m_direction, road.m_direction)) > kMinParallelCos &&
            m2::DotProduct(other.m_projection - camera, road.m_projection - camera) < 0.0;
   });
-  if (opposite == closest.end())
+  if (next == closest.end())
     return {chosen};
-  return {chosen, *opposite};
+
+  auto const & other = roads[*next];
+  if (!other.m_isOneWay || other.m_type != road.m_type || m2::DotProduct(other.m_direction, road.m_direction) > 0.0)
+    return {chosen};
+  return {chosen, *next};
 }
 
 SpeedCamerasMapT LoadSpeedCameras(DataSource const & dataSource, MwmSet::MwmHandle const & handle,
@@ -175,18 +181,39 @@ SpeedCamerasMapT LoadSpeedCameras(DataSource const & dataSource, MwmSet::MwmHand
   }
 
   SpeedCamerasMapT result;
+  std::vector<RoadNearCamera const *> announcedRoads;
+  auto const announce = [&](RoadNearCamera const & road, Camera const & camera)
+  {
+    result[road.m_segment].emplace_back(road.m_coef, std::get<uint8_t>(camera.m_entry));
+    announcedRoads.push_back(&road);
+  };
+
   std::vector<bool> isMoved(cameras.size());
+  std::vector<std::pair<RoadNearCamera const *, Camera const *>> oppositeRoads;
   for (size_t i = 0; i < cameras.size(); ++i)
   {
     auto const & camera = cameras[i];
     if (camera.m_isOnRoad)
       continue;
-    for (size_t const chosen : ChooseCameraRoads(camera.m_point, camera.m_roads))
+    auto const chosen = ChooseCameraRoads(camera.m_point, camera.m_roads);
+    if (chosen.empty())
+      continue;
+
+    isMoved[i] = true;
+    announce(camera.m_roads[chosen.front()], camera);
+    if (chosen.size() > 1)
+      oppositeRoads.emplace_back(&camera.m_roads[chosen.back()], &camera);
+  }
+
+  for (auto const & [road, camera] : oppositeRoads)
+  {
+    auto const isNear = [&road](RoadNearCamera const * other)
     {
-      auto const & road = camera.m_roads[chosen];
-      result[road.m_segment].emplace_back(road.m_coef, std::get<uint8_t>(camera.m_entry));
-      isMoved[i] = true;
-    }
+      return other->m_segment.GetFeatureId() == road->m_segment.GetFeatureId() &&
+             mercator::DistanceOnEarth(other->m_projection, road->m_projection) < kMinCameraGapM;
+    };
+    if (std::ranges::none_of(announcedRoads, isNear))
+      announce(*road, *camera);
   }
 
   for (auto const & [segment, segmentEntries] : entries)

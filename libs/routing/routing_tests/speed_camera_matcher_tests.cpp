@@ -51,6 +51,8 @@ UNIT_TEST(ChooseCameraRoads_BetweenCarriageways)
   // Driving on the right, then on the left.
   TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(8, kWest), OneWay(-5, kEast)}), Indices({1, 0}), ());
   TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(8, kEast), OneWay(-5, kWest)}), Indices({1, 0}), ());
+  auto const service = HighwayType::HighwayService;
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(8, kWest, service), OneWay(-5, kEast, service)}), Indices({1, 0}), ());
 }
 
 UNIT_TEST(ChooseCameraRoads_OuterEdge)
@@ -75,6 +77,28 @@ UNIT_TEST(ChooseCameraRoads_OtherClass)
 {
   TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(5, kEast), OneWay(-8, kWest, HighwayType::HighwayMotorwayLink)}),
              Indices({0}), ());
+}
+
+UNIT_TEST(ChooseCameraRoads_OppositeIsNotNext)
+{
+  // Between two motorways: the opposite carriageway is behind one that goes in the same direction.
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(6, kWest), OneWay(-11, kWest), OneWay(-28, kEast)}), Indices({0}), ());
+  // Between a road and its slip road.
+  auto const slip = HighwayType::HighwayPrimaryLink;
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(4, kEast, slip), TwoWay(-6), OneWay(-20, kWest, slip)}), Indices({0}),
+             ());
+}
+
+UNIT_TEST(ChooseCameraRoads_NotBetweenCarriageways)
+{
+  // None of these roads separates the two carriageways: a track, a bridge and a road that crosses them.
+  auto bridge = OneWay(-6, kEast);
+  bridge.m_layer = 1;
+  auto crossing = TwoWay(-7);
+  crossing.m_direction = m2::PointD(0, 1);
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(4, kEast), TwoWay(-5, HighwayType::HighwayTrack), bridge, crossing,
+                                         OneWay(-9, kWest)}),
+             Indices({0, 4}), ());
 }
 
 UNIT_TEST(ChooseCameraRoads_SkipsMinor)
