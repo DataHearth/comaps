@@ -11,6 +11,7 @@
 #include <cstring>
 #include <map>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -44,6 +45,8 @@ enum class NetexTag : uint8_t
   DepartureTime,
   DestinationDisplay,
   DestinationDisplayRef,
+  ForAlighting,
+  ForBoarding,
   FromDate,
   FrontText,
   IsAvailable,
@@ -98,6 +101,8 @@ NetexTag ToNetexTag(std::string_view name)
       {"DepartureTime", NetexTag::DepartureTime},
       {"DestinationDisplay", NetexTag::DestinationDisplay},
       {"DestinationDisplayRef", NetexTag::DestinationDisplayRef},
+      {"ForAlighting", NetexTag::ForAlighting},
+      {"ForBoarding", NetexTag::ForBoarding},
       {"FromDate", NetexTag::FromDate},
       {"FrontText", NetexTag::FrontText},
       {"JourneyPattern", NetexTag::JourneyPattern},
@@ -192,6 +197,11 @@ std::optional<uint32_t> ParseNetexTime(std::string_view s)
   return ParseGtfsTime(s);
 }
 
+bool IsNetexFalse(std::string_view s)
+{
+  return s == "false" || s == "0";
+}
+
 constexpr uint8_t kNetexEveryDay = 0x7F;
 
 // "Monday Wednesday" -> bits by Date::Weekday().
@@ -277,14 +287,23 @@ struct NetexLine
   RouteIdx m_route = kInvalidIdx;
 };
 
+struct NetexCall
+{
+  uint32_t m_point = kNetexNone;
+  bool m_noPickup = false, m_noDropOff = false;
+};
+
 struct NetexPattern
 {
   uint32_t m_display = kNetexNone;
+  // In the order of the document. A pattern that calls twice at a stop may give both calls the same point.
+  std::vector<NetexCall> m_calls;
 };
 
 struct NetexPointInPattern
 {
   uint32_t m_stopPoint = kNetexNone;
+  uint32_t m_pattern = kNetexNone;
 };
 
 struct NetexPeriod
@@ -370,7 +389,10 @@ public:
     case NetexTag::JourneyPattern: m_pattern = kNetexNone; break;
     case NetexTag::OperatingPeriod: m_period = kNetexNone; break;
     case NetexTag::DayType: m_dayType = kNetexNone; break;
-    case NetexTag::StopPointInJourneyPattern: m_point = m_refA = kNetexNone; break;
+    case NetexTag::StopPointInJourneyPattern:
+      m_point = m_refA = kNetexNone;
+      m_call = {};
+      break;
     case NetexTag::PassengerStopAssignment: m_refA = m_refB = kNetexNone; break;
     case NetexTag::DayTypeAssignment:
       m_refB = kNetexNone;
@@ -569,11 +591,28 @@ private:
       break;
     case NetexTag::IsAvailable:
       if (parent == NetexTag::DayTypeAssignment)
-        m_assignment.m_available = text != "false" && text != "0";
+        m_assignment.m_available = !IsNetexFalse(text);
+      break;
+    case NetexTag::ForAlighting:
+      if (parent == NetexTag::StopPointInJourneyPattern)
+        m_call.m_noDropOff = IsNetexFalse(text);
+      break;
+    case NetexTag::ForBoarding:
+      if (parent == NetexTag::StopPointInJourneyPattern)
+        m_call.m_noPickup = IsNetexFalse(text);
       break;
     case NetexTag::StopPointInJourneyPattern:
       if (m_point != kNetexNone)
-        m_data.m_points[m_point].m_stopPoint = m_refA;
+      {
+        auto & point = m_data.m_points[m_point];
+        point.m_stopPoint = m_refA;
+        if (Parent(2) == NetexTag::JourneyPattern && m_pattern != kNetexNone)
+        {
+          point.m_pattern = m_pattern;
+          m_call.m_point = m_point;
+          m_data.m_patterns[m_pattern].m_calls.push_back(m_call);
+        }
+      }
       m_refA = kNetexNone;
       break;
     case NetexTag::PassengerStopAssignment:
@@ -651,6 +690,7 @@ private:
   // The two references of a stop assignment, the stop point of a point in a pattern (A), the day type of a
   // day type assignment (B).
   uint32_t m_refA = kNetexNone, m_refB = kNetexNone;
+  NetexCall m_call;
   NetexDayAssignment m_assignment;
   PendingPassingTime m_passing;
 };
@@ -859,6 +899,26 @@ private:
       add(day);
   }
 
+  // The call of the pattern that the passing time |idx| of |journey| is about: the n-th use of a point by the
+  // journey is its n-th use by the pattern. nullptr if the pattern has no such call.
+  NetexCall const * FindCall(NetexJourney const & journey, uint32_t idx)
+  {
+    auto const passings = std::span(m_data.m_passingTimes).subspan(journey.m_firstPassingTime, idx + 1);
+    uint32_t const point = passings.back().m_point;
+    auto const use = std::ranges::count(passings, point, &NetexPassingTime::m_point);
+    // A journey may name no pattern, or one that the feed does not define.
+    for (uint32_t const pattern : {journey.m_pattern, m_data.m_points[point].m_pattern})
+    {
+      if (pattern == kNetexNone)
+        continue;
+      auto left = use;
+      for (auto const & call : m_data.m_patterns[pattern].m_calls)
+        if (call.m_point == point && --left == 0)
+          return &call;
+    }
+    return nullptr;
+  }
+
   // false if the journey makes no trip.
   bool AddTrip(NetexJourney const & journey)
   {
@@ -891,7 +951,12 @@ private:
       {
         return false;
       }
-      stopTimes.push_back({stop, passing.m_arrivalSec, passing.m_departureSec, false /* noPickup */});
+      auto const * call = FindCall(journey, i);
+      stopTimes.push_back({.m_stop = stop,
+                           .m_arrivalSec = passing.m_arrivalSec,
+                           .m_departureSec = passing.m_departureSec,
+                           .m_noPickup = call && call->m_noPickup,
+                           .m_noDropOff = call && call->m_noDropOff});
       lastStopPoint = stopPoint;
     }
     if (stopTimes.size() < 2)

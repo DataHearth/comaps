@@ -1,5 +1,6 @@
 #include "testing/testing.hpp"
 
+#include "timetable/departures.hpp"
 #include "timetable/netex_importer.hpp"
 
 #include "platform/platform.hpp"
@@ -10,6 +11,7 @@
 
 #include "base/scope_guard.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <utility>
@@ -89,6 +91,8 @@ struct Doc
 
   std::string m_patternElement = "ServiceJourneyPattern";
 
+  std::string m_points = PointInPattern("A", 1) + PointInPattern("B", 2);
+
   std::string m_publicationTimestamp;
 
   std::string m_calendar = R"(
@@ -144,6 +148,17 @@ struct Doc
     </ServiceJourney>)";
   }
 
+  // |rules| goes after the reference to the stop, where the standard puts ForAlighting and ForBoarding.
+  static std::string PointInPattern(std::string const & stop, int order, std::string const & rules = {})
+  {
+    return R"(
+                <StopPointInJourneyPattern id="FR:Point::)" +
+           stop + R"(_P1" version="any" order=")" + std::to_string(order) + R"(">
+                  <ScheduledStopPointRef ref="FR:ScheduledStopPoint::)" +
+           stop + R"("/>)" + rules + R"(
+                </StopPointInJourneyPattern>)";
+  }
+
   std::string Xml() const
   {
     return R"(<?xml version="1.0" encoding="utf-8"?>
@@ -187,13 +202,8 @@ struct Doc
             <)" +
            m_patternElement + R"( id="FR:ServiceJourneyPattern::P1" version="any">
               <DestinationDisplayRef ref="FR:DestinationDisplay::1"/>
-              <pointsInSequence>
-                <StopPointInJourneyPattern id="FR:Point::A_P1" version="any" order="1">
-                  <ScheduledStopPointRef ref="FR:ScheduledStopPoint::A"/>
-                </StopPointInJourneyPattern>
-                <StopPointInJourneyPattern id="FR:Point::B_P1" version="any" order="2">
-                  <ScheduledStopPointRef ref="FR:ScheduledStopPoint::B"/>
-                </StopPointInJourneyPattern>
+              <pointsInSequence>)" +
+           m_points + R"(
               </pointsInSequence>
             </)" +
            m_patternElement + R"(>
@@ -624,6 +634,116 @@ UNIT_TEST(NetexImport_KeepsTheOrderOfPassingTimes)
   TEST_EQUAL(pattern[1].m_stop, 1, ());
   TEST_EQUAL(pattern[2].m_stop, 0, ());
   TEST_EQUAL(tt.DepartureSec(tt.TripsOf(0)[0], 2), 12 * 3600 + 30 * 60, ());
+}
+
+UNIT_TEST(NetexImport_ForbiddenBoardingAndAlighting)
+{
+  auto const pattern = [](std::string const & rulesOfA, std::string const & rulesOfB)
+  {
+    Doc doc;
+    doc.m_points = Doc::PointInPattern("A", 1, rulesOfA) + Doc::PointInPattern("B", 2, rulesOfB);
+    Timetable tt;
+    auto const report = Import(doc, tt);
+    TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+    TEST_EQUAL(tt.Pattern(0).size(), 2, ());
+    return std::vector<PatternStop>(tt.Pattern(0).begin(), tt.Pattern(0).end());
+  };
+  using Stops = std::vector<PatternStop>;
+
+  TEST(pattern("<ForAlighting>false</ForAlighting>", "<ForBoarding> false </ForBoarding>") ==
+           (Stops{{.m_stop = 0, .m_noPickup = false, .m_noDropOff = true}, {.m_stop = 1, .m_noPickup = true}}),
+       ());
+  TEST(pattern("<ForAlighting>0</ForAlighting><ForBoarding>0</ForBoarding>",
+               "<ForAlighting>true</ForAlighting><ForBoarding>1</ForBoarding>") ==
+           (Stops{{.m_stop = 0, .m_noPickup = true, .m_noDropOff = true}, {.m_stop = 1, .m_noPickup = false}}),
+       ());
+  // Only the point itself: the element has the same name in other places.
+  TEST(pattern("<other><ForBoarding>false</ForBoarding></other>", "") ==
+           (Stops{{.m_stop = 0, .m_noPickup = false}, {.m_stop = 1, .m_noPickup = false}}),
+       ());
+}
+
+// A line from A to B and back, whose two calls at A share an id, as in the SNCF export: nobody gets off at the
+// first one, nobody gets on at the last one.
+Doc LoopWithSharedPointId()
+{
+  Doc doc;
+  doc.m_points = Doc::PointInPattern("A", 1, "<ForAlighting>false</ForAlighting>") + Doc::PointInPattern("B", 2) +
+                 Doc::PointInPattern("A", 3, "<ForBoarding>false</ForBoarding>");
+  doc.m_journeys = Doc::Journey("J1", "rail", "planned", R"(
+        <TimetabledPassingTime>
+          <PointInJourneyPatternRef ref="FR:Point::A_P1" />
+          <DepartureTime>08:00:00</DepartureTime>
+        </TimetabledPassingTime>
+        <TimetabledPassingTime>
+          <PointInJourneyPatternRef ref="FR:Point::B_P1" />
+          <DepartureTime>09:00:00</DepartureTime>
+        </TimetabledPassingTime>
+        <TimetabledPassingTime>
+          <PointInJourneyPatternRef ref="FR:Point::A_P1" />
+          <ArrivalTime>10:00:00</ArrivalTime>
+        </TimetabledPassingTime>)");
+  return doc;
+}
+
+void TestLoopRestrictions(Doc const & doc)
+{
+  Timetable tt;
+  auto const report = Import(doc, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+  std::vector<PatternStop> const expected = {{.m_stop = 0, .m_noPickup = false, .m_noDropOff = true},
+                                             {.m_stop = 1, .m_noPickup = false},
+                                             {.m_stop = 0, .m_noPickup = true}};
+  TEST(std::ranges::equal(tt.Pattern(0), expected), ());
+
+  auto const card = GetDepartures(tt, {0}, Date{2026, 12, 22}, 7 * 3600);
+  TEST_EQUAL(card.m_rows.size(), 1, ());
+  TEST_EQUAL(card.m_rows[0].m_departures.size(), 1, ());
+  TEST_EQUAL(card.m_rows[0].m_departures[0].m_scheduledSec, 8 * 3600, ());
+}
+
+UNIT_TEST(NetexImport_RestrictionsOfCallsSharingAPointId)
+{
+  Doc doc = LoopWithSharedPointId();
+  TestLoopRestrictions(doc);
+
+  // Another pattern with the same points does not change those of the pattern the journey names.
+  doc.m_journeys += R"(
+    <ServiceJourneyPattern id="FR:ServiceJourneyPattern::P2" version="any">
+      <pointsInSequence>)" +
+                    Doc::PointInPattern("A", 1, "<ForBoarding>false</ForBoarding>") + Doc::PointInPattern("B", 2) +
+                    Doc::PointInPattern("A", 3) + R"(
+      </pointsInSequence>
+    </ServiceJourneyPattern>)";
+  TestLoopRestrictions(doc);
+}
+
+UNIT_TEST(NetexImport_RestrictionsWithoutTheNamedPattern)
+{
+  std::string const ref = R"(<JourneyPatternRef ref="FR:ServiceJourneyPattern::P1" />)";
+  for (std::string const replacement : {"", R"(<JourneyPatternRef ref="FR:ServiceJourneyPattern::Unknown" />)"})
+  {
+    Doc doc = LoopWithSharedPointId();
+    size_t const pos = doc.m_journeys.find(ref);
+    TEST_NOT_EQUAL(pos, std::string::npos, ());
+    doc.m_journeys.replace(pos, ref.size(), replacement);
+    TestLoopRestrictions(doc);
+  }
+}
+
+UNIT_TEST(NetexImport_CallWithoutTimeCountsForTheRestrictions)
+{
+  Doc doc = LoopWithSharedPointId();
+  std::string const time = "<DepartureTime>08:00:00</DepartureTime>";
+  size_t const pos = doc.m_journeys.find(time);
+  TEST_NOT_EQUAL(pos, std::string::npos, ());
+  doc.m_journeys.erase(pos, time.size());
+  Timetable tt;
+  auto const report = Import(doc, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+  TEST_EQUAL(report.m_skippedStopTimes, 1, ());
+  std::vector<PatternStop> const expected = {{.m_stop = 1, .m_noPickup = false}, {.m_stop = 0, .m_noPickup = true}};
+  TEST(std::ranges::equal(tt.Pattern(0), expected), ());
 }
 
 UNIT_TEST(NetexImport_SkipsCancelledJourneys)

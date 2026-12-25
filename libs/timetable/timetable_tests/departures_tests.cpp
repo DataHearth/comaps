@@ -141,6 +141,25 @@ UNIT_TEST(Departures_NoPickupAndLoop)
   TEST_EQUAL(d.m_rows[0].m_departures[1].m_waitSec, 660, ());
 }
 
+UNIT_TEST(Departures_PhonePickupStillShown)
+{
+  TimetableBuilder b = EmptyNetwork();
+  b.AddTrip("booked", "C", 0, 0,
+            {{.m_stop = 0,
+              .m_arrivalSec = 28800,
+              .m_departureSec = 28800,
+              .m_noPickup = false,
+              .m_noDropOff = true,
+              .m_phonePickup = true,
+              .m_phoneDropOff = true,
+              .m_approximate = true},
+             {.m_stop = 2, .m_arrivalSec = 29700, .m_departureSec = 29700, .m_noPickup = false}});
+  auto const d = GetDepartures(b.Build(), {0}, Date{2026, 12, 15}, 8 * 3600 - 60);
+  TEST_EQUAL(d.m_rows.size(), 1, ());
+  TEST_EQUAL(d.m_rows[0].m_departures.size(), 1, ());
+  TEST_EQUAL(d.m_rows[0].m_departures[0].m_waitSec, 60, ());
+}
+
 UNIT_TEST(Departures_SeveralStopsMergeIntoOneRow)
 {
   auto const d = GetDepartures(Network(), {0, 1}, Date{2026, 12, 15}, 8 * 3600 - 60, 2);

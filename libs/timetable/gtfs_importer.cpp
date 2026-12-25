@@ -28,8 +28,12 @@ struct RawStopTime
 {
   uint32_t m_trip;
   uint32_t m_sequence;
-  uint32_t m_stop : 31;
+  uint32_t m_stop : 27;
   uint32_t m_noPickup : 1;
+  uint32_t m_noDropOff : 1;
+  uint32_t m_phonePickup : 1;
+  uint32_t m_phoneDropOff : 1;
+  uint32_t m_approximate : 1;
   uint32_t m_arrival;
   uint32_t m_departure;
 };
@@ -54,6 +58,7 @@ struct TripInfo
 struct Frequency
 {
   uint32_t m_startSec, m_endSec, m_headwaySec;
+  bool m_exact;
 };
 
 class Row
@@ -156,6 +161,7 @@ bool FillTimes(std::span<RawStopTime> rows)
     {
       rows[k].m_arrival = rows[k].m_departure =
           from + static_cast<uint32_t>(static_cast<uint64_t>(to - from) * (k - prev) / (i - prev));
+      rows[k].m_approximate = 1;
     }
     prev = i;
   }
@@ -173,6 +179,7 @@ public:
     if (!ReadStops() || !ReadRoutes() || !ReadCalendars() || !ReadTrips() || !ReadFrequencies() || !ReadStopTimes())
       return m_report;
 
+    ReadTransfers();
     NameNetwork();
     Timetable tt = m_builder.Build();
     if (tt.PatternCount() == 0)
@@ -336,7 +343,7 @@ private:
 
   bool ReadFrequencies()
   {
-    ReadTable(m_source, "frequencies.txt", {"trip_id", "start_time", "end_time", "headway_secs"}, 4,
+    ReadTable(m_source, "frequencies.txt", {"trip_id", "start_time", "end_time", "headway_secs", "exact_times"}, 4,
               [&](Row const & row)
     {
       auto const trip = m_tripIdx.find(row[0]);
@@ -345,7 +352,7 @@ private:
       uint32_t headway;
       if (trip == m_tripIdx.end() || !start || !end || !strings::to_uint(row[3], headway) || headway == 0)
         return;
-      m_frequencies[trip->second].push_back({*start, *end, headway});
+      m_frequencies[trip->second].push_back({*start, *end, headway, row[4] == "1"});
     }, m_report);
     return m_report.m_status == ImportReport::Status::Ok;
   }
@@ -364,16 +371,26 @@ private:
       ++m_report.m_skippedStopTimes;
       return std::nullopt;
     }
-    return RawStopTime{trip->second, sequence, stop->second, row[5] == "1", *arrival, *departure};
+    return RawStopTime{.m_trip = trip->second,
+                       .m_sequence = sequence,
+                       .m_stop = stop->second,
+                       .m_noPickup = row[5] == "1",
+                       .m_noDropOff = row[6] == "1",
+                       .m_phonePickup = row[5] == "2",
+                       .m_phoneDropOff = row[6] == "2",
+                       .m_approximate = 0,
+                       .m_arrival = *arrival,
+                       .m_departure = *departure};
   }
 
   bool ReadStopTimes()
   {
-    std::vector<std::string_view> const columns = {"trip_id", "arrival_time",  "departure_time",
-                                                   "stop_id", "stop_sequence", "pickup_type"};
+    std::vector<std::string_view> const columns = {"trip_id",       "arrival_time", "departure_time", "stop_id",
+                                                   "stop_sequence", "pickup_type",  "drop_off_type"};
     ImportReport const reportBefore = m_report;
     TimetableBuilder const builderBefore = m_builder;
     std::vector<bool> seen(m_trips.size(), false);
+    m_served.assign(m_stops.size(), false);
 
     std::vector<RawStopTime> current;
     bool ungrouped = false;
@@ -411,6 +428,7 @@ private:
       m_report = reportBefore;
       m_report.m_stopTimesWereUngrouped = true;
       m_builder = builderBefore;
+      m_served.assign(m_stops.size(), false);
 
       std::vector<RawStopTime> all;
       if (!Read("stop_times.txt", columns, 5, [&](Row const & row)
@@ -440,6 +458,58 @@ private:
     return true;
   }
 
+  // After the trips: only the stops they call at get transfers.
+  void ReadTransfers()
+  {
+    struct Transfer
+    {
+      // How many of its two ends the line names themselves, not through their station.
+      uint32_t m_precision;
+      uint32_t m_minSec;
+      StopIdx m_from, m_to;
+    };
+
+    std::vector<std::vector<StopIdx>> servedChildren(m_stops.size());
+    for (StopIdx stop = 0; stop < m_stops.size(); ++stop)
+      if (m_served[stop] && m_stops[stop].m_parent != kInvalidIdx)
+        servedChildren[m_stops[stop].m_parent].push_back(stop);
+    auto const forEachServed = [&](StopIdx named, auto const & fn)
+    {
+      if (m_served[named])
+        fn(named, 1);
+      for (StopIdx const child : servedChildren[named])
+        fn(child, 0);
+    };
+
+    std::vector<Transfer> transfers;
+    // Optional file. No column is required, as a missing one would fail the import: its rows are ignored instead.
+    ReadTable(m_source, "transfers.txt",
+              {"from_stop_id", "to_stop_id", "transfer_type", "min_transfer_time", "from_route_id", "to_route_id",
+               "from_trip_id", "to_trip_id"},
+              0, [&](Row const & row)
+    {
+      uint32_t minSec = kForbiddenTransfer;
+      if (row[2] != "3" && (row[2] != "2" || !strings::to_uint(row[3], minSec)))
+        return;
+      if (!row[4].empty() || !row[5].empty() || !row[6].empty() || !row[7].empty())
+        return;
+      auto const from = m_stopIdx.find(row[0]);
+      auto const to = m_stopIdx.find(row[1]);
+      if (from == m_stopIdx.end() || to == m_stopIdx.end())
+        return;
+      forEachServed(from->second, [&](StopIdx fromStop, uint32_t fromNamed)
+      {
+        forEachServed(to->second, [&](StopIdx toStop, uint32_t toNamed)
+        { transfers.push_back({fromNamed + toNamed, minSec, fromStop, toStop}); });
+      });
+    }, m_report);
+
+    // The last time given to the builder wins: the most precise, then the longest, a ban being longer than any.
+    std::ranges::sort(transfers, {}, [](Transfer const & t) { return std::pair(t.m_precision, t.m_minSec); });
+    for (auto const & t : transfers)
+      m_builder.AddTransfer(t.m_from, t.m_to, t.m_minSec);
+  }
+
   void AddTrip(std::span<RawStopTime> rows)
   {
     std::sort(rows.begin(), rows.end(),
@@ -453,7 +523,17 @@ private:
     std::vector<StopTime> stopTimes;
     stopTimes.reserve(rows.size());
     for (auto const & r : rows)
-      stopTimes.push_back({r.m_stop, r.m_arrival, r.m_departure, r.m_noPickup != 0});
+    {
+      stopTimes.push_back({.m_stop = r.m_stop,
+                           .m_arrivalSec = r.m_arrival,
+                           .m_departureSec = r.m_departure,
+                           .m_noPickup = r.m_noPickup != 0,
+                           .m_noDropOff = r.m_noDropOff != 0,
+                           .m_phonePickup = r.m_phonePickup != 0,
+                           .m_phoneDropOff = r.m_phoneDropOff != 0,
+                           .m_approximate = r.m_approximate != 0});
+      m_served[r.m_stop] = true;
+    }
 
     auto const & trip = m_trips[rows.front().m_trip];
     std::string const headsign = trip.m_headsign.empty() ? m_stops[rows.back().m_stop].m_name : trip.m_headsign;
@@ -475,6 +555,8 @@ private:
         {
           st.m_arrivalSec = st.m_arrivalSec - firstSec + start;
           st.m_departureSec = st.m_departureSec - firstSec + start;
+          if (!f.m_exact)
+            st.m_approximate = true;
         }
         m_builder.AddTrip(trip.m_id, headsign, trip.m_route, trip.m_service, shifted);
       }
@@ -485,6 +567,8 @@ private:
   ImportReport m_report;
   TimetableBuilder m_builder;
   std::vector<Stop> m_stops;
+  // Parallel to m_stops: whether a trip calls there.
+  std::vector<bool> m_served;
   IdMap<StopIdx> m_stopIdx;
   IdMap<RouteIdx> m_routeIdx;
   IdMap<size_t> m_agencyIdx;

@@ -1,5 +1,6 @@
 #include "testing/testing.hpp"
 
+#include "timetable/departures.hpp"
 #include "timetable/gtfs_importer.hpp"
 
 #include "platform/platform.hpp"
@@ -10,8 +11,10 @@
 
 #include "base/scope_guard.hpp"
 
+#include <algorithm>
 #include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace gtfs_importer_tests
@@ -68,6 +71,23 @@ std::string MakeZip(Files const & files, std::string const & folder)
   for (auto const & path : paths)
     TEST(base::DeleteFileX(path), (path));
   return zipPath;
+}
+
+Timetable ImportOk(Files const & files)
+{
+  MemoryGtfsSource src(files);
+  Timetable tt;
+  auto const report = ImportGtfs(src, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+  return tt;
+}
+
+std::vector<bool> ApproximateStops(Timetable const & tt, Trip const & trip)
+{
+  std::vector<bool> result;
+  for (auto const & step : tt.Profile(trip.m_profile))
+    result.push_back(step.m_approximate);
+  return result;
 }
 
 UNIT_TEST(GtfsImporter_MiniFeed)
@@ -230,5 +250,188 @@ UNIT_TEST(GtfsImporter_ZipWithSubfolder)
   Timetable tt;
   TEST_EQUAL(ImportGtfs(src, tt).m_status, ImportReport::Status::Ok, ());
   TEST_EQUAL(tt.StopCount(), 3, ());
+}
+
+UNIT_TEST(GtfsImporter_PickupAndDropOffTypes)
+{
+  auto files = MiniFeed();
+  files["stop_times.txt"] =
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type\n"
+      "T1,08:00:00,08:00:00,A,1,0,1\n"
+      "T1,08:01:00,08:01:00,B,2,1,0\n"
+      "T1,08:02:00,08:02:00,C,3,2,3\n"
+      "T1,08:03:00,08:03:00,A,4,3,2\n"
+      "T1,08:04:00,08:04:00,B,5,,\n"
+      "T1,08:05:00,08:05:00,C,6,9,9\n"
+      "T1,08:06:00,08:06:00,A,7,1,1\n"
+      "T1,08:07:00,08:07:00,B,8,2,2\n";
+  auto const tt = ImportOk(files);
+  std::vector<PatternStop> const expected = {
+      {.m_stop = 0, .m_noPickup = false, .m_noDropOff = true},
+      {.m_stop = 1, .m_noPickup = true},
+      {.m_stop = 2, .m_noPickup = false, .m_phonePickup = true},
+      {.m_stop = 0, .m_noPickup = false, .m_phoneDropOff = true},
+      {.m_stop = 1, .m_noPickup = false},
+      {.m_stop = 2, .m_noPickup = false},
+      {.m_stop = 0, .m_noPickup = true, .m_noDropOff = true},
+      {.m_stop = 1, .m_noPickup = false, .m_phonePickup = true, .m_phoneDropOff = true},
+  };
+  TEST(std::ranges::equal(tt.Pattern(0), expected), ());
+}
+
+UNIT_TEST(GtfsImporter_InterpolatedTimesAreApproximate)
+{
+  auto files = MiniFeed();
+  // Feeds set timepoint to 0 on times they do publish, so it tells nothing.
+  files["stop_times.txt"] =
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence,timepoint\n"
+      "T1,08:00:00,08:00:00,A,1,0\nT1,,,B,2,1\nT1,08:10:00,,C,3,0\nT1,,,A,4,0\nT1,,08:20:00,B,5,0\n";
+  auto const tt = ImportOk(files);
+  TEST_EQUAL(ApproximateStops(tt, tt.TripsOf(0)[0]), (std::vector<bool>{false, true, false, true, false}), ());
+}
+
+UNIT_TEST(GtfsImporter_FrequenciesAreApproximateUnlessExact)
+{
+  auto files = MiniFeed();
+  files["stop_times.txt"] =
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+      "T1,08:00:00,08:00:00,A,1\nT1,,,B,2\nT1,08:12:00,08:12:00,C,3\n";
+  files["frequencies.txt"] =
+      "trip_id,start_time,end_time,headway_secs,exact_times\n"
+      "T1,10:00:00,10:10:00,600,1\nT1,11:00:00,11:10:00,600,0\nT1,12:00:00,12:10:00,600,\n";
+  std::vector<bool> const interpolated = {false, true, false};
+  std::vector<bool> const all = {true, true, true};
+  auto tt = ImportOk(files);
+  auto trips = tt.TripsOf(0);
+  TEST_EQUAL(trips.size(), 3, ());
+  TEST_EQUAL(ApproximateStops(tt, trips[0]), interpolated, ());
+  TEST_EQUAL(ApproximateStops(tt, trips[1]), all, ());
+  TEST_EQUAL(ApproximateStops(tt, trips[2]), all, ());
+
+  files["frequencies.txt"] = "trip_id,start_time,end_time,headway_secs\nT1,10:00:00,10:10:00,600\n";
+  tt = ImportOk(files);
+  TEST_EQUAL(ApproximateStops(tt, tt.TripsOf(0)[0]), all, ());
+}
+
+std::vector<PublishedTransfer> Transfers(Files files, std::string const & transfers)
+{
+  files["transfers.txt"] = transfers;
+  auto const tt = ImportOk(files);
+  return {tt.Transfers().begin(), tt.Transfers().end()};
+}
+
+UNIT_TEST(GtfsImporter_TransferTypes)
+{
+  std::vector<PublishedTransfer> const expected = {{0, 0, 180}, {0, 1, 0}, {1, 0, kForbiddenTransfer}};
+  TEST(Transfers(MiniFeed(),
+                 "from_stop_id,to_stop_id,transfer_type,min_transfer_time\n"
+                 "A,A,2,180\n"
+                 "A,B,2,0\n"
+                 "B,A,3,\n"
+                 // Recommended, timed, in-seat and unknown types tell no time.
+                 "A,C,0,\nC,A,1,60\nB,C,4,60\nC,B,5,60\nB,B,,60\n"
+                 // No usable time.
+                 "C,C,2,\nA,C,2,-5\nA,C,2,soon\n"
+                 "NOWHERE,A,2,60\nA,NOWHERE,3,\n") == expected,
+       ());
+  // Optional file: a broken one does not cost the timetable.
+  TEST(Transfers(MiniFeed(), "from_stop_id,to_stop_id\nA,B\n").empty(), ());
+  TEST(Transfers(MiniFeed(), "").empty(), ());
+}
+
+UNIT_TEST(GtfsImporter_TransfersOfARouteOrTripAreIgnored)
+{
+  std::vector<PublishedTransfer> const expected = {{0, 1, 120}};
+  TEST(Transfers(MiniFeed(),
+                 "from_stop_id,to_stop_id,from_route_id,to_route_id,from_trip_id,to_trip_id,transfer_type,"
+                 "min_transfer_time\n"
+                 "A,B,,,,,2,120\n"
+                 "A,B,R1,,,,3,\nA,B,,R1,,,3,\nA,B,,,T1,,3,\nA,B,,,,T1,3,\n") == expected,
+       ());
+}
+
+UNIT_TEST(GtfsImporter_TransferOfAStationAppliesToItsStops)
+{
+  auto files = MiniFeed();
+  // A and B are platforms of S, where E is an entrance; C stands alone.
+  files["stops.txt"] =
+      "stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\n"
+      "A,A,43.600,1.440,0,S\nB,B,43.605,1.445,0,S\nC,C,43.610,1.450,0,\nS,S,43.602,1.442,1,\n"
+      "E,E,43.602,1.442,2,S\n";
+  std::string const header = "from_stop_id,to_stop_id,transfer_type,min_transfer_time\n";
+
+  std::vector<PublishedTransfer> const station = {{0, 0, 300}, {0, 1, 300}, {0, 2, 240},
+                                                  {1, 0, 300}, {1, 1, 300}, {1, 2, 240}};
+  TEST(Transfers(files, header + "S,S,2,300\nS,C,2,240\n") == station, ());
+
+  // The most precise line wins, wherever it stands: two stops, then one stop and a station, then two stations.
+  std::vector<PublishedTransfer> const precise = {{0, 0, 200}, {0, 1, 60}, {1, 0, kForbiddenTransfer}, {1, 1, 300}};
+  std::vector<std::string> lines = {"A,B,2,60\n", "A,S,2,200\n", "S,S,2,300\n", "B,A,3,\n"};
+  std::ranges::sort(lines);
+  do
+  {
+    std::string transfers = header;
+    for (auto const & line : lines)
+      transfers += line;
+    TEST(Transfers(files, transfers) == precise, (transfers));
+  }
+  while (std::ranges::next_permutation(lines).found);
+
+  // Between equally precise lines, the most careful one.
+  std::vector<PublishedTransfer> const careful = {{0, 0, 200}, {0, 1, 250}, {1, 1, 250}};
+  TEST(Transfers(files, header + "A,S,2,200\nS,B,2,250\n") == careful, ());
+  TEST(Transfers(files, header + "S,B,2,250\nA,S,2,200\n") == careful, ());
+}
+
+UNIT_TEST(GtfsImporter_NoTransferWhereNoTripCalls)
+{
+  auto files = MiniFeed();
+  files["stops.txt"] += "D,D,43.620,1.460\n";
+  std::vector<PublishedTransfer> const expected = {{0, 1, 60}};
+  TEST(Transfers(files, "from_stop_id,to_stop_id,transfer_type,min_transfer_time\nA,D,2,60\nD,D,3,\nA,B,2,60\n") ==
+           expected,
+       ());
+}
+
+UNIT_TEST(GtfsImporter_NewColumnsKeepTheDepartures)
+{
+  auto files = MiniFeed();
+  files["trips.txt"] += "R1,WK,T2,\nR1,WK,T3,\n";
+  files["frequencies.txt"] = "trip_id,start_time,end_time,headway_secs\nT3,08:20:00,08:40:00,600\n";
+  files["stop_times.txt"] =
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+      "T1,08:00:00,08:00:00,A,1\nT1,08:05:00,08:05:00,B,2\nT1,08:12:00,08:12:00,C,3\n"
+      "T2,08:10:00,08:10:00,A,1\nT2,,,B,2\nT2,08:22:00,08:22:00,C,3\n"
+      "T3,08:00:00,08:00:00,A,1\nT3,08:05:00,08:05:00,B,2\nT3,08:12:00,08:12:00,C,3\n";
+  auto const before = ImportOk(files);
+
+  files["frequencies.txt"] = "trip_id,start_time,end_time,headway_secs,exact_times\nT3,08:20:00,08:40:00,600,1\n";
+  files["transfers.txt"] = "from_stop_id,to_stop_id,transfer_type,min_transfer_time\nA,A,2,180\nA,B,3,\n";
+  files["stop_times.txt"] =
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type\n"
+      "T1,08:00:00,08:00:00,A,1,2,1\nT1,08:05:00,08:05:00,B,2,3,1\nT1,08:12:00,08:12:00,C,3,0,2\n"
+      "T2,08:10:00,08:10:00,A,1,0,0\nT2,,,B,2,2,2\nT2,08:22:00,08:22:00,C,3,0,0\n"
+      "T3,08:00:00,08:00:00,A,1,0,3\nT3,08:05:00,08:05:00,B,2,2,0\nT3,08:12:00,08:12:00,C,3,2,0\n";
+  auto const after = ImportOk(files);
+  TEST_GREATER(after.PatternCount(), before.PatternCount(), ("The marks must be there to change nothing."));
+
+  using Shown = std::tuple<RouteIdx, std::string, std::vector<uint32_t>>;
+  auto const shown = [](Timetable const & tt, StopIdx stop)
+  {
+    auto const departures = GetDepartures(tt, {stop}, Date{2026, 12, 21}, 7 * 3600, 10);
+    std::vector<Shown> rows;
+    for (auto const & row : departures.m_rows)
+    {
+      std::vector<uint32_t> times;
+      for (auto const & d : row.m_departures)
+        times.push_back(d.m_scheduledSec);
+      rows.emplace_back(row.m_route, row.m_headsign, times);
+    }
+    return rows;
+  };
+  // 08:00, 08:10, 08:20 and 08:30 at A.
+  TEST(shown(after, 0) == (std::vector<Shown>{{0, "C", {28800, 29400, 30000, 30600}}}), ());
+  for (StopIdx stop = 0; stop < 3; ++stop)
+    TEST(shown(after, stop) == shown(before, stop), (stop));
 }
 }  // namespace gtfs_importer_tests
