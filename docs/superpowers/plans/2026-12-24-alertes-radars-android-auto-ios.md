@@ -23,6 +23,8 @@ La documentation d'Android dit qu'une alerte affichée ne se met pas à jour : i
 - Lisible en thème clair et sombre, et par un lecteur d'écran sur iPhone.
 - Sans itinéraire : seulement quand la carte est à l'écran, avec le réglage du plan 3.
 - La voix et le bip ne sont joués qu'une fois : avec un itinéraire, `NavigationService` (Android) et `MWMRouter` (iOS) s'en chargent déjà.
+- Le bip sonne après la voix : `MediaPlayerWrapper.playbackAfterSpeech` sur Android, `playPendingWarningSound` sur iOS (écrit, jamais compilé).
+- Sans itinéraire, une alerte sans nouvelle position depuis 3 s est cachée (`SpeedCameraWarner.MAX_LOCATION_AGE_MS`), et une position plus vieille est ignorée. Même règle dans la voiture et sur iPhone.
 - iOS ne se compile pas sur cette machine. Aucun push sans l'accord du demandeur, donné pour ce push précis.
 - Style `docs/JAVA_STYLE.md`, `OBJC_STYLE.md`, `SWIFT_STYLE.md`. Commits `[android] …` ou `[ios] …`, scellés par `jj describe -m` puis `jj new`. Jamais `nix/`, `.envrc`, `CLAUDE.md`, `.claude/`.
 
@@ -132,7 +134,7 @@ func testAccessibilityLabel()           // type.highway.speed_camera, distance e
 - Consumes: `UpdateSpeedCamerasWithoutRoute`, `StopSpeedCamerasWithoutRoute`, `AreSpeedCamerasWithoutRouteEnabled`, `EnableSpeedCamerasWithoutRoute` (plan 3), `SpeedCameraBannerView` (tâche 4).
 - Produces: `- (void)playSpeedCameraVoice:(NSArray<NSString *> *)voice beep:(BOOL)beep;` dans `MWMTextToSpeech`.
 
-- [ ] **Step 1: Voice.** `playRouteNotifications` ne dit rien hors itinéraire et `playWarningSound` relit le bip dans le cœur, qui l'a déjà rendu : d'où la nouvelle méthode. Voix si `allowsSpokenNotifications`, bip si `allowsSpeedCameraWarnings`. Le code commun de la session audio est partagé, pas recopié. Test : voix coupée, rien n'est joué ; mode muet, rien n'est joué.
+- [ ] **Step 1: Voice.** `playRouteNotifications` ne dit rien hors itinéraire et `playWarningSound` relit le bip dans le cœur, qui l'a déjà rendu : d'où la nouvelle méthode. Voix si `allowsSpokenNotifications`, bip si `allowsSpeedCameraWarnings`, joué par `playPendingWarningSound`. Le code commun de la session audio est partagé, pas recopié. Test : voix coupée, rien n'est joué ; mode muet, rien n'est joué.
 - [ ] **Step 2: Warner.** Un `MWMLocationObserver` qui agit seulement si la carte est visible (entre `viewDidAppear` et `viewWillDisappear`), l'app active et `[MWMRouter isRoutingActive]` faux. Sinon il appelle `StopSpeedCamerasWithoutRoute` une fois et cache le bandeau. Position convertie par la même fonction que `MWMLocationManager`. Les positions `EPredictor` sont ignorées : elles sont calculées, pas mesurées.
 - [ ] **Step 3: Banner** en haut de `MapViewController`, sous la zone sûre, 480 points de large au plus.
 - [ ] **Step 4: Setting.** Un `Toggle` sous le choix des radars dans `SettingsNavigationView`, désactivé si le mode est « Ne jamais avertir », lu et écrit dans le cœur par `Settings`. Même clé et mêmes textes que sur Android : `speedcams_without_route`.
