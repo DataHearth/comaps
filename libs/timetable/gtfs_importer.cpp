@@ -3,11 +3,15 @@
 #include "timetable/csv_stream.hpp"
 #include "timetable/date.hpp"
 #include "timetable/network_name.hpp"
+#include "timetable/shape_simplifier.hpp"
 #include "timetable/timetable_builder.hpp"
+
+#include "geometry/mercator.hpp"
 
 #include "base/string_utils.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <span>
@@ -22,6 +26,7 @@ namespace timetable
 namespace
 {
 constexpr uint32_t kNoTime = std::numeric_limits<uint32_t>::max();
+constexpr double kShapeUnitsPerDegree = 1e6;
 
 // The fallback for ungrouped stop_times.txt holds every row of the file at once.
 struct RawStopTime
@@ -39,6 +44,14 @@ struct RawStopTime
 };
 static_assert(sizeof(RawStopTime) == 20);
 
+struct RawShapePoint
+{
+  uint32_t m_shape;
+  uint32_t m_sequence;
+  // Millionths of a degree.
+  int32_t m_lat, m_lon;
+};
+
 struct StringHash
 {
   using is_transparent = void;
@@ -53,6 +66,8 @@ struct TripInfo
   std::string m_id, m_headsign;
   RouteIdx m_route;
   ServiceIdx m_service;
+  // Index in m_shapeIdx, kInvalidIdx if the trip names no shape.
+  uint32_t m_shape;
 };
 
 struct Frequency
@@ -180,6 +195,7 @@ public:
       return m_report;
 
     ReadTransfers();
+    ReadShapes();
     NameNetwork();
     Timetable tt = m_builder.Build();
     if (tt.PatternCount() == 0)
@@ -327,7 +343,7 @@ private:
 
   bool ReadTrips()
   {
-    return Read("trips.txt", {"route_id", "service_id", "trip_id", "trip_headsign"}, 3, [&](Row const & row)
+    return Read("trips.txt", {"route_id", "service_id", "trip_id", "trip_headsign", "shape_id"}, 3, [&](Row const & row)
     {
       auto const route = m_routeIdx.find(row[0]);
       auto const service = m_serviceIdx.find(row[1]);
@@ -336,8 +352,11 @@ private:
         ++m_report.m_skippedTrips;
         return;
       }
+      uint32_t shape = kInvalidIdx;
+      if (!row[4].empty())
+        shape = m_shapeIdx.try_emplace(std::string(row[4]), static_cast<uint32_t>(m_shapeIdx.size())).first->second;
       m_tripIdx.emplace(row[2], static_cast<uint32_t>(m_trips.size()));
-      m_trips.push_back({std::string(row[2]), std::string(row[3]), route->second, service->second});
+      m_trips.push_back({std::string(row[2]), std::string(row[3]), route->second, service->second, shape});
     });
   }
 
@@ -429,6 +448,7 @@ private:
       m_report.m_stopTimesWereUngrouped = true;
       m_builder = builderBefore;
       m_served.assign(m_stops.size(), false);
+      m_patternShape.clear();
 
       std::vector<RawStopTime> all;
       if (!Read("stop_times.txt", columns, 5, [&](Row const & row)
@@ -510,6 +530,107 @@ private:
       m_builder.AddTransfer(t.m_from, t.m_to, t.m_minSec);
   }
 
+  void NameShape(PatternIdx pattern, uint32_t shape)
+  {
+    if (pattern >= m_patternShape.size())
+      m_patternShape.resize(pattern + 1, kInvalidIdx);
+    if (m_patternShape[pattern] == kInvalidIdx)
+      m_patternShape[pattern] = shape;
+  }
+
+  // nullopt if the point is unreadable, outside the world, or on a shape that no kept trip names.
+  std::optional<RawShapePoint> ParseShapePoint(Row const & row, std::vector<std::vector<PatternIdx>> const & patterns)
+  {
+    auto const shape = m_shapeIdx.find(row[0]);
+    if (shape == m_shapeIdx.end() || patterns[shape->second].empty())
+      return {};
+    double lat, lon;
+    uint32_t sequence;
+    if (!strings::to_double(row[1], lat) || !strings::to_double(row[2], lon) || !strings::to_uint(row[3], sequence))
+      return {};
+    if (!mercator::ValidLat(lat) || !mercator::ValidLon(lon))
+      return {};
+    return RawShapePoint{.m_shape = shape->second,
+                         .m_sequence = sequence,
+                         .m_lat = static_cast<int32_t>(std::lround(lat * kShapeUnitsPerDegree)),
+                         .m_lon = static_cast<int32_t>(std::lround(lon * kShapeUnitsPerDegree))};
+  }
+
+  // After the trips, which tell the shapes to read. Without a shape a pattern is drawn straight from stop to stop.
+  void ReadShapes()
+  {
+    std::vector<std::vector<PatternIdx>> patterns(m_shapeIdx.size());
+    for (PatternIdx pattern = 0; pattern < m_patternShape.size(); ++pattern)
+      if (m_patternShape[pattern] != kInvalidIdx)
+        patterns[m_patternShape[pattern]].push_back(pattern);
+
+    auto const fit = [&](std::span<RawShapePoint> points)
+    {
+      std::ranges::stable_sort(points, {}, &RawShapePoint::m_sequence);
+      std::vector<ms::LatLon> shape, stops;
+      shape.reserve(points.size());
+      for (auto const & p : points)
+        shape.emplace_back(p.m_lat / kShapeUnitsPerDegree, p.m_lon / kShapeUnitsPerDegree);
+      for (PatternIdx const pattern : patterns[points.front().m_shape])
+      {
+        stops.clear();
+        for (auto const & stop : m_builder.PatternStops(pattern))
+          stops.push_back(m_stops[stop.m_stop].m_pos);
+        if (auto const fitted = FitShape(shape, stops))
+          m_builder.SetPatternShape(pattern, fitted->m_points, fitted->m_stopPoints);
+      }
+    };
+
+    // Optional file. No column is required, as a missing one would fail the import: its rows are ignored instead.
+    auto const read = [&](std::function<void(RawShapePoint const &)> const & onPoint)
+    {
+      ReadTable(m_source, "shapes.txt", {"shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence"}, 0,
+                [&](Row const & row)
+      {
+        if (auto const point = ParseShapePoint(row, patterns))
+          onPoint(*point);
+      }, m_report);
+    };
+
+    std::vector<bool> seen(m_shapeIdx.size(), false);
+    std::vector<RawShapePoint> points;
+    bool ungrouped = false;
+    read([&](RawShapePoint const & point)
+    {
+      if (ungrouped)
+        return;
+      if (points.empty() || points.front().m_shape != point.m_shape)
+      {
+        if (seen[point.m_shape])
+        {
+          ungrouped = true;
+          return;
+        }
+        seen[point.m_shape] = true;
+        if (!points.empty())
+          fit(points);
+        points.clear();
+      }
+      points.push_back(point);
+    });
+
+    if (ungrouped)
+    {
+      m_builder.ClearPatternShapes();
+      points.clear();
+      read([&](RawShapePoint const & point) { points.push_back(point); });
+      std::ranges::stable_sort(points, {}, &RawShapePoint::m_shape);
+    }
+    std::span<RawShapePoint> rest(points);
+    while (!rest.empty())
+    {
+      auto const end = std::ranges::upper_bound(rest, rest.front().m_shape, {}, &RawShapePoint::m_shape);
+      auto const shape = rest.first(end - rest.begin());
+      fit(shape);
+      rest = rest.subspan(shape.size());
+    }
+  }
+
   void AddTrip(std::span<RawStopTime> rows)
   {
     std::sort(rows.begin(), rows.end(),
@@ -541,7 +662,7 @@ private:
     auto const frequencies = m_frequencies.find(rows.front().m_trip);
     if (frequencies == m_frequencies.end())
     {
-      m_builder.AddTrip(trip.m_id, headsign, trip.m_route, trip.m_service, stopTimes);
+      NameShape(m_builder.AddTrip(trip.m_id, headsign, trip.m_route, trip.m_service, stopTimes), trip.m_shape);
       return;
     }
 
@@ -558,7 +679,7 @@ private:
           if (!f.m_exact)
             st.m_approximate = true;
         }
-        m_builder.AddTrip(trip.m_id, headsign, trip.m_route, trip.m_service, shifted);
+        NameShape(m_builder.AddTrip(trip.m_id, headsign, trip.m_route, trip.m_service, shifted), trip.m_shape);
       }
     }
   }
@@ -578,6 +699,9 @@ private:
   IdMap<ServiceIdx> m_serviceIdx;
   std::vector<TripInfo> m_trips;
   IdMap<uint32_t> m_tripIdx;
+  IdMap<uint32_t> m_shapeIdx;
+  // Per pattern, the shape named by its first trip that names one.
+  std::vector<uint32_t> m_patternShape;
   std::unordered_map<uint32_t, std::vector<Frequency>> m_frequencies;
 };
 

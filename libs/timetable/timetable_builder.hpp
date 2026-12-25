@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <map>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -33,12 +34,15 @@ public:
   // |stopTimes| is in visiting order and holds at least two stops. The result stays valid in the built timetable.
   PatternIdx AddTrip(std::string id, std::string headsign, RouteIdx route, ServiceIdx service,
                      std::vector<StopTime> const & stopTimes);
+  // Valid until the next AddTrip().
+  std::span<PatternStop const> PatternStops(PatternIdx pattern) const { return m_tt.Pattern(pattern); }
   // The last time given for a pair of stops wins.
   void AddTransfer(StopIdx from, StopIdx to, uint32_t minSec);
   // |stopPoints|: index in |points| of each stop of the pattern, not decreasing. The first shape of a pattern stays.
   // A shape that breaks this rule or leaves the world is ignored.
   void SetPatternShape(PatternIdx pattern, std::vector<ms::LatLon> const & points,
                        std::vector<uint32_t> const & stopPoints);
+  void ClearPatternShapes();
   // Sorts and indexes, and sets ValidFrom/ValidTo to the first and last days that run at least 10 % of the median
   // number of trips of the days with service. Service calendars are clipped to that period.
   Timetable Build();

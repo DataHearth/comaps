@@ -40,6 +40,8 @@ set(SRC
   realtime_matcher.hpp
   realtime_policy.cpp
   realtime_policy.hpp
+  shape_simplifier.cpp
+  shape_simplifier.hpp
   siri_decoder.cpp
   siri_decoder.hpp
   stop_board.cpp

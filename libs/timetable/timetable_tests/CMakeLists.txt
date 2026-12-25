@@ -17,6 +17,7 @@ set(SRC
   realtime_matcher_tests.cpp
   realtime_policy_tests.cpp
   realtime_tests.cpp
+  shape_simplifier_tests.cpp
   siri_decoder_tests.cpp
   stop_board_tests.cpp
   stop_links_tests.cpp

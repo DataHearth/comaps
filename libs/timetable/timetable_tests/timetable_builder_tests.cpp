@@ -98,9 +98,15 @@ UNIT_TEST(TimetableBuilder_PatternShape)
   b.SetPatternShape(second, shape, {2, 1});
   b.SetPatternShape(second, shape, {0, 1, 2});
 
-  Timetable const tt = b.Build();
+  Timetable const tt = TimetableBuilder(b).Build();
   TEST_EQUAL(tt.ShapeBetween(first, 0, 1).size(), 3, ());
   TEST(tt.ShapeBetween(second, 0, 1).empty(), ());
+
+  b.ClearPatternShapes();
+  b.SetPatternShape(second, shape, {1, 2});
+  Timetable const again = b.Build();
+  TEST(again.ShapeBetween(first, 0, 1).empty(), ());
+  TEST_EQUAL(again.ShapeBetween(second, 0, 1).size(), 2, ());
 }
 
 UNIT_TEST(TimetableBuilder_TripsSortedAndStopVisits)

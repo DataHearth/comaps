@@ -434,4 +434,134 @@ UNIT_TEST(GtfsImporter_NewColumnsKeepTheDepartures)
   for (StopIdx stop = 0; stop < 3; ++stop)
     TEST(shown(after, stop) == shown(before, stop), (stop));
 }
+
+// Along the line of MiniFeed(), with a detour of about 100 m between B and C.
+std::string const kShapeHeader = "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n";
+std::vector<ms::LatLon> const kShapeFromB = {{43.605, 1.445}, {43.608, 1.446}, {43.61, 1.45}};
+
+Files FeedWithShape()
+{
+  auto files = MiniFeed();
+  files["trips.txt"] = "route_id,service_id,trip_id,trip_headsign,shape_id\nR1,WK,T1,,S1\n";
+  files["shapes.txt"] = kShapeHeader +
+                        "S1,43.600,1.440,1\nS1,43.6025,1.4425,2\nS1,43.605,1.445,3\n"
+                        "S1,43.608,1.446,4\nS1,43.610,1.450,5\n";
+  return files;
+}
+
+void TestShape(Timetable const & tt, PatternIdx pattern, uint32_t from, uint32_t to,
+               std::vector<ms::LatLon> const & expected)
+{
+  auto const points = tt.ShapeBetween(pattern, from, to);
+  TEST_EQUAL(points.size(), expected.size(), (points));
+  for (size_t i = 0; i < points.size(); ++i)
+    TEST(ms::AlmostEqualAbs(points[i], expected[i], 2e-6), (i, points));
+}
+
+UNIT_TEST(GtfsImporter_Shape)
+{
+  auto const tt = ImportOk(FeedWithShape());
+  TestShape(tt, 0, 0, 1, {{43.6, 1.44}, {43.605, 1.445}});
+  TestShape(tt, 0, 1, 2, kShapeFromB);
+}
+
+UNIT_TEST(GtfsImporter_ShapePointsInAnyOrder)
+{
+  auto files = FeedWithShape();
+  files["trips.txt"] += "R1,WK,T2,,S2\n";
+  files["stop_times.txt"] += "T2,09:00:00,09:00:00,B,1\nT2,09:05:00,09:05:00,C,2\n";
+  // The sequence decides, as a number and with gaps, whether the points of a shape are together or not.
+  std::vector<std::string> const s1 = {"S1,43.608,1.446,40\n", "S1,43.600,1.440,5\n", "S1,43.610,1.450,100\n",
+                                       "S1,43.605,1.445,30\n"};
+  std::vector<std::string> const s2 = {"S2,43.610,1.450,12\n", "S2,43.608,1.446,9\n", "S2,43.605,1.445,0\n"};
+  std::string const together = s1[0] + s1[1] + s1[2] + s1[3] + s2[0] + s2[1] + s2[2];
+  // The first points of S1 already make a shape, but not the right one.
+  std::string const mixed = s1[0] + s1[1] + s1[2] + s2[0] + s1[3] + s2[1] + s2[2];
+  for (auto const & lines : {together, mixed})
+  {
+    files["shapes.txt"] = kShapeHeader + lines;
+    auto const tt = ImportOk(files);
+    TestShape(tt, 0, 0, 1, {{43.6, 1.44}, {43.605, 1.445}});
+    TestShape(tt, 0, 1, 2, kShapeFromB);
+    TestShape(tt, 1, 0, 1, kShapeFromB);
+  }
+}
+
+UNIT_TEST(GtfsImporter_NoUsableShape)
+{
+  auto const good = FeedWithShape();
+  auto const testStraight = [](Files const & files)
+  {
+    auto const tt = ImportOk(files);
+    TEST_EQUAL(tt.TripsOf(0).size(), 1, ());
+    TEST(tt.ShapeBetween(0, 0, 2).empty(), ());
+  };
+
+  auto files = good;
+  files.erase("shapes.txt");
+  testStraight(files);
+
+  files = good;
+  files["trips.txt"] = "route_id,service_id,trip_id,trip_headsign,shape_id\nR1,WK,T1,,\n";
+  testStraight(files);
+
+  files["trips.txt"] = "route_id,service_id,trip_id,trip_headsign,shape_id\nR1,WK,T1,,S2\n";
+  testStraight(files);
+
+  files = good;
+  files["shapes.txt"] = "shape_id,shape_pt_lat,shape_pt_sequence\nS1,43.600,1\nS1,43.610,2\n";
+  testStraight(files);
+
+  // B is more than 500 m away.
+  files["shapes.txt"] = kShapeHeader + "S1,43.600,1.440,1\nS1,43.600,1.453,2\nS1,43.610,1.450,3\n";
+  testStraight(files);
+}
+
+UNIT_TEST(GtfsImporter_UnreadableShapePoints)
+{
+  auto files = FeedWithShape();
+  // All between two good points, except those without a sequence.
+  files["shapes.txt"] +=
+      "S1,,,4\nS1,143.61,1.45,4\nS1,43.61,181,4\nS1,43.61,1e300,4\nS1,nan,1.45,4\nS1,43.70,1.45,x\n"
+      "S1,43.70,1.45,-1\n";
+  TestShape(ImportOk(files), 0, 1, 2, kShapeFromB);
+}
+
+UNIT_TEST(GtfsImporter_FirstShapeOfAPatternStays)
+{
+  auto files = FeedWithShape();
+  // T1 names no shape, T2 and T3 two different ones; T0, which would name another, is never served.
+  files["trips.txt"] =
+      "route_id,service_id,trip_id,trip_headsign,shape_id\nR1,WK,T0,,S2\nR1,WK,T1,,\nR1,WK,T2,,S1\nR1,WK,T3,,S2\n";
+  files["stop_times.txt"] =
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+      "T1,08:00:00,08:00:00,A,1\nT1,08:05:00,08:05:00,B,2\nT1,08:12:00,08:12:00,C,3\n"
+      "T2,09:00:00,09:00:00,A,1\nT2,09:05:00,09:05:00,B,2\nT2,09:12:00,09:12:00,C,3\n"
+      "T3,10:00:00,10:00:00,A,1\nT3,10:05:00,10:05:00,B,2\nT3,10:12:00,10:12:00,C,3\n";
+  std::string const s2 = "S2,43.600,1.440,1\nS2,43.610,1.450,2\n";
+  std::string const s1 = files["shapes.txt"].substr(kShapeHeader.size());
+  for (auto const & lines : {s1 + s2, s2 + s1})
+  {
+    files["shapes.txt"] = kShapeHeader + lines;
+    auto const tt = ImportOk(files);
+    TEST_EQUAL(tt.PatternCount(), 1, ());
+    TestShape(tt, 0, 1, 2, kShapeFromB);
+  }
+}
+
+UNIT_TEST(GtfsImporter_ShapesWithUngroupedStopTimes)
+{
+  auto files = FeedWithShape();
+  files["trips.txt"] += "R1,WK,T2,,S2\n";
+  // Until the last line, T2 seems to call at A and C only, and its pattern comes first.
+  files["stop_times.txt"] =
+      "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+      "T2,09:00:00,09:00:00,A,1\nT2,09:05:00,09:05:00,C,2\n"
+      "T1,08:00:00,08:00:00,A,1\nT1,08:05:00,08:05:00,B,2\nT1,08:12:00,08:12:00,C,3\n"
+      "T2,09:12:00,09:12:00,B,3\n";
+  auto const tt = ImportOk(files);
+  TEST_EQUAL(tt.PatternCount(), 2, ());
+  TestShape(tt, 0, 1, 2, kShapeFromB);
+  TEST(tt.ShapeBetween(1, 0, 1).empty(), ());
+}
 }  // namespace gtfs_importer_tests

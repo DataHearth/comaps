@@ -147,6 +147,15 @@ void TimetableBuilder::SetPatternShape(PatternIdx pattern, std::vector<ms::LatLo
   std::ranges::copy(stopPoints, m_tt.m_stopShapePoint.begin() + m_tt.m_patternBegin[pattern]);
 }
 
+void TimetableBuilder::ClearPatternShapes()
+{
+  m_shapeIdx.clear();
+  m_tt.m_shapePoints.clear();
+  m_tt.m_shapeBegin = {0};
+  std::ranges::fill(m_tt.m_patternShape, kInvalidIdx);
+  std::ranges::fill(m_tt.m_stopShapePoint, 0);
+}
+
 Timetable TimetableBuilder::Build()
 {
   Timetable tt = std::move(m_tt);
