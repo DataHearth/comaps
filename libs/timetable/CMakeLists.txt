@@ -15,6 +15,9 @@ set(SRC
   http_fetcher.hpp
   import_report.cpp
   import_report.hpp
+  journey.hpp
+  journey_search.cpp
+  journey_search.hpp
   local_time.cpp
   local_time.hpp
   name_match.cpp
@@ -41,6 +44,8 @@ set(SRC
   siri_decoder.hpp
   stop_board.cpp
   stop_board.hpp
+  stop_links.cpp
+  stop_links.hpp
   stop_locator.cpp
   stop_locator.hpp
   timetable.cpp

@@ -6,6 +6,7 @@ set(SRC
   departures_tests.cpp
   gtfs_importer_tests.cpp
   gtfs_rt_decoder_tests.cpp
+  journey_search_tests.cpp
   local_time_tests.cpp
   name_match_tests.cpp
   netex_importer_tests.cpp
@@ -18,6 +19,7 @@ set(SRC
   realtime_tests.cpp
   siri_decoder_tests.cpp
   stop_board_tests.cpp
+  stop_links_tests.cpp
   stop_locator_tests.cpp
   timetable_builder_tests.cpp
   timetable_serdes_tests.cpp
