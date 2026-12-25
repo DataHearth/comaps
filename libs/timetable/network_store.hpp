@@ -51,6 +51,8 @@ struct InstalledNetwork
   uint64_t m_lastCheckSec = 0;
   // Given by the user; survives updates. Empty when the network keeps the name of its feed.
   std::string m_userName;
+  // Of the installed timetable file.
+  uint32_t m_formatVersion = 1;
 
   std::string const & DisplayName() const { return m_userName.empty() ? m_info.m_name : m_userName; }
 };
@@ -95,7 +97,8 @@ public:
   InstallResult Install(NetworkInfo const & info, uint64_t nowSec);
   // Network outside the directory: id "custom-" + hex CRC32 of the address, name = AgencyName() of the feed.
   InstallResult AddCustom(std::string const & gtfsUrl, uint64_t nowSec);
-  // Probes; UpToDate when the signature is known and unchanged; reinstalls otherwise.
+  // Probes; UpToDate when the signature is known and unchanged and the installed file has the current format;
+  // reinstalls otherwise.
   InstallResult Update(std::string_view id, uint64_t nowSec);
   bool Remove(std::string_view id);
   // An empty or blank |name| gives the network back the name of its feed.

@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace timetable
@@ -14,6 +15,10 @@ struct StopTime
   StopIdx m_stop;
   uint32_t m_arrivalSec, m_departureSec;
   bool m_noPickup;
+  bool m_noDropOff = false;
+  bool m_phonePickup = false;
+  bool m_phoneDropOff = false;
+  bool m_approximate = false;
 };
 
 class TimetableBuilder
@@ -25,9 +30,15 @@ public:
   ServiceIdx AddService(std::string const & id);
   void AddServiceDate(ServiceIdx service, Date date);
   void RemoveServiceDate(ServiceIdx service, Date date);
-  // |stopTimes| is in visiting order and holds at least two stops.
-  void AddTrip(std::string id, std::string headsign, RouteIdx route, ServiceIdx service,
-               std::vector<StopTime> const & stopTimes);
+  // |stopTimes| is in visiting order and holds at least two stops. The result stays valid in the built timetable.
+  PatternIdx AddTrip(std::string id, std::string headsign, RouteIdx route, ServiceIdx service,
+                     std::vector<StopTime> const & stopTimes);
+  // The last time given for a pair of stops wins.
+  void AddTransfer(StopIdx from, StopIdx to, uint32_t minSec);
+  // |stopPoints|: index in |points| of each stop of the pattern, not decreasing. The first shape of a pattern stays.
+  // A shape that breaks this rule or leaves the world is ignored.
+  void SetPatternShape(PatternIdx pattern, std::vector<ms::LatLon> const & points,
+                       std::vector<uint32_t> const & stopPoints);
   // Sorts and indexes, and sets ValidFrom/ValidTo to the first and last days that run at least 10 % of the median
   // number of trips of the days with service. Service calendars are clipped to that period.
   Timetable Build();
@@ -37,6 +48,8 @@ private:
   std::map<std::vector<PatternStop>, PatternIdx> m_patternIdx;
   std::map<std::vector<ProfileStep>, ProfileIdx> m_profileIdx;
   std::map<std::string, uint32_t, std::less<>> m_headsignIdx;
+  std::map<std::pair<StopIdx, StopIdx>, uint32_t> m_transfers;
+  std::map<std::vector<Timetable::ShapePoint>, uint32_t> m_shapeIdx;
   // Parallel to m_tt.m_trips, in the order of AddTrip.
   std::vector<std::string> m_tripIds;
   struct ServiceDays

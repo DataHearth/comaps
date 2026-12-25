@@ -3,7 +3,9 @@
 #include "timetable/departures.hpp"
 #include "timetable/timetable_builder.hpp"
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 namespace timetable_builder_tests
 {
@@ -35,6 +37,70 @@ UNIT_TEST(TimetableBuilder_DeduplicatesPatternsAndProfiles)
   TEST_EQUAL(tt.TripsOf(0)[0].m_profile, tt.TripsOf(0)[2].m_profile, ());
   TEST_EQUAL(tt.DepartureSec(tt.TripsOf(0)[1], 1), 29400 + 150, ());
   TEST_EQUAL(tt.DepartureSec(tt.TripsOf(0)[1], 2), 29400 + 400, ());
+}
+
+UNIT_TEST(TimetableBuilder_MarksSeparatePatternsAndProfiles)
+{
+  auto b = MakeTwoLineNetwork();
+  StopTime const first{0, 28800, 28800, false};
+  StopTime const last{3, 29200, 29200, false};
+  auto const add = [&](StopTime const & from, StopTime const & to) { return b.AddTrip("t", "S3", 0, 0, {from, to}); };
+  auto noDropOff = last, phonePickup = first, phoneDropOff = last, approximate = last;
+  noDropOff.m_noDropOff = true;
+  phonePickup.m_phonePickup = true;
+  phoneDropOff.m_phoneDropOff = true;
+  approximate.m_approximate = true;
+
+  TEST_EQUAL(add(first, last), 0, ());
+  TEST_EQUAL(add(first, noDropOff), 1, ());
+  TEST_EQUAL(add(phonePickup, last), 2, ());
+  TEST_EQUAL(add(first, phoneDropOff), 3, ());
+  TEST_EQUAL(add(first, approximate), 0, ());
+  TEST_EQUAL(add(first, noDropOff), 1, ());
+
+  Timetable const tt = b.Build();
+  TEST_EQUAL(tt.PatternCount(), 4, ());
+  TEST_EQUAL(tt.ProfileCount(), 2, ());
+  TEST(tt.Pattern(1)[1].m_noDropOff, ());
+  TEST(tt.Pattern(2)[0].m_phonePickup, ());
+  TEST(tt.Pattern(3)[1].m_phoneDropOff, ());
+  TEST(tt.Profile(tt.TripsOf(0)[1].m_profile)[1].m_approximate, ());
+}
+
+UNIT_TEST(TimetableBuilder_TransfersSorted)
+{
+  auto b = MakeTwoLineNetwork();
+  b.AddTransfer(2, 1, 60);
+  b.AddTransfer(0, 3, 180);
+  b.AddTransfer(2, 0, kForbiddenTransfer);
+  b.AddTransfer(0, 0, 120);
+  b.AddTransfer(2, 1, 90);
+  Timetable const tt = b.Build();
+  std::vector<PublishedTransfer> const expected = {{0, 0, 120}, {0, 3, 180}, {2, 0, kForbiddenTransfer}, {2, 1, 90}};
+  TEST(std::ranges::equal(tt.Transfers(), expected), ());
+}
+
+UNIT_TEST(TimetableBuilder_PatternShape)
+{
+  auto b = MakeTwoLineNetwork();
+  auto const add = [&](StopIdx to)
+  { return b.AddTrip("t", "", 0, 0, {{0, 28800, 28800, false}, {to, 29200, 29200, false}}); };
+  std::vector<ms::LatLon> const shape = {{43.60, 1.44}, {43.61, 1.45}, {43.62, 1.46}};
+
+  auto const first = add(1);
+  b.SetPatternShape(first, shape, {0, 2});
+  b.SetPatternShape(first, shape, {0, 1});
+  auto const second = add(2);
+  // Written as they are, these would make the whole file unreadable.
+  b.SetPatternShape(second, {{43.60, 1.44}, {143.61, 1.45}}, {0, 1});
+  b.SetPatternShape(second, {{43.60, 1.44}, {43.61, -1e300}}, {0, 1});
+  b.SetPatternShape(second, shape, {0, 3});
+  b.SetPatternShape(second, shape, {2, 1});
+  b.SetPatternShape(second, shape, {0, 1, 2});
+
+  Timetable const tt = b.Build();
+  TEST_EQUAL(tt.ShapeBetween(first, 0, 1).size(), 3, ());
+  TEST(tt.ShapeBetween(second, 0, 1).empty(), ());
 }
 
 UNIT_TEST(TimetableBuilder_TripsSortedAndStopVisits)

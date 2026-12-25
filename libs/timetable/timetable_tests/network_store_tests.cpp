@@ -455,6 +455,41 @@ UNIT_TEST(NetworkStore_UpdateUsesSignature)
   TEST_EQUAL(store.Update("absent", 600).m_status, InstallStatus::NotInstalled, ());
 }
 
+UNIT_TEST(NetworkStore_ReimportsAnOlderFormat)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  fetcher.m_remotes[kUrl] = {ws.Zip("v1", Feed("20261225")), "etag:1"};
+  TEST(Platform::MkDirRecursively(ws.Dir()), ());
+  WriteAll(ws.StorePath("installed.json"),
+           R"({"version":1,"networks":[{"id":"a","name":"A","format":"gtfs","url":"https://example.org/a.zip",)"
+           R"("maps":["HG"],"custom":false,"signature":"etag:1","user_name":"Tempo",)"
+           R"("valid_from":"20260101","valid_to":"20261231","installed_at":100,"last_check":100}]})");
+
+  NetworkStore store(ws.Dir(), fetcher);
+  TEST(store.Find("a") != nullptr, ());
+  TEST_EQUAL(store.Find("a")->m_formatVersion, 1, ());
+
+  fetcher.m_downloadFails = true;
+  TEST_EQUAL(store.Update("a", 200).m_status, InstallStatus::DownloadFailed, ());
+  TEST_EQUAL(store.Find("a")->m_formatVersion, 1, ());
+
+  fetcher.m_downloadFails = false;
+  fetcher.m_downloads = 0;
+  TEST_EQUAL(store.Update("a", 300).m_status, InstallStatus::Ok, ());
+  TEST_EQUAL(fetcher.m_downloads, 1, ());
+  TEST_EQUAL(store.Find("a")->m_formatVersion, kTimetableFormatVersion, ());
+  TEST_EQUAL(store.Find("a")->DisplayName(), "Tempo", ());
+  Timetable tt;
+  TEST_EQUAL(LoadFromFile(store.TimetablePath("a"), tt), LoadStatus::Ok, ());
+
+  TEST_EQUAL(store.Update("a", 400).m_status, InstallStatus::UpToDate, ());
+  NetworkStore reloaded(ws.Dir(), fetcher);
+  TEST_EQUAL(reloaded.Find("a")->m_formatVersion, kTimetableFormatVersion, ());
+  TEST_EQUAL(reloaded.Update("a", 500).m_status, InstallStatus::UpToDate, ());
+  TEST_EQUAL(fetcher.m_downloads, 1, ());
+}
+
 UNIT_TEST(NetworkStore_MissingRemoteFileIsNotAConnectionFailure)
 {
   Workspace ws;

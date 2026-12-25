@@ -7,7 +7,7 @@
 
 namespace timetable
 {
-inline constexpr uint32_t kTimetableFormatVersion = 1;
+inline constexpr uint32_t kTimetableFormatVersion = 2;
 
 void Serialize(Timetable const & tt, Writer & writer);
 
@@ -21,6 +21,7 @@ enum class LoadStatus
 
 std::string DebugPrint(LoadStatus status);
 
+// Also reads version 1, which had none of the drop-off and phone marks, approximate times, transfers and shapes.
 LoadStatus Deserialize(Reader const & reader, Timetable & out);
 
 // Closing a file only hands its data to the OS: without a sync, a power cut after renaming it can leave an empty

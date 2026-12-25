@@ -48,6 +48,11 @@ void Timetable::Finish()
   m_headsigns.shrink_to_fit();
   m_serviceCalendar.shrink_to_fit();
   m_calendarBits.shrink_to_fit();
+  m_transfers.shrink_to_fit();
+  m_shapePoints.shrink_to_fit();
+  m_shapeBegin.shrink_to_fit();
+  m_patternShape.shrink_to_fit();
+  m_stopShapePoint.shrink_to_fit();
 
   m_tripBegin.assign(PatternCount() + 1, 0);
   for (auto const & trip : m_trips)
@@ -120,5 +125,29 @@ uint32_t Timetable::DepartureSec(Trip const & trip, uint32_t pos) const
   for (uint32_t i = 0; i <= pos; ++i)
     sec += profile[i].m_travelSec + profile[i].m_dwellSec;
   return sec;
+}
+
+bool Timetable::IsInWorld(int64_t lat, int64_t lon)
+{
+  // No std::abs: it leaves the lowest integer negative, which llround may return for a huge or NaN coordinate.
+  return lat >= -90'000'000 && lat <= 90'000'000 && lon >= -180'000'000 && lon <= 180'000'000;
+}
+
+std::vector<ms::LatLon> Timetable::ShapeBetween(PatternIdx pattern, uint32_t fromPos, uint32_t toPos) const
+{
+  ASSERT_LESS_OR_EQUAL(fromPos, toPos, ());
+  ASSERT_LESS(toPos, Pattern(pattern).size(), ());
+  uint32_t const shape = m_patternShape[pattern];
+  if (shape == kInvalidIdx)
+    return {};
+
+  uint32_t const firstStop = m_patternBegin[pattern];
+  uint32_t const first = m_shapeBegin[shape] + m_stopShapePoint[firstStop + fromPos];
+  uint32_t const last = m_shapeBegin[shape] + m_stopShapePoint[firstStop + toPos];
+  std::vector<ms::LatLon> points;
+  points.reserve(last - first + 1);
+  for (uint32_t i = first; i <= last; ++i)
+    points.emplace_back(m_shapePoints[i].m_lat / kShapeUnitsPerDegree, m_shapePoints[i].m_lon / kShapeUnitsPerDegree);
+  return points;
 }
 }  // namespace timetable

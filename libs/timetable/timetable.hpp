@@ -48,6 +48,10 @@ struct PatternStop
 {
   StopIdx m_stop;
   bool m_noPickup;
+  bool m_noDropOff = false;
+  // The passenger must book by phone.
+  bool m_phonePickup = false;
+  bool m_phoneDropOff = false;
   auto operator<=>(PatternStop const &) const = default;
 };
 
@@ -55,6 +59,8 @@ struct PatternStop
 struct ProfileStep
 {
   uint32_t m_travelSec, m_dwellSec;
+  // The operator did not publish the times of this stop.
+  bool m_approximate = false;
   auto operator<=>(ProfileStep const &) const = default;
 };
 
@@ -74,6 +80,16 @@ struct StopVisit
 {
   PatternIdx m_pattern;
   uint32_t m_pos;
+};
+
+// Minimum time of a transfer that the operator forbids.
+inline constexpr uint32_t kForbiddenTransfer = std::numeric_limits<uint32_t>::max();
+
+struct PublishedTransfer
+{
+  StopIdx m_from, m_to;
+  uint32_t m_minSec;
+  auto operator<=>(PublishedTransfer const &) const = default;
 };
 
 class Timetable
@@ -106,6 +122,10 @@ public:
   bool IsActive(ServiceIdx service, Date date) const;
   // Departure time of |trip| at position |pos| of its pattern, in seconds of the service day.
   uint32_t DepartureSec(Trip const & trip, uint32_t pos) const;
+  // Sorted by (from, to), at most one per pair.
+  std::span<PublishedTransfer const> Transfers() const { return m_transfers; }
+  // The path of |pattern| from its stop at |fromPos| to the one at |toPos|, |fromPos| <= |toPos|. Empty: no shape.
+  std::vector<ms::LatLon> ShapeBetween(PatternIdx pattern, uint32_t fromPos, uint32_t toPos) const;
 
 private:
   friend class TimetableBuilder;
@@ -113,6 +133,15 @@ private:
   friend LoadStatus Deserialize(Reader const & reader, Timetable & out);
 
   void AddStop(Stop const & stop);
+
+  static constexpr double kShapeUnitsPerDegree = 1e6;
+  struct ShapePoint
+  {
+    int32_t m_lat, m_lon;
+    auto operator<=>(ShapePoint const &) const = default;
+  };
+  // In shape units.
+  static bool IsInWorld(int64_t lat, int64_t lon);
 
   using CalendarIndex = std::map<std::vector<uint64_t>, uint32_t>;
 
@@ -151,5 +180,13 @@ private:
   // m_calendarBits[c * CalendarWords() ..], one bit per day since m_validFrom.
   std::vector<uint32_t> m_serviceCalendar;
   std::vector<uint64_t> m_calendarBits;
+  std::vector<PublishedTransfer> m_transfers;
+  // Shape s is m_shapePoints[m_shapeBegin[s] .. m_shapeBegin[s + 1]). Patterns may share it.
+  std::vector<ShapePoint> m_shapePoints;
+  std::vector<uint32_t> m_shapeBegin{0};
+  // One per pattern, kInvalidIdx without shape.
+  std::vector<uint32_t> m_patternShape;
+  // Parallel to m_patternStops: index of the stop in the shape of its pattern, 0 without shape.
+  std::vector<uint32_t> m_stopShapePoint;
 };
 }  // namespace timetable

@@ -693,11 +693,11 @@ public:
     {
       std::vector<StopTime> stopTimes;
       uint32_t sec = startsSec[Below(static_cast<uint32_t>(startsSec.size()))] + 60 * Below(180);
-      for (auto const & [stop, noPickup] : lines[Below(static_cast<uint32_t>(lines.size()))])
+      for (auto const & ps : lines[Below(static_cast<uint32_t>(lines.size()))])
       {
         uint32_t const arrivalSec = sec + 60 * (1 + Below(10));
         sec = arrivalSec + 30 * Below(3);
-        stopTimes.push_back({stop, arrivalSec, sec, noPickup});
+        stopTimes.push_back({ps.m_stop, arrivalSec, sec, ps.m_noPickup});
       }
       b.AddTrip(std::to_string(trip), "", 0, 0, stopTimes);
     }

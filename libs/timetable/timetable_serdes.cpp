@@ -17,9 +17,11 @@
 #include <cerrno>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <map>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include <fcntl.h>
@@ -38,6 +40,13 @@ namespace
 char constexpr kMagic[4] = {'C', 'M', 'T', 'T'};
 size_t constexpr kHeaderSize = sizeof(kMagic) + sizeof(uint32_t);
 size_t constexpr kCrcSize = sizeof(uint32_t);
+uint32_t constexpr kOldestReadableVersion = 1;
+
+// Marks of a pattern stop. Version 1 only has the first one.
+uint32_t constexpr kNoPickup = 1 << 0;
+uint32_t constexpr kNoDropOff = 1 << 1;
+uint32_t constexpr kPhonePickup = 1 << 2;
+uint32_t constexpr kPhoneDropOff = 1 << 3;
 
 DECLARE_EXCEPTION(InconsistentException, RootException);
 
@@ -181,7 +190,8 @@ void Serialize(Timetable const & tt, Writer & writer)
     for (auto const & ps : pattern)
     {
       WriteVarUint(w, ps.m_stop);
-      WriteVarUint(w, ps.m_noPickup ? 1u : 0u);
+      WriteVarUint(w, (ps.m_noPickup ? kNoPickup : 0) | (ps.m_noDropOff ? kNoDropOff : 0) |
+                          (ps.m_phonePickup ? kPhonePickup : 0) | (ps.m_phoneDropOff ? kPhoneDropOff : 0));
     }
   }
 
@@ -193,7 +203,7 @@ void Serialize(Timetable const & tt, Writer & writer)
     for (auto const & step : profile)
     {
       WriteVarUint(w, step.m_travelSec);
-      WriteVarUint(w, step.m_dwellSec);
+      WriteVarUint(w, uint64_t{step.m_dwellSec} << 1 | (step.m_approximate ? 1 : 0));
     }
   }
 
@@ -228,6 +238,45 @@ void Serialize(Timetable const & tt, Writer & writer)
     }
   }
 
+  WriteVarUint(w, tt.m_transfers.size());
+  StopIdx prevFrom = 0;
+  for (auto const & transfer : tt.m_transfers)
+  {
+    WriteVarUint(w, transfer.m_from - prevFrom);
+    prevFrom = transfer.m_from;
+    WriteVarUint(w, transfer.m_to);
+    // kForbiddenTransfer wraps to 0.
+    WriteVarUint(w, transfer.m_minSec + 1);
+  }
+
+  size_t const shapeCount = tt.m_shapeBegin.size() - 1;
+  WriteVarUint(w, shapeCount);
+  for (size_t s = 0; s < shapeCount; ++s)
+  {
+    WriteVarUint(w, tt.m_shapeBegin[s + 1] - tt.m_shapeBegin[s]);
+    Timetable::ShapePoint prev{};
+    for (uint32_t i = tt.m_shapeBegin[s]; i < tt.m_shapeBegin[s + 1]; ++i)
+    {
+      auto const & point = tt.m_shapePoints[i];
+      WriteVarInt(w, point.m_lat - prev.m_lat);
+      WriteVarInt(w, point.m_lon - prev.m_lon);
+      prev = point;
+    }
+  }
+  for (PatternIdx p = 0; p < tt.PatternCount(); ++p)
+  {
+    // kInvalidIdx wraps to 0.
+    WriteVarUint(w, tt.m_patternShape[p] + 1);
+    if (tt.m_patternShape[p] == kInvalidIdx)
+      continue;
+    uint32_t prevPoint = 0;
+    for (uint32_t i = tt.m_patternBegin[p]; i < tt.m_patternBegin[p + 1]; ++i)
+    {
+      WriteVarUint(w, tt.m_stopShapePoint[i] - prevPoint);
+      prevPoint = tt.m_stopShapePoint[i];
+    }
+  }
+
   WriteToSink(w, Crc(body, body.size()));
   writer.Write(body.data(), body.size());
 }
@@ -247,7 +296,8 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
     return LoadStatus::Corrupted;
   uint32_t version;
   std::memcpy(&version, bytes.data() + sizeof(kMagic), sizeof(version));
-  if (SwapIfBigEndianMacroBased(version) != kTimetableFormatVersion)
+  version = SwapIfBigEndianMacroBased(version);
+  if (version < kOldestReadableVersion || version > kTimetableFormatVersion)
     return LoadStatus::UnsupportedVersion;
   if (size < kHeaderSize + kCrcSize)
     return LoadStatus::Corrupted;
@@ -307,7 +357,11 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
         PatternStop ps;
         ps.m_stop = ReadVarUint<uint32_t>(src);
         Check(ps.m_stop < tt.StopCount(), "pattern stop");
-        ps.m_noPickup = ReadVarUint<uint32_t>(src) != 0;
+        uint32_t const marks = ReadVarUint<uint32_t>(src);
+        ps.m_noPickup = marks & kNoPickup;
+        ps.m_noDropOff = marks & kNoDropOff;
+        ps.m_phonePickup = marks & kPhonePickup;
+        ps.m_phoneDropOff = marks & kPhoneDropOff;
         tt.m_patternStops.push_back(ps);
       }
       tt.m_patternBegin.push_back(static_cast<uint32_t>(tt.m_patternStops.size()));
@@ -319,7 +373,14 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
       {
         ProfileStep step;
         step.m_travelSec = ReadVarUint<uint32_t>(src);
-        step.m_dwellSec = ReadVarUint<uint32_t>(src);
+        uint64_t dwell = ReadVarUint<uint64_t>(src);
+        if (version >= 2)
+        {
+          step.m_approximate = dwell & 1;
+          dwell >>= 1;
+        }
+        Check(dwell <= std::numeric_limits<uint32_t>::max(), "dwell time");
+        step.m_dwellSec = static_cast<uint32_t>(dwell);
         tt.m_profileSteps.push_back(step);
       }
       tt.m_profileBegin.push_back(static_cast<uint32_t>(tt.m_profileSteps.size()));
@@ -366,6 +427,57 @@ LoadStatus Deserialize(Reader const & reader, Timetable & out)
         start += ReadVarUint<uint32_t>(src);
         trip.m_startSec = start;
         tt.m_trips.push_back(trip);
+      }
+    }
+
+    tt.m_patternShape.assign(tt.PatternCount(), kInvalidIdx);
+    tt.m_stopShapePoint.assign(tt.m_patternStops.size(), 0);
+    if (version >= 2)
+    {
+      StopIdx from = 0;
+      for (auto n = ReadCount(src); n > 0; --n)
+      {
+        PublishedTransfer transfer;
+        from += ReadVarUint<uint32_t>(src);
+        transfer.m_from = from;
+        transfer.m_to = ReadVarUint<uint32_t>(src);
+        transfer.m_minSec = ReadVarUint<uint32_t>(src) - 1;
+        Check(transfer.m_from < tt.StopCount() && transfer.m_to < tt.StopCount(), "transfer stop");
+        Check(tt.m_transfers.empty() || std::tie(tt.m_transfers.back().m_from, tt.m_transfers.back().m_to) <
+                                            std::tie(transfer.m_from, transfer.m_to),
+              "transfer order");
+        tt.m_transfers.push_back(transfer);
+      }
+
+      for (auto n = ReadCount(src); n > 0; --n)
+      {
+        int64_t lat = 0, lon = 0;
+        for (auto m = ReadCount(src); m > 0; --m)
+        {
+          lat += ReadVarInt<int32_t>(src);
+          lon += ReadVarInt<int32_t>(src);
+          Check(Timetable::IsInWorld(lat, lon), "shape point");
+          tt.m_shapePoints.push_back({static_cast<int32_t>(lat), static_cast<int32_t>(lon)});
+        }
+        tt.m_shapeBegin.push_back(static_cast<uint32_t>(tt.m_shapePoints.size()));
+      }
+
+      for (PatternIdx p = 0; p < tt.PatternCount(); ++p)
+      {
+        uint32_t const shape = ReadVarUint<uint32_t>(src) - 1;
+        if (shape == kInvalidIdx)
+          continue;
+        Check(shape < tt.m_shapeBegin.size() - 1, "pattern shape");
+        tt.m_patternShape[p] = shape;
+        uint32_t const shapeSize = tt.m_shapeBegin[shape + 1] - tt.m_shapeBegin[shape];
+        // 64 bits: a 32-bit sum could wrap, and the points go backwards.
+        uint64_t point = 0;
+        for (uint32_t i = tt.m_patternBegin[p]; i < tt.m_patternBegin[p + 1]; ++i)
+        {
+          point += ReadVarUint<uint32_t>(src);
+          Check(point < shapeSize, "stop point");
+          tt.m_stopShapePoint[i] = static_cast<uint32_t>(point);
+        }
       }
     }
 

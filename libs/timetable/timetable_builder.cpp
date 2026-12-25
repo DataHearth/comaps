@@ -3,6 +3,7 @@
 #include "base/assert.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <limits>
 #include <numeric>
@@ -66,8 +67,8 @@ void TimetableBuilder::RemoveServiceDate(ServiceIdx service, Date date)
     s.m_active[offset] = false;
 }
 
-void TimetableBuilder::AddTrip(std::string id, std::string headsign, RouteIdx route, ServiceIdx service,
-                               std::vector<StopTime> const & stopTimes)
+PatternIdx TimetableBuilder::AddTrip(std::string id, std::string headsign, RouteIdx route, ServiceIdx service,
+                                     std::vector<StopTime> const & stopTimes)
 {
   CHECK_GREATER_OR_EQUAL(stopTimes.size(), 2, (id));
 
@@ -78,8 +79,8 @@ void TimetableBuilder::AddTrip(std::string id, std::string headsign, RouteIdx ro
   uint32_t prevDeparture = stopTimes[0].m_arrivalSec;
   for (auto const & st : stopTimes)
   {
-    pattern.push_back({st.m_stop, st.m_noPickup});
-    profile.push_back({st.m_arrivalSec - prevDeparture, st.m_departureSec - st.m_arrivalSec});
+    pattern.push_back({st.m_stop, st.m_noPickup, st.m_noDropOff, st.m_phonePickup, st.m_phoneDropOff});
+    profile.push_back({st.m_arrivalSec - prevDeparture, st.m_departureSec - st.m_arrivalSec, st.m_approximate});
     prevDeparture = st.m_departureSec;
   }
 
@@ -88,6 +89,8 @@ void TimetableBuilder::AddTrip(std::string id, std::string headsign, RouteIdx ro
   {
     m_tt.m_patternStops.insert(m_tt.m_patternStops.end(), pattern.begin(), pattern.end());
     m_tt.m_patternBegin.push_back(static_cast<uint32_t>(m_tt.m_patternStops.size()));
+    m_tt.m_patternShape.push_back(kInvalidIdx);
+    m_tt.m_stopShapePoint.resize(m_tt.m_patternStops.size(), 0);
   }
   auto const profileIdx = m_profileIdx.try_emplace(profile, static_cast<ProfileIdx>(m_tt.ProfileCount()));
   if (profileIdx.second)
@@ -102,6 +105,46 @@ void TimetableBuilder::AddTrip(std::string id, std::string headsign, RouteIdx ro
   m_tt.m_trips.push_back({patternIdx.first->second, profileIdx.first->second, stopTimes[0].m_arrivalSec, service, route,
                           headsignIdx.first->second});
   m_tripIds.push_back(std::move(id));
+  return patternIdx.first->second;
+}
+
+void TimetableBuilder::AddTransfer(StopIdx from, StopIdx to, uint32_t minSec)
+{
+  m_transfers[{from, to}] = minSec;
+}
+
+void TimetableBuilder::SetPatternShape(PatternIdx pattern, std::vector<ms::LatLon> const & points,
+                                       std::vector<uint32_t> const & stopPoints)
+{
+  if (m_tt.m_patternShape[pattern] != kInvalidIdx)
+    return;
+  if (stopPoints.size() != m_tt.Pattern(pattern).size() || !std::ranges::is_sorted(stopPoints) ||
+      stopPoints.back() >= points.size())
+  {
+    return;
+  }
+
+  std::vector<Timetable::ShapePoint> shape;
+  shape.reserve(points.size());
+  for (auto const & p : points)
+  {
+    // Checked as integers: the build has -ffast-math, where a comparison with NaN may go either way.
+    int64_t const lat = std::llround(p.m_lat * Timetable::kShapeUnitsPerDegree);
+    int64_t const lon = std::llround(p.m_lon * Timetable::kShapeUnitsPerDegree);
+    if (!Timetable::IsInWorld(lat, lon))
+      return;
+    shape.push_back({static_cast<int32_t>(lat), static_cast<int32_t>(lon)});
+  }
+
+  auto const shapeCount = static_cast<uint32_t>(m_tt.m_shapeBegin.size() - 1);
+  auto const [it, added] = m_shapeIdx.try_emplace(std::move(shape), shapeCount);
+  if (added)
+  {
+    m_tt.m_shapePoints.insert(m_tt.m_shapePoints.end(), it->first.begin(), it->first.end());
+    m_tt.m_shapeBegin.push_back(static_cast<uint32_t>(m_tt.m_shapePoints.size()));
+  }
+  m_tt.m_patternShape[pattern] = it->second;
+  std::ranges::copy(stopPoints, m_tt.m_stopShapePoint.begin() + m_tt.m_patternBegin[pattern]);
 }
 
 Timetable TimetableBuilder::Build()
@@ -181,6 +224,10 @@ Timetable TimetableBuilder::Build()
     }
     tt.AddServiceCalendar(std::move(words), calendars);
   }
+
+  tt.m_transfers.reserve(m_transfers.size());
+  for (auto const & [stops, minSec] : m_transfers)
+    tt.m_transfers.push_back({stops.first, stops.second, minSec});
 
   tt.Finish();
   return tt;

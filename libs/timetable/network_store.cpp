@@ -169,6 +169,7 @@ base::JSONPtr ToJson(InstalledNetwork const & network)
   ToJSONObject(*obj, "valid_to", FormatDate(network.m_validTo));
   ToJSONObject(*obj, "installed_at", network.m_installedAtSec);
   ToJSONObject(*obj, "last_check", network.m_lastCheckSec);
+  ToJSONObject(*obj, "format_version", network.m_formatVersion);
   if (!network.m_userName.empty())
     ToJSONObject(*obj, "user_name", network.m_userName);
   return obj;
@@ -192,6 +193,7 @@ InstalledNetwork FromJsonObject(json_t const * obj)
   FromJSONObjectOptionalField(obj, "installed_at", network.m_installedAtSec);
   FromJSONObjectOptionalField(obj, "last_check", network.m_lastCheckSec);
   FromJSONObjectOptionalField(obj, "user_name", network.m_userName);
+  network.m_formatVersion = FromJSONObjectOptional<uint32_t>(obj, "format_version").value_or(1);
 
   std::string date;
   FromJSONObjectOptionalField(obj, "valid_from", date);
@@ -341,8 +343,11 @@ InstallResult NetworkStore::Update(std::string_view id, uint64_t nowSec)
     return result;
   }
 
-  if (probe.m_signature.empty() || probe.m_signature != network->m_signature)
+  if (probe.m_signature.empty() || probe.m_signature != network->m_signature ||
+      network->m_formatVersion != kTimetableFormatVersion)
+  {
     return Fetch(network->m_info, network->m_custom, nowSec);
+  }
 
   auto networks = m_installed;
   std::find_if(networks.begin(), networks.end(), [&](auto const & n) { return n.m_info.m_id == id; })->m_lastCheckSec =
@@ -433,8 +438,8 @@ InstallResult NetworkStore::Fetch(NetworkInfo info, bool custom, uint64_t nowSec
   bool const wasInstalled = it != networks.end();
   if (!wasInstalled)
     it = networks.insert(networks.end(), InstalledNetwork{});
-  *it = {std::move(info), custom, fetched.m_signature,      tt.ValidFrom(), tt.ValidTo(),
-         nowSec,          nowSec, std::move(it->m_userName)};
+  *it = {std::move(info), custom, fetched.m_signature,       tt.ValidFrom(),         tt.ValidTo(),
+         nowSec,          nowSec, std::move(it->m_userName), kTimetableFormatVersion};
 
   // The timetable goes first so that the manifest never lists a missing timetable.
   std::string const ttPath = TimetablePath(result.m_id);
