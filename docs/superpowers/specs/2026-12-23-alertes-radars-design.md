@@ -119,6 +119,12 @@ fonde donc sur la forme de la route :
 - Un radar est « entre les deux » quand il se trouve entre les deux chaussées.
   La carte ne le rattache aujourd'hui qu'à la plus proche ; l'app ajoute l'autre
   à partir de la position du point radar affiché sur la carte.
+- La chaussée opposée doit être la première route parallèle de l'autre côté du
+  radar. Si une autre route passe entre les deux, elle n'est pas ajoutée : le
+  radar d'une autoroute ne sonne pas sur celle d'à côté.
+- Si la chaussée opposée a déjà son propre radar à moins de 50 m, l'autre n'y est
+  pas ajouté : le conducteur entendrait deux radars, avec la limite de l'autre
+  sens.
 - Une quatre voies sans séparation est dessinée comme une route à double sens.
   Elle est donc annoncée dans les deux sens, par prudence.
 
