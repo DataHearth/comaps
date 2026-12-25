@@ -148,6 +148,29 @@ UNIT_TEST(FollowingInfoDropsSpeedCameraAtFinish)
   TEST(!info.m_speedCamera, ());
 }
 
+UNIT_TEST(SpeedCameraIsAnnouncedBeforeTurn)
+{
+  RoutingSession session;
+  session.Init(nullptr /* pointCheckCallback */);
+  session.SetRoutingSettings(GetRoutingSettings(VehicleType::Car));
+  session.SetLocaleWithJsonForTesting(
+      R"({"in_100_meters": "100", "in_400_meters": "400", "speed_camera": "camera", "destination": "finish"})", "en");
+  session.EnableTurnNotifications(true);
+  session.SetTurnNotificationsUnits(measurement_utils::Units::Metric);
+  session.GetSpeedCamManager().SetMode(SpeedCameraManagerMode::Always);
+  session.AssignRouteForTesting(MakeCameraRoute({0, 0.005}, {{1, {{0.4, 80}}}}), RouterResultCode::NoError);
+
+  location::GpsInfo gps;
+  gps.m_horizontalAccuracy = 2;
+  gps.m_longitude = 0.001;
+  gps.m_speed = measurement_utils::KmphToMps(50);
+  TEST_EQUAL(session.OnLocationPositionChanged(gps), SessionState::OnRoute, ());
+
+  vector<string> notifications;
+  session.GenerateNotifications(notifications, false /* announceStreets */);
+  TEST_EQUAL(notifications, vector<string>({"100, camera", "400 finish"}), ());
+}
+
 // Simple router. It returns route given to him on creation.
 class DummyRouter : public IRouter
 {

@@ -613,7 +613,11 @@ void RoutingSession::GenerateNotifications(std::vector<std::string> & notificati
     m_turnNotificationsMgr.GenerateTurnNotifications(turns, notifications, nextStreetInfo);
   }
 
-  m_speedCameraManager.GenerateNotifications(notifications);
+  // Warnings about cameras go first: after another message, the distance in them would be wrong. Messages about turns
+  // start early enough to wait.
+  std::vector<std::string> cameraNotifications;
+  m_speedCameraManager.GenerateNotifications(cameraNotifications);
+  notifications.insert(notifications.begin(), cameraNotifications.begin(), cameraNotifications.end());
 }
 
 void RoutingSession::SetAutoReroute(bool autoReroute)
