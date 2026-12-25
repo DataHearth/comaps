@@ -43,7 +43,7 @@ public class SpeedCameraWarner
         location.hasSpeed() ? location.getSpeed() : -1, location.hasBearing() ? location.getBearing() : -1);
     TtsPlayer.INSTANCE.playTurnNotifications(warnings.voice);
     if (warnings.beep)
-      mPlayer.playback(R.raw.speed_cams_beep);
+      mPlayer.playbackAfterSpeech(R.raw.speed_cams_beep);
     return warnings.camera;
   }
 

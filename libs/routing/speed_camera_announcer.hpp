@@ -13,6 +13,7 @@ public:
   struct Signals
   {
     bool m_voice = false;
+    // Only the platform knows when a voice ends, so the beep can come with a voice and should be played after it.
     bool m_beep = false;
   };
 
@@ -27,6 +28,8 @@ public:
   bool IsActive() const { return m_lastVoiceDistanceM.has_value(); }
 
 private:
+  bool UpdateVoice(double distanceM, double speedMpS, measurement_utils::Units units);
+
   // Distance to the camera at the moment of the last announcement.
   std::optional<double> m_lastVoiceDistanceM;
   bool m_reminderDone = false;

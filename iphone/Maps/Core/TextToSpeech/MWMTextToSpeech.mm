@@ -57,6 +57,7 @@ using Observers = NSHashTable<Observer>;
 @property(nonatomic) AVSpeechSynthesizer * speechSynthesizer;
 @property(nonatomic) AVSpeechSynthesisVoice * speechVoice;
 @property(nonatomic) AVAudioPlayer * audioPlayer;
+@property(nonatomic) BOOL isWarningSoundPending;
 
 @property(nonatomic) Observers * observers;
 
@@ -335,7 +336,7 @@ using Observers = NSHashTable<Observer>;
 
 - (void)playRouteNotifications:(NSArray<NSString *> *)routeNotifications {
   auto stopSession = ^{
-    if (self.speechSynthesizer.isSpeaking)
+    if (self.speechSynthesizer.isSpeaking || _audioPlayer.isPlaying)
       return;
     [[AVAudioSession sharedInstance]
           setActive:NO
@@ -372,11 +373,18 @@ using Observers = NSHashTable<Observer>;
 }
 
 - (void)playWarningSound {
-  if (!GetFramework().GetRoutingManager().GetSpeedCamManager().ShouldPlayBeepSignal())
+  if (GetFramework().GetRoutingManager().GetSpeedCamManager().ShouldPlayBeepSignal() && self.allowsSpeedCameraWarnings)
+    self.isWarningSoundPending = YES;
+
+  [self playPendingWarningSound];
+}
+
+- (void)playPendingWarningSound {
+  if (!self.isWarningSoundPending || self.speechSynthesizer.isSpeaking)
     return;
 
-  if (self.allowsSpeedCameraWarnings)
-    [self.audioPlayer play];
+  self.isWarningSoundPending = NO;
+  [self.audioPlayer play];
 }
 
 - (AVAudioPlayer *)audioPlayer {
@@ -398,6 +406,12 @@ using Observers = NSHashTable<Observer>;
     [self createVoice:[[self class] savedLanguage]];
   
   [self speakOneString:text];
+}
+
+#pragma mark - AVSpeechSynthesizerDelegate
+
+- (void)speechSynthesizer:(AVSpeechSynthesizer *)synthesizer didFinishSpeechUtterance:(AVSpeechUtterance *)utterance {
+  [self playPendingWarningSound];
 }
 
 #pragma mark - MWMNavigationDashboardObserver

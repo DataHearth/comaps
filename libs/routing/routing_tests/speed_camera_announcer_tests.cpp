@@ -33,7 +33,6 @@ Result Drive(double speedKmpH, double startM, bool limitExceeded, Units units = 
   for (double distanceM = startM; distanceM >= 0.0; distanceM -= speedMpS)
   {
     auto const signals = announcer.Update(distanceM, speedMpS, limitExceeded, units);
-    TEST(!signals.m_voice || !signals.m_beep, (speedKmpH, startM, distanceM));
     if (signals.m_voice)
       result.m_voices.push_back(turns::sound::GetNearestSpeedCameraDist(distanceM * unitsInMeter, units));
     if (signals.m_beep)
@@ -95,8 +94,30 @@ UNIT_TEST(SpeedCameraAnnouncer_BeepOnce)
   }
 }
 
+UNIT_TEST(SpeedCameraAnnouncer_BeepWithFirstVoice)
+{
+  SpeedCameraAnnouncer announcer;
+  auto const signals = announcer.Update(250, 25, true /* limitExceeded */, Units::Metric);
+  TEST(signals.m_voice, ());
+  TEST(signals.m_beep, ());
+}
+
+UNIT_TEST(SpeedCameraAnnouncer_BeepWhenLimitIsExceededLater)
+{
+  double constexpr kSpeedMpS = 25.0;
+  for (double const exceededFromM : {225.0, 100.0, 75.0, 25.0})
+  {
+    SpeedCameraAnnouncer announcer;
+    std::vector<double> beepsM;
+    for (double distanceM = 300.0; distanceM >= 0.0; distanceM -= kSpeedMpS)
+      if (announcer.Update(distanceM, kSpeedMpS, distanceM <= exceededFromM, Units::Metric).m_beep)
+        beepsM.push_back(distanceM);
+    TEST_EQUAL(beepsM, std::vector<double>({exceededFromM}), ());
+  }
+}
+
 // iOS adds a predicted position between two GPS measures.
-UNIT_TEST(SpeedCameraAnnouncer_NoSignalDuringVoice)
+UNIT_TEST(SpeedCameraAnnouncer_NoVoiceDuringVoice)
 {
   double constexpr kPeriodS = 0.5;
   for (double const speedKmpH : {30, 50, 90, 130})
@@ -108,13 +129,10 @@ UNIT_TEST(SpeedCameraAnnouncer_NoSignalDuringVoice)
       std::optional<double> lastVoiceS;
       for (double timeS = 0.0; startM - speedMpS * timeS >= 0.0; timeS += kPeriodS)
       {
-        auto const signals =
-            announcer.Update(startM - speedMpS * timeS, speedMpS, true /* limitExceeded */, Units::Metric);
-        if (!signals.m_voice && !signals.m_beep)
+        if (!announcer.Update(startM - speedMpS * timeS, speedMpS, false /* limitExceeded */, Units::Metric).m_voice)
           continue;
         TEST(!lastVoiceS || timeS - *lastVoiceS >= 3.0, (speedKmpH, startM, timeS, *lastVoiceS));
-        if (signals.m_voice)
-          lastVoiceS = timeS;
+        lastVoiceS = timeS;
       }
     }
   }

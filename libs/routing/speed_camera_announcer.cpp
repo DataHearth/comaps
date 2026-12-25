@@ -42,34 +42,33 @@ SpeedCameraAnnouncer::Signals SpeedCameraAnnouncer::Update(double distanceM, dou
 
   speedMpS = std::max(speedMpS, 0.0);
 
+  Signals signals;
+  signals.m_voice = UpdateVoice(distanceM, speedMpS, units);
+  signals.m_beep = IsActive() && limitExceeded && !m_beepDone;
+  m_beepDone |= signals.m_beep;
+  return signals;
+}
+
+bool SpeedCameraAnnouncer::UpdateVoice(double distanceM, double speedMpS, measurement_utils::Units units)
+{
   if (!m_lastVoiceDistanceM)
   {
     if (!IsThresholdReached(distanceM, speedMpS, kFirstVoiceTimeS, units))
-      return {};
+      return false;
 
     m_lastVoiceDistanceM = distanceM;
-    return {.m_voice = true};
+    return true;
   }
 
+  if (m_reminderDone || !IsThresholdReached(distanceM, speedMpS, kReminderTimeS, units))
+    return false;
+
+  m_reminderDone = true;
   bool const isLastVoiceOver =
       speedMpS > 0.0 && *m_lastVoiceDistanceM - distanceM >= speedMpS * (kVoiceDurationS - kVoiceToleranceS);
 
-  if (!m_reminderDone && IsThresholdReached(distanceM, speedMpS, kReminderTimeS, units))
-  {
-    m_reminderDone = true;
-    if (isLastVoiceOver)
-    {
-      m_lastVoiceDistanceM = distanceM;
-      return {.m_voice = true};
-    }
-  }
-
-  if (!m_beepDone && limitExceeded && isLastVoiceOver)
-  {
-    m_beepDone = true;
-    return {.m_beep = true};
-  }
-
-  return {};
+  if (isLastVoiceOver)
+    m_lastVoiceDistanceM = distanceM;
+  return isLastVoiceOver;
 }
 }  // namespace routing

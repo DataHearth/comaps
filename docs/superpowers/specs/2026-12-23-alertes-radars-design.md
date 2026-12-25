@@ -91,7 +91,8 @@ vitesse : la première environ 10 s avant le radar, le rappel environ 4 s avant.
 - Un radar découvert après le premier seuil (départ, recalcul, virage, radar
   précédent à peine passé) est annoncé tout de suite, avec la distance dicible
   la plus proche. Si le rappel tombe moins de 3 s après, il n'est pas dit.
-- Le bip reste limité à un par radar, quand la vitesse dépasse la limite.
+- Le bip reste limité à un par radar, quand la vitesse dépasse la limite. Il
+  sonne dès que la voix a fini, ou tout de suite si elle se tait.
 
 Ces 10 s suffisent pour ralentir en douceur : de 130 à 110 km/h, il faut
 environ 200 m, réaction comprise (3 s, puis freinage à 2 m/s²) ; de 90 à

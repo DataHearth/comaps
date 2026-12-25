@@ -266,11 +266,12 @@ UNIT_TEST(SpeedCameraManager_AutoMode)
     Drive drive(kRoad, OneCamera(80), SpeedCameraManagerMode::Auto);
     drive.Ride(0, 740, 100);
     TEST_EQUAL(drive.m_voices, Voices({"300, camera"}), ());
+    TEST_EQUAL(drive.m_beeps, 1, ());
     TEST(drive.m_manager.GetAlert()->m_limitExceeded, ());
 
     drive.Ride(760, 990, 70);
     TEST_EQUAL(drive.m_voices.size(), 1, (drive.m_voices));
-    TEST_EQUAL(drive.m_beeps, 0, ());
+    TEST_EQUAL(drive.m_beeps, 1, ());
     TEST(drive.m_manager.GetAlert(), ());
     TEST(!drive.m_manager.GetAlert()->m_limitExceeded, ());
   }
@@ -415,7 +416,7 @@ UNIT_TEST(SpeedCameraManager_AheadSameAsRoute)
   Drive route(kRoad, {{1, {{0.505, 80}, {0.535, 80}, {0.805, 110}}}});
   route.Ride(0, 1900, 90);
   TEST_EQUAL(route.m_voices, Voices({"250, camera", "100, camera", "50, camera", "250, camera", "100, camera"}), ());
-  TEST_EQUAL(route.m_beeps, 1, ());
+  TEST_EQUAL(route.m_beeps, 2, ());
 
   DriveWithoutRoute ahead({{1010, 80}, {1070, 80}, {1610, 110}});
   ahead.Ride(0, 1900, 90);
