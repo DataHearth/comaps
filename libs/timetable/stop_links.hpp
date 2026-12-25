@@ -17,6 +17,9 @@ inline constexpr uint32_t kBoardingMarginSec = 60;
 
 inline constexpr uint32_t kMaxLinkWalkSec = 600;
 
+// |distanceM| is as the crow flies.
+uint32_t EstimateWalkSec(double distanceM);
+
 struct StopLink
 {
   StopRef m_to;

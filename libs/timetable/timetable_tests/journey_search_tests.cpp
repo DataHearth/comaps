@@ -3,12 +3,15 @@
 #include "timetable/journey_search.hpp"
 #include "timetable/timetable_tests_support/fake_realtime_lookup.hpp"
 #include "timetable/timetable_tests_support/journey_network.hpp"
+#include "timetable/timetable_tests_support/naive_journeys.hpp"
 
 #include "base/cancellable.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -663,5 +666,131 @@ UNIT_TEST(JourneySearch_PreparesEachDayOnce)
   run(Sec(20, 0), Sec(22, 0));
   TEST_EQUAL(realtime.m_calls, 3 * kPassagesPerDay, ());
   TEST_EQUAL(offsetCalls, 13, ());
+}
+
+class RandomNetworks
+{
+public:
+  explicit RandomNetworks(uint32_t seed) : m_rng(seed) {}
+
+  uint32_t Below(uint32_t limit) { return static_cast<uint32_t>(m_rng() % limit); }
+
+  // Trips start within three hours after each of |startsSec|.
+  Timetable MakeTimetable(std::vector<uint32_t> const & startsSec)
+  {
+    auto b = EmptyJourneyNetwork();
+    // Within a square of 2.2 km: a stop can be reached on foot from about a quarter of the others.
+    for (uint32_t i = 0; i < kStops; ++i)
+      b.AddStop({std::to_string(i), "", {43.6 + 0.0001 * Below(200), 1.44 + 0.0001 * Below(275)}});
+
+    std::vector<std::vector<PatternStop>> lines(8);
+    for (auto & line : lines)
+      for (uint32_t count = 3 + Below(4); line.size() < count;)
+        if (StopIdx const stop = Below(kStops); line.empty() || line.back().m_stop != stop)
+          line.push_back({stop, Below(10) == 0});
+
+    for (uint32_t trip = 0; trip < kTrips; ++trip)
+    {
+      std::vector<StopTime> stopTimes;
+      uint32_t sec = startsSec[Below(static_cast<uint32_t>(startsSec.size()))] + 60 * Below(180);
+      for (auto const & [stop, noPickup] : lines[Below(static_cast<uint32_t>(lines.size()))])
+      {
+        uint32_t const arrivalSec = sec + 60 * (1 + Below(10));
+        sec = arrivalSec + 30 * Below(3);
+        stopTimes.push_back({stop, arrivalSec, sec, noPickup});
+      }
+      b.AddTrip(std::to_string(trip), "", 0, 0, stopTimes);
+    }
+    return b.Build();
+  }
+
+  void Disturb(Timetable const & tt, FakeRealtimeLookup & realtime)
+  {
+    for (Date const date : {kTuesday, kWednesday})
+    {
+      for (PatternIdx pattern = 0; pattern < tt.PatternCount(); ++pattern)
+      {
+        auto const stopCount = static_cast<uint32_t>(tt.Pattern(pattern).size());
+        for (Trip const & trip : tt.TripsOf(pattern))
+        {
+          uint32_t const event = Below(10);
+          if (event < 4)
+            realtime.Set(date, tt.TripId(trip), Below(stopCount), {true, 30 * static_cast<int32_t>(Below(40)) - 120});
+          else if (event == 4)
+            realtime.Set(date, tt.TripId(trip), Below(stopCount), {true, 0, true});
+          else if (event == 5)
+            realtime.Set(date, tt.TripId(trip), 0, {true, 0, false, true});
+        }
+      }
+    }
+  }
+
+  std::vector<StopWalk> MakeWalks(uint32_t networkCount)
+  {
+    std::vector<StopWalk> walks;
+    for (uint32_t i = 0; i < 3; ++i)
+      walks.push_back({MakeStop(networkCount), Below(1200)});
+    return walks;
+  }
+
+  StopRef MakeStop(uint32_t networkCount) { return {Below(networkCount), Below(kStops)}; }
+
+private:
+  static uint32_t constexpr kStops = 12;
+  static uint32_t constexpr kTrips = 60;
+
+  std::mt19937 m_rng;
+};
+
+UNIT_TEST(JourneySearch_MatchesTheNaiveOne)
+{
+  uint32_t constexpr kCases = 50;
+  size_t journeyCount = 0, transferCount = 0;
+  for (uint32_t i = 0; i < kCases; ++i)
+  {
+    RandomNetworks random(i);
+    bool const atNight = i % 4 == 1;
+    uint32_t const networkCount = i % 5 == 2 ? 2 : 1;
+
+    std::vector<uint32_t> const startsSec = atNight ? std::vector{Sec(22, 30), Sec(0, 0)} : std::vector{Sec(7, 0)};
+    std::vector<Timetable> timetables;
+    for (uint32_t n = 0; n < networkCount; ++n)
+      timetables.push_back(random.MakeTimetable(startsSec));
+    std::vector<FakeRealtimeLookup> lookups(timetables.begin(), timetables.end());
+    std::vector<JourneySource> sources;
+    for (uint32_t n = 0; n < networkCount; ++n)
+    {
+      if (i % 2 == 0)
+        random.Disturb(timetables[n], lookups[n]);
+      sources.push_back({"net", &timetables[n], &lookups[n]});
+    }
+
+    Query query;
+    query.m_access = random.MakeWalks(networkCount);
+    query.m_egress = random.MakeWalks(networkCount);
+    query.m_fromUtc = JourneyUtc(kTuesday, atNight ? Sec(23, 0) : Sec(7, 0));
+    query.m_toUtc = query.m_fromUtc + 2 * 3600;
+    if (i % 3 == 0)
+      query.m_arriveByUtc = query.m_toUtc;
+    if (i % 3 == 1)
+      for (uint32_t n = 0; n < 30; ++n)
+        query.m_overrides[{random.MakeStop(networkCount), random.MakeStop(networkCount)}] =
+            random.Below(3) == 0 ? std::nullopt : std::optional(random.Below(900));
+
+    auto const journeys = Search(sources, query);
+    std::vector<Timetable const *> timetablePtrs;
+    for (auto const & tt : timetables)
+      timetablePtrs.push_back(&tt);
+    auto const expected =
+        NaiveJourneys(sources, StopLinks(timetablePtrs), query.m_offset, query.m_access, query.m_egress,
+                      query.m_fromUtc, query.m_toUtc, query.m_arriveByUtc, query.m_overrides);
+    TEST_EQUAL(CriteriaOf(journeys), CriteriaOf(expected), (i));
+
+    journeyCount += journeys.size();
+    transferCount += std::ranges::count_if(journeys, [](Journey const & j) { return j.m_rides.size() > 1; });
+  }
+  // The comparison would also hold on empty answers.
+  TEST_GREATER(journeyCount, 300, ());
+  TEST_GREATER(transferCount, 200, ());
 }
 }  // namespace journey_search_tests

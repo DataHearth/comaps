@@ -16,11 +16,6 @@ double constexpr kWalkMetersPerSec = 5000.0 / 3600;
 double constexpr kDetour = 1.3;
 double constexpr kMaxDistanceM = kMaxLinkWalkSec * kWalkMetersPerSec / kDetour;
 
-uint32_t EstimateWalkSec(double distanceM)
-{
-  return std::min(static_cast<uint32_t>(std::ceil(distanceM * kDetour / kWalkMetersPerSec)), kMaxLinkWalkSec);
-}
-
 // The Earth is cut into cubes as wide as the longest link: a stop has its links in its cube and the 26 around it, as
 // a chord is shorter than its arc. Unlike a grid of degrees, this holds near the poles and the 180th meridian.
 struct GridStop
@@ -42,6 +37,11 @@ int64_t CubeCoord(double meters)
   return static_cast<int64_t>(std::floor(meters / kMaxDistanceM));
 }
 }  // namespace
+
+uint32_t EstimateWalkSec(double distanceM)
+{
+  return static_cast<uint32_t>(std::ceil(distanceM * kDetour / kWalkMetersPerSec));
+}
 
 StopLinks::StopLinks(std::vector<Timetable const *> const & timetables)
 {
@@ -87,7 +87,7 @@ StopLinks::StopLinks(std::vector<Timetable const *> const & timetables)
               double const distanceM = ms::DistanceOnEarth(from, timetables[to.m_network]->StopPos(to.m_stop));
               if (distanceM > kMaxDistanceM)
                 continue;
-              uint32_t const walkSec = EstimateWalkSec(distanceM);
+              uint32_t const walkSec = std::min(EstimateWalkSec(distanceM), kMaxLinkWalkSec);
               m_links.push_back({to, walkSec, walkSec + kBoardingMarginSec});
             }
           }

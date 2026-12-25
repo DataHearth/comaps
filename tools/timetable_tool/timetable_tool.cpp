@@ -2,6 +2,7 @@
 #include "timetable/departures.hpp"
 #include "timetable/gtfs_importer.hpp"
 #include "timetable/http_fetcher.hpp"
+#include "timetable/journey_search.hpp"
 #include "timetable/local_time.hpp"
 #include "timetable/network_directory.hpp"
 #include "timetable/network_store.hpp"
@@ -10,8 +11,10 @@
 #include "timetable/realtime_matcher.hpp"
 #include "timetable/siri_decoder.hpp"
 #include "timetable/stop_board.hpp"
+#include "timetable/stop_links.hpp"
 #include "timetable/stop_locator.hpp"
 #include "timetable/timetable_serdes.hpp"
+#include "timetable/timetable_tests_support/naive_journeys.hpp"
 
 #include "indexer/classificator.hpp"
 #include "indexer/classificator_loader.hpp"
@@ -26,6 +29,7 @@
 
 #include "i18n/localisation.hpp"
 
+#include "base/cancellable.hpp"
 #include "base/exception.hpp"
 #include "base/file_name_utils.hpp"
 #include "base/string_utils.hpp"
@@ -46,6 +50,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
 #include <string>
 #include <string_view>
@@ -67,7 +72,10 @@ int Usage()
                "  timetable_tool add <store_dir> <gtfs_url>\n"
                "  timetable_tool rt-dump gtfs-rt|siri <file>\n"
                "  timetable_tool rt-board <file.cmtt> <lat> <lon> <radius_m> gtfs-rt|siri <feed>[,<feed>...]\n"
-               "                          [<YYYY-MM-DDTHH:MM:SSZ> [<lang>]]\n";
+               "                          [<YYYY-MM-DDTHH:MM:SSZ> [<lang>]]\n"
+               "  timetable_tool journeys <file.cmtt>[,<file.cmtt>...] <lat> <lon> <lat> <lon> <YYYY-MM-DDTHH:MM:SSZ>\n"
+               "                          [arrive]\n"
+               "  timetable_tool journeys-check <file.cmtt> <pairs> <seed> <YYYY-MM-DDTHH:MM:SSZ>\n";
   return 2;
 }
 
@@ -475,6 +483,12 @@ std::optional<int64_t> ParseUtc(std::string const & text)
   return int64_t{date.ToDays()} * 86400 + hours * 3600 + minutes * 60 + seconds;
 }
 
+void PrintClock(int64_t utc, Timetable const & tt)
+{
+  uint32_t const sec = ToLocal(utc, tt.Timezone(), SystemUtcOffset).m_secOfDay;
+  std::cout << std::setfill('0') << std::setw(2) << sec / 3600 << ':' << std::setw(2) << sec % 3600 / 60;
+}
+
 int PrintRealtimeBoard(std::string const & path, double lat, double lon, double radiusM, std::string const & spec,
                        std::string const & feedPaths, char const * instant, std::string const & lang)
 {
@@ -524,15 +538,9 @@ int PrintRealtimeBoard(std::string const & path, double lat, double lon, double 
       BuildStopBoard({{"", "", &tt, stops, kAllModes, &realtime, &realtime}}, nowUtc, SystemUtcOffset, 3, lang);
   auto const now = ToLocal(nowUtc, tt.Timezone(), SystemUtcOffset);
 
-  auto const printClock = [&](int64_t utc)
-  {
-    uint32_t const sec = ToLocal(utc, tt.Timezone(), SystemUtcOffset).m_secOfDay;
-    std::cout << std::setfill('0') << std::setw(2) << sec / 3600 << ':' << std::setw(2) << sec % 3600 / 60;
-  };
-
   std::cout << "status: " << DebugPrint(board.m_status) << ", stops: " << stops.size() << ", at "
             << DebugPrint(now.m_date) << ' ';
-  printClock(nowUtc);
+  PrintClock(nowUtc, tt);
   std::cout << '\n';
   for (auto const & row : board.m_rows)
   {
@@ -540,7 +548,7 @@ int PrintRealtimeBoard(std::string const & path, double lat, double lon, double 
     for (auto const & departure : row.m_departures)
     {
       std::cout << ' ';
-      printClock(departure.m_timeUtc);
+      PrintClock(departure.m_timeUtc, tt);
       if (departure.m_cancelled)
         std::cout << " cancelled";
       else if (departure.m_realtime)
@@ -579,6 +587,172 @@ int PrintRealtimeBoard(std::string const & path, double lat, double lon, double 
   std::cout << "feed trips matched: " << matched.size() << " of " << feedTrips << '\n';
   return 0;
 }
+
+int64_t constexpr kJourneyWindowSec = 2 * 3600;
+
+std::vector<StopWalk> StopsOnFoot(std::vector<Timetable const *> const & timetables, ms::LatLon const & point)
+{
+  uint32_t constexpr kMaxWalkSec = 20 * 60;
+  std::vector<StopWalk> walks;
+  for (uint32_t network = 0; network < timetables.size(); ++network)
+  {
+    Timetable const & tt = *timetables[network];
+    for (StopIdx stop = 0; stop < tt.StopCount(); ++stop)
+    {
+      uint32_t const walkSec = EstimateWalkSec(ms::DistanceOnEarth(point, tt.StopPos(stop)));
+      if (walkSec <= kMaxWalkSec && !tt.VisitsOf(stop).empty())
+        walks.push_back({{network, stop}, walkSec});
+    }
+  }
+  return walks;
+}
+
+void PrintJourney(Journey const & journey, std::vector<Timetable const *> const & timetables)
+{
+  PrintClock(journey.m_departureUtc, *timetables[0]);
+  std::cout << " -> ";
+  PrintClock(journey.m_arrivalUtc, *timetables[0]);
+  std::cout << ", walk " << journey.WalkMinutes() << " min";
+  for (auto const & ride : journey.m_rides)
+  {
+    Timetable const & tt = *timetables[ride.m_network];
+    auto const pattern = tt.Pattern(ride.m_pattern);
+    std::cout << " | " << tt.Routes()[tt.TripsOf(ride.m_pattern)[ride.m_tripInPattern].m_route].m_shortName << ' ';
+    PrintClock(ride.m_departureUtc, tt);
+    std::cout << ' ' << tt.StopName(pattern[ride.m_boardPos].m_stop) << " -> ";
+    PrintClock(ride.m_arrivalUtc, tt);
+    std::cout << ' ' << tt.StopName(pattern[ride.m_alightPos].m_stop);
+  }
+  std::cout << '\n';
+}
+
+int PrintJourneys(std::string const & paths, ms::LatLon const & from, ms::LatLon const & to,
+                  std::string const & instant, bool arriveBy)
+{
+  auto const utc = ParseUtc(instant);
+  auto const files = strings::Tokenize<std::string>(paths, ",");
+  if (!utc || files.empty())
+    return Usage();
+
+  std::vector<Timetable> loaded(files.size());
+  std::vector<Timetable const *> timetables;
+  std::vector<JourneySource> sources;
+  for (size_t i = 0; i < files.size(); ++i)
+  {
+    auto const status = LoadFromFile(files[i], loaded[i]);
+    if (status != LoadStatus::Ok)
+    {
+      std::cerr << "Cannot load " << files[i] << ": " << DebugPrint(status) << '\n';
+      return 1;
+    }
+    timetables.push_back(&loaded[i]);
+    sources.push_back({files[i], &loaded[i]});
+  }
+
+  auto start = std::chrono::steady_clock::now();
+  auto const printDuration = [&start](std::string_view step)
+  {
+    auto const now = std::chrono::steady_clock::now();
+    std::cout << step << ": " << std::chrono::duration<double, std::milli>(now - start).count() << " ms\n";
+    start = std::chrono::steady_clock::now();
+  };
+
+  StopLinks const links(timetables);
+  printDuration("links between stops");
+  auto const access = StopsOnFoot(timetables, from), egress = StopsOnFoot(timetables, to);
+  printDuration("stops near the ends");
+
+  base::Cancellable const cancellable;
+  JourneySearch search(sources, links, SystemUtcOffset, cancellable);
+  int64_t const fromUtc = arriveBy ? *utc - kJourneyWindowSec : *utc;
+  auto const arriveByUtc = arriveBy ? utc : std::nullopt;
+  auto const run = [&] { return search.Run(access, egress, fromUtc, fromUtc + kJourneyWindowSec, arriveByUtc); };
+  run();
+  printDuration("first search");
+  auto const journeys = run();
+  printDuration("same search, service days ready");
+
+  std::cout << "stops: " << access.size() << " to " << egress.size() << "\njourneys: " << journeys.size() << '\n';
+  for (auto const & journey : journeys)
+    PrintJourney(journey, timetables);
+  return 0;
+}
+
+// Compares JourneySearch with the naive search between random points of the middle of the network: between the first
+// and the last tenth of the stops, from south to north and from west to east.
+int CheckJourneys(std::string const & path, uint32_t pairCount, uint32_t seed, std::string const & instant)
+{
+  auto const utc = ParseUtc(instant);
+  if (!utc)
+    return Usage();
+  Timetable tt;
+  auto const status = LoadFromFile(path, tt);
+  if (status != LoadStatus::Ok)
+  {
+    std::cerr << "Cannot load " << path << ": " << DebugPrint(status) << '\n';
+    return 1;
+  }
+
+  std::vector<double> lats, lons;
+  for (StopIdx stop = 0; stop < tt.StopCount(); ++stop)
+  {
+    if (tt.VisitsOf(stop).empty())
+      continue;
+    lats.push_back(tt.StopPos(stop).m_lat);
+    lons.push_back(tt.StopPos(stop).m_lon);
+  }
+  if (lats.empty())
+  {
+    std::cerr << "No trip in " << path << '\n';
+    return 1;
+  }
+  std::ranges::sort(lats);
+  std::ranges::sort(lons);
+  std::mt19937 rng(seed);
+  auto const draw = [&rng](std::vector<double> const & sorted)
+  {
+    double const low = sorted[sorted.size() / 10], high = sorted[sorted.size() * 9 / 10];
+    return low + (high - low) * rng() / std::mt19937::max();
+  };
+  auto const drawPoint = [&]
+  {
+    double const lat = draw(lats);
+    return ms::LatLon(lat, draw(lons));
+  };
+
+  std::vector<Timetable const *> const timetables{&tt};
+  std::vector<JourneySource> const sources{{path, &tt}};
+  StopLinks const links(timetables);
+  base::Cancellable const cancellable;
+  JourneySearch search(sources, links, SystemUtcOffset, cancellable);
+
+  size_t withStops = 0, withJourneys = 0, journeyCount = 0, differences = 0;
+  for (uint32_t i = 0; i < pairCount; ++i)
+  {
+    auto const from = drawPoint(), to = drawPoint();
+    auto const access = StopsOnFoot(timetables, from), egress = StopsOnFoot(timetables, to);
+    auto const journeys = search.Run(access, egress, *utc, *utc + kJourneyWindowSec);
+    auto const expected =
+        tests_support::NaiveJourneys(sources, links, SystemUtcOffset, access, egress, *utc, *utc + kJourneyWindowSec);
+    withStops += !access.empty() && !egress.empty();
+    withJourneys += !expected.empty();
+    journeyCount += expected.size();
+
+    if (tests_support::CriteriaOf(journeys) == tests_support::CriteriaOf(expected))
+      continue;
+    ++differences;
+    std::cout << "pair " << i << " differs: " << DebugPrint(from) << " to " << DebugPrint(to) << '\n';
+    for (auto const * list : {&journeys, &expected})
+    {
+      std::cout << (list == &journeys ? "search:\n" : "naive:\n");
+      for (auto const & journey : *list)
+        PrintJourney(journey, timetables);
+    }
+  }
+  std::cout << pairCount << " pairs, " << withStops << " with stops at both ends, " << withJourneys
+            << " with journeys, " << journeyCount << " journeys, " << differences << " difference\n";
+  return differences == 0 ? 0 : 1;
+}
 }  // namespace
 
 int main(int argc, char ** argv)
@@ -602,5 +776,12 @@ int main(int argc, char ** argv)
   if (argc >= 8 && argc <= 10 && std::string(argv[1]) == "rt-board")
     return PrintRealtimeBoard(argv[2], std::atof(argv[3]), std::atof(argv[4]), std::atof(argv[5]), argv[6], argv[7],
                               argc >= 9 ? argv[8] : nullptr, argc == 10 ? argv[9] : "");
+  if ((argc == 8 || (argc == 9 && std::string(argv[8]) == "arrive")) && std::string(argv[1]) == "journeys")
+  {
+    return PrintJourneys(argv[2], {std::atof(argv[3]), std::atof(argv[4])}, {std::atof(argv[5]), std::atof(argv[6])},
+                         argv[7], argc == 9);
+  }
+  if (argc == 6 && std::string(argv[1]) == "journeys-check")
+    return CheckJourneys(argv[2], std::strtoul(argv[3], nullptr, 10), std::strtoul(argv[4], nullptr, 10), argv[5]);
   return Usage();
 }
