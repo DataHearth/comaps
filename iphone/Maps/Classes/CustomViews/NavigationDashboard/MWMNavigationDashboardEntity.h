@@ -1,6 +1,7 @@
 @class MWMRouterTransitStepInfo;
 @class MWMLaneInfo;
 @class MWMRoadShieldInfo;
+@class MWMSpeedCameraInfo;
 
 @interface MWMNavigationDashboardEntity : NSObject
 
@@ -24,6 +25,8 @@
 @property(copy, nonatomic, readonly) NSString *targetUnits;
 @property(copy, nonatomic, readonly) NSString *turnUnits;
 @property(nonatomic, readonly) double speedLimitMps;
+// Nil when no speed camera is announced ahead.
+@property(nonatomic, readonly) MWMSpeedCameraInfo *speedCamera;
 @property(nonatomic, readonly) BOOL isValid;
 @property(nonatomic, readonly) CGFloat progress;
 @property(nonatomic, readonly) NSUInteger roundExitNumber;

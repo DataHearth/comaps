@@ -5,6 +5,7 @@
 #import "MWMRoadShieldInfo+CPP.h"
 #import "MWMRouter.h"
 #import "MWMRouterTransitStepInfo.h"
+#import "MWMSpeedCameraInfo+CPP.h"
 #import "SwiftBridge.h"
 
 #import <AudioToolbox/AudioServices.h>
@@ -200,6 +201,7 @@ MWMRoadShieldInfo * MWMBuildRoadShieldInfo(routing::FollowingInfo::RoadShieldInf
 @property(copy, nonatomic, readwrite) NSString * targetUnits;
 @property(copy, nonatomic, readwrite) NSString * turnUnits;
 @property(nonatomic, readwrite) double speedLimitMps;
+@property(nonatomic, readwrite) MWMSpeedCameraInfo * speedCamera;
 @property(nonatomic, readwrite) BOOL isValid;
 @property(nonatomic, readwrite) CGFloat progress;
 @property(nonatomic, readwrite) NSUInteger roundExitNumber;
@@ -319,6 +321,7 @@ MWMRoadShieldInfo * MWMBuildRoadShieldInfo(routing::FollowingInfo::RoadShieldInf
     entity.turnUnits = @(info.m_distToTurn.GetUnitsString().c_str());
     entity.streetName = @(nextRoad.m_formattedName.c_str());
     entity.speedLimitMps = info.m_speedLimitMps;
+    entity.speedCamera = type == MWMRouterTypeVehicle ? MWMBuildSpeedCameraInfo(info.m_speedCamera) : nil;
 
     entity.isWalk = NO;
     entity.showEta = showEta;

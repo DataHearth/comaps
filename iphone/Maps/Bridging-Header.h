@@ -52,6 +52,7 @@
 #import "MWMRoutingOptions.h"
 #import "MWMSearchNoResults.h"
 #import "MWMSettings.h"
+#import "MWMSpeedCameraInfo.h"
 #import "MWMSpeedCameraManagerMode.h"
 #import "MWMStorage+UI.h"
 #import "MWMTableViewCell.h"
