@@ -1,6 +1,7 @@
 #include "timetable/realtime_matcher.hpp"
 
 #include "base/assert.hpp"
+#include "base/checked_cast.hpp"
 #include "base/string_utils.hpp"
 
 #include <algorithm>
@@ -68,12 +69,31 @@ std::vector<uint32_t> AttachStops(Timetable const & tt, std::span<PatternStop co
   return positions;
 }
 
-// Estimated minus scheduled time at a stop, nullopt when the feed gives no time for it.
-std::optional<int32_t> DelayAt(RtStopUpdate const & stop, int64_t scheduledUtc)
+// |a| - |b|, wrapping around: a feed may give any number for a time.
+int64_t WrappingDifference(int64_t a, int64_t b)
 {
-  if (stop.m_expectedUtc != 0)
-    return static_cast<int32_t>(stop.m_expectedUtc - (stop.m_aimedUtc != 0 ? stop.m_aimedUtc : scheduledUtc));
-  return stop.m_delaySec;
+  return static_cast<int64_t>(static_cast<uint64_t>(a) - static_cast<uint64_t>(b));
+}
+
+// Estimated minus scheduled departure at a stop, nullopt when the feed gives no time for it.
+std::optional<int32_t> DepartureDelayAt(RtStopUpdate const & stop, int64_t scheduledUtc)
+{
+  if (stop.m_expectedUtc == 0)
+    return stop.m_delaySec;
+  return static_cast<int32_t>(
+      WrappingDifference(stop.m_expectedUtc, stop.m_aimedUtc != 0 ? stop.m_aimedUtc : scheduledUtc));
+}
+
+// The same for the arrival, nullopt also when the time given cannot be one.
+std::optional<int32_t> ArrivalDelayAt(RtStopUpdate const & stop, int64_t scheduledUtc)
+{
+  if (stop.m_arrivalExpectedUtc == 0)
+    return stop.m_arrivalDelaySec;
+  int64_t const delay = WrappingDifference(stop.m_arrivalExpectedUtc,
+                                           stop.m_arrivalAimedUtc != 0 ? stop.m_arrivalAimedUtc : scheduledUtc);
+  if (!base::IsCastValid<int32_t>(delay))
+    return {};
+  return static_cast<int32_t>(delay);
 }
 
 struct ScheduledStop
@@ -446,7 +466,7 @@ bool NetworkRealtime::IsNearestServiceDay(Date serviceDate, Trip const & trip, s
     int64_t const start = DayStartUtc(date);
     int64_t gap;
     if (updateUtc != 0)
-      gap = std::abs(start + scheduledSec - updateUtc);
+      gap = std::abs(start + scheduledSec - std::max<int64_t>(updateUtc, 0));
     else
       gap = std::max<int64_t>({start + firstSec - m_nowUtc, m_nowUtc - (start + lastSec), 0});
     // On a tie the earlier day wins: a trip is more often late than early.
@@ -538,10 +558,11 @@ std::vector<RtPassage> NetworkRealtime::Passages(Date serviceDate, Trip const & 
   // What the last stop with an answer said, which holds until the next one.
   RtPassage current;
   if (update.m_delaySec)
-    current = {true, *update.m_delaySec, false};
+    current = {true, *update.m_delaySec, false, false, *update.m_delaySec};
   for (uint32_t pos = 0; pos < pattern.size(); ++pos)
   {
-    scheduledUtc += profile[pos].m_travelSec + profile[pos].m_dwellSec;
+    int64_t const scheduledArrivalUtc = scheduledUtc + profile[pos].m_travelSec;
+    scheduledUtc = scheduledArrivalUtc + profile[pos].m_dwellSec;
     RtStopUpdate const * stop = stopAt[pos];
     if (!stop)
     {
@@ -555,10 +576,11 @@ std::vector<RtPassage> NetworkRealtime::Passages(Date serviceDate, Trip const & 
     {
       current = {};
     }
-    else if (auto const delay = DelayAt(*stop, scheduledUtc))
+    else if (auto const delay = DepartureDelayAt(*stop, scheduledUtc))
     {
-      current = {true, *delay, false};
+      current = {true, *delay, false, false, *delay};
       passages[pos] = current;
+      passages[pos].m_arrivalDelaySec = ArrivalDelayAt(*stop, scheduledArrivalUtc).value_or(*delay);
     }
   }
   return passages;

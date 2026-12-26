@@ -198,6 +198,60 @@ UNIT_TEST(Siri_DepartureIsNotMixedWithArrival)
   TEST_EQUAL(stop.m_expectedUtc, 0, ());
 }
 
+UNIT_TEST(Siri_ArrivalApartFromDeparture)
+{
+  auto const both = OnlyStop("",
+                             "<AimedArrivalTime>2026-12-23T20:03:00+01:00</AimedArrivalTime>"
+                             "<ExpectedArrivalTime>2026-12-23T20:05:00+01:00</ExpectedArrivalTime>"
+                             "<AimedDepartureTime>2026-12-23T20:04:00+01:00</AimedDepartureTime>"
+                             "<ExpectedDepartureTime>2026-12-23T20:09:00+01:00</ExpectedDepartureTime>");
+  TEST_EQUAL(both.m_aimedUtc, Utc(19, 4), ());
+  TEST_EQUAL(both.m_expectedUtc, Utc(19, 9), ());
+  TEST_EQUAL(both.m_arrivalAimedUtc, Utc(19, 3), ());
+  TEST_EQUAL(both.m_arrivalExpectedUtc, Utc(19, 5), ());
+  TEST(!both.m_arrivalDelaySec, ());
+
+  auto const actual = OnlyStop("",
+                               "<AimedArrivalTime>2026-12-23T20:03:00+01:00</AimedArrivalTime>"
+                               "<ExpectedArrivalTime>2026-12-23T20:05:00+01:00</ExpectedArrivalTime>"
+                               "<ActualArrivalTime>2026-12-23T20:06:00+01:00</ActualArrivalTime>"
+                               "<AimedDepartureTime>2026-12-23T20:04:00+01:00</AimedDepartureTime>");
+  TEST_EQUAL(actual.m_arrivalExpectedUtc, Utc(19, 6), ());
+
+  auto const departureOnly = OnlyStop("",
+                                      "<AimedDepartureTime>2026-12-23T20:04:00+01:00</AimedDepartureTime>"
+                                      "<ExpectedDepartureTime>2026-12-23T20:09:00+01:00</ExpectedDepartureTime>");
+  TEST_EQUAL(departureOnly.m_arrivalAimedUtc, 0, ());
+  TEST_EQUAL(departureOnly.m_arrivalExpectedUtc, 0, ());
+
+  auto const arrivalOnly = OnlyStop("",
+                                    "<AimedArrivalTime>2026-12-23T20:03:00+01:00</AimedArrivalTime>"
+                                    "<ExpectedArrivalTime>2026-12-23T20:07:00+01:00</ExpectedArrivalTime>");
+  TEST_EQUAL(arrivalOnly.m_aimedUtc, Utc(19, 3), ());
+  TEST_EQUAL(arrivalOnly.m_expectedUtc, Utc(19, 7), ());
+  TEST_EQUAL(arrivalOnly.m_arrivalAimedUtc, Utc(19, 3), ());
+  TEST_EQUAL(arrivalOnly.m_arrivalExpectedUtc, Utc(19, 7), ());
+}
+
+UNIT_TEST(Siri_JsonArrivalApartFromDeparture)
+{
+  auto const feed = DecodeSiri(R"({"estimatedJourneyVersionFrame": [{"estimatedVehicleJourney": [{
+    "datedVehicleJourneyRef": {"value": "T1"},
+    "estimatedCalls": {"estimatedCall": [
+      {"stopPointRef": {"value": "S1"},
+       "aimedArrivalTime": "2026-12-23T19:03:00Z", "expectedArrivalTime": "2026-12-23T19:05:00Z",
+       "aimedDepartureTime": "2026-12-23T19:04:00Z", "expectedDepartureTime": "2026-12-23T19:09:00Z"}
+    ]}}]}]})");
+  TEST(feed, ());
+  TEST_EQUAL(feed->m_trips.size(), 1, ());
+  TEST_EQUAL(feed->m_trips[0].m_stops.size(), 1, ());
+  auto const & stop = feed->m_trips[0].m_stops[0];
+  TEST_EQUAL(stop.m_aimedUtc, Utc(19, 4), ());
+  TEST_EQUAL(stop.m_expectedUtc, Utc(19, 9), ());
+  TEST_EQUAL(stop.m_arrivalAimedUtc, Utc(19, 3), ());
+  TEST_EQUAL(stop.m_arrivalExpectedUtc, Utc(19, 5), ());
+}
+
 UNIT_TEST(Siri_NoExpectedTime)
 {
   auto const aimedOnly = OnlyStop("", "<AimedDepartureTime>2026-12-23T20:04:00+01:00</AimedDepartureTime>");

@@ -4,6 +4,8 @@
 #include "timetable/realtime_matcher.hpp"
 #include "timetable/timetable_builder.hpp"
 
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -115,15 +117,13 @@ struct Matcher
   // "unknown", "deleted", "cancelled" or the signed delay in seconds.
   std::string At(std::string_view tripId, uint32_t pos, Date serviceDate = kDay, uint32_t nth = 0) const
   {
-    auto const trip = Locate(m_tt, tripId, nth);
-    RtPassage const passage = m_realtime.Find(serviceDate, trip.m_pattern, trip.m_tripInPattern, pos);
-    if (!passage.m_known)
-      return "unknown";
-    if (passage.m_deleted)
-      return "deleted";
-    if (passage.m_cancelled)
-      return "cancelled";
-    return (passage.m_delaySec < 0 ? "" : "+") + std::to_string(passage.m_delaySec);
+    return Describe(tripId, pos, serviceDate, nth, &RtPassage::m_delaySec);
+  }
+
+  // The same for the arrival.
+  std::string ArrivalAt(std::string_view tripId, uint32_t pos) const
+  {
+    return Describe(tripId, pos, kDay, 0 /* nth */, &RtPassage::m_arrivalDelaySec);
   }
 
   RtTripUpdate const * Matched(std::string_view tripId, Date serviceDate = kDay) const
@@ -135,6 +135,21 @@ struct Matcher
   Timetable const & m_tt;
   SharedTripIds m_shared;
   NetworkRealtime m_realtime;
+
+private:
+  std::string Describe(std::string_view tripId, uint32_t pos, Date serviceDate, uint32_t nth,
+                       int32_t RtPassage::* delay) const
+  {
+    auto const trip = Locate(m_tt, tripId, nth);
+    RtPassage const passage = m_realtime.Find(serviceDate, trip.m_pattern, trip.m_tripInPattern, pos);
+    if (!passage.m_known)
+      return "unknown";
+    if (passage.m_deleted)
+      return "deleted";
+    if (passage.m_cancelled)
+      return "cancelled";
+    return (passage.*delay < 0 ? "" : "+") + std::to_string(passage.*delay);
+  }
 };
 
 RtStopUpdate Delay(std::string stopId, int32_t delaySec)
@@ -208,6 +223,113 @@ UNIT_TEST(Matcher_GtfsRtTripDelayOnly)
   TEST_EQUAL(withStop.At("T1", kB), "-60", ());
   TEST_EQUAL(withStop.At("T1", kC), "+30", ());
   TEST_EQUAL(withStop.At("T1", kD), "+30", ());
+}
+
+// W calls at A, B, C and D, kLegSec apart, and waits kWaitSec at B and C.
+uint32_t constexpr kWaitSec = 60;
+uint32_t constexpr kArrivesB = kT1Start + kLegSec;
+uint32_t constexpr kArrivesC = kArrivesB + kWaitSec + kLegSec;
+
+Timetable WaitingNetwork()
+{
+  auto b = EmptyNetwork();
+  uint32_t constexpr kArrivesD = kArrivesC + kWaitSec + kLegSec;
+  b.AddTrip("W", "Marengo", 0, 0,
+            {{kA, kT1Start, kT1Start, false},
+             {kB, kArrivesB, kArrivesB + kWaitSec, false},
+             {kC, kArrivesC, kArrivesC + kWaitSec, false},
+             {kD, kArrivesD, kArrivesD, false}});
+  return b.Build();
+}
+
+UNIT_TEST(Matcher_ArrivalApartFromDeparture)
+{
+  auto const tt = WaitingNetwork();
+
+  auto delays = Delay("B", 300);
+  delays.m_arrivalDelaySec = 120;
+
+  RtStopUpdate times;
+  times.m_stopId = "B";
+  times.m_expectedUtc = Utc(kDay, kArrivesB + kWaitSec) + 300;
+  times.m_arrivalExpectedUtc = Utc(kDay, kArrivesB) + 120;
+  // The time wins over a delay given next to it.
+  times.m_arrivalDelaySec = 999;
+
+  // The feed counts from its own scheduled times, a minute after those of the installed timetable.
+  auto calls = Call("B", Utc(kDay, kArrivesB + kWaitSec) + 60, 300);
+  calls.m_arrivalAimedUtc = Utc(kDay, kArrivesB) + 60;
+  calls.m_arrivalExpectedUtc = calls.m_arrivalAimedUtc + 120;
+
+  for (auto const & stop : {delays, times, calls})
+  {
+    Matcher const m(tt, {Update("W", {stop})});
+    TEST_EQUAL(m.At("W", kB), "+300", ());
+    TEST_EQUAL(m.ArrivalAt("W", kB), "+120", ());
+    // The last known delay holds for both.
+    TEST_EQUAL(m.At("W", kC), "+300", ());
+    TEST_EQUAL(m.ArrivalAt("W", kC), "+300", ());
+    TEST_EQUAL(m.ArrivalAt("W", kD), "+300", ());
+    TEST_EQUAL(m.ArrivalAt("W", kA), "unknown", ());
+  }
+}
+
+UNIT_TEST(Matcher_ArrivalWithoutItsOwnTime)
+{
+  auto const tt = WaitingNetwork();
+  {
+    Matcher const m(tt, {Update("W", {Delay("B", 300)})});
+    TEST_EQUAL(m.At("W", kB), "+300", ());
+    TEST_EQUAL(m.ArrivalAt("W", kB), "+300", ());
+  }
+  {
+    // The scheduled arrival alone is no estimate.
+    auto stop = Call("B", Utc(kDay, kArrivesB + kWaitSec), 300);
+    stop.m_arrivalAimedUtc = Utc(kDay, kArrivesB);
+    Matcher const m(tt, {Update("W", {stop})});
+    TEST_EQUAL(m.ArrivalAt("W", kB), "+300", ());
+  }
+  {
+    auto update = Update("W", {});
+    update.m_delaySec = 90;
+    Matcher const m(tt, {update});
+    TEST_EQUAL(m.At("W", kB), "+90", ());
+    TEST_EQUAL(m.ArrivalAt("W", kB), "+90", ());
+  }
+}
+
+UNIT_TEST(Matcher_ArrivalOnly)
+{
+  auto const tt = WaitingNetwork();
+  // What the decoders make of a stop that gives nothing for the departure.
+  RtStopUpdate stop;
+  stop.m_stopId = "B";
+  stop.m_expectedUtc = stop.m_arrivalExpectedUtc = Utc(kDay, kArrivesB) + 120;
+  Matcher const m(tt, {Update("W", {stop})});
+  TEST_EQUAL(m.At("W", kB), "+60", ());
+  TEST_EQUAL(m.ArrivalAt("W", kB), "+120", ());
+}
+
+UNIT_TEST(Matcher_AbsurdTimes)
+{
+  auto const tt = WaitingNetwork();
+  int64_t constexpr kMin = std::numeric_limits<int64_t>::min();
+  int64_t constexpr kMax = std::numeric_limits<int64_t>::max();
+  for (int64_t const absurd : {kMin, kMax, int64_t{-1} << 40, int64_t{1} << 40})
+  {
+    auto stop = Call("B", Utc(kDay, kArrivesB + kWaitSec), 300);
+    stop.m_arrivalExpectedUtc = absurd;
+    Matcher const m(tt, {Update("W", {stop})});
+    TEST_EQUAL(m.At("W", kB), "+300", (absurd));
+    TEST_EQUAL(m.ArrivalAt("W", kB), "+300", (absurd));
+  }
+
+  RtStopUpdate stop;
+  stop.m_stopId = "B";
+  stop.m_expectedUtc = kMin;
+  TEST(Matcher(tt, {Update("W", {stop})}).Matched("W", kDayBefore), ());
+  stop.m_expectedUtc = kMax;
+  TEST(Matcher(tt, {Update("W", {stop})}).Matched("W", kDayAfter), ());
 }
 
 UNIT_TEST(Matcher_GtfsRtCancelledTrip)

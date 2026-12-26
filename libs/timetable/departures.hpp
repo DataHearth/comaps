@@ -13,10 +13,12 @@ namespace timetable
 struct RtPassage
 {
   bool m_known = false;
+  // Of the departure.
   int32_t m_delaySec = 0;
   bool m_cancelled = false;
   // The trip must not be shown at all, not even as cancelled.
   bool m_deleted = false;
+  int32_t m_arrivalDelaySec = 0;
 };
 
 class RealtimeLookup

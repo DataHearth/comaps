@@ -4,6 +4,7 @@
 #include "timetable/timetable_tests_support/realtime_bytes.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -123,6 +124,40 @@ UNIT_TEST(GtfsRt_DepartureBeforeArrival)
   TEST_EQUAL(*stops[0].m_delaySec, 20, ());
   TEST_EQUAL(stops[1].m_expectedUtc, 300, ());
   TEST(!stops[1].m_delaySec, ());
+}
+
+UNIT_TEST(GtfsRt_ArrivalApartFromDeparture)
+{
+  auto const both = Field(kStopId, "A") + Field(kStopArrival, Field(kEventTime, 1000) + Field(kEventDelay, 120)) +
+                    Field(kStopDeparture, Field(kEventTime, 2000) + Field(kEventDelay, 300));
+  auto const departureOnly =
+      Field(kStopId, "B") + Field(kStopArrival, "") + Field(kStopDeparture, Field(kEventDelay, 300));
+  auto const arrivalOnly = Field(kStopId, "C") + Field(kStopArrival, Field(kEventTime, 3000) + Field(kEventDelay, 0));
+
+  auto const feed =
+      DecodeGtfsRt(Header(0) + TripUpdateEntity(Field(kUpdateTrip, Field(kTripId, "T1")) + Field(kUpdateStop, both) +
+                                                Field(kUpdateStop, departureOnly) + Field(kUpdateStop, arrivalOnly)));
+  TEST(feed, ());
+  TEST_EQUAL(feed->m_trips.size(), 1, ());
+  auto const & stops = feed->m_trips[0].m_stops;
+  TEST_EQUAL(stops.size(), 3, ());
+
+  TEST_EQUAL(stops[0].m_expectedUtc, 2000, ());
+  TEST_EQUAL(stops[0].m_delaySec, std::optional<int32_t>(300), ());
+  TEST_EQUAL(stops[0].m_arrivalExpectedUtc, 1000, ());
+  TEST_EQUAL(stops[0].m_arrivalDelaySec, std::optional<int32_t>(120), ());
+
+  TEST_EQUAL(stops[1].m_delaySec, std::optional<int32_t>(300), ());
+  TEST_EQUAL(stops[1].m_arrivalExpectedUtc, 0, ());
+  TEST(!stops[1].m_arrivalDelaySec, ());
+
+  TEST_EQUAL(stops[2].m_expectedUtc, 3000, ());
+  TEST_EQUAL(stops[2].m_delaySec, std::optional<int32_t>(0), ());
+  TEST_EQUAL(stops[2].m_arrivalExpectedUtc, 3000, ());
+  TEST_EQUAL(stops[2].m_arrivalDelaySec, std::optional<int32_t>(0), ());
+
+  for (auto const & stop : stops)
+    TEST_EQUAL(stop.m_arrivalAimedUtc, 0, (stop.m_stopId));
 }
 
 UNIT_TEST(GtfsRt_NegativeDelay)

@@ -621,6 +621,8 @@ private:
       stop.m_aimedUtc = m_call.m_aimedArrival;
       stop.m_expectedUtc = arrival;
     }
+    stop.m_arrivalAimedUtc = m_call.m_aimedArrival;
+    stop.m_arrivalExpectedUtc = arrival;
     m_journey.m_trip.m_stops.push_back(std::move(stop));
   }
 
