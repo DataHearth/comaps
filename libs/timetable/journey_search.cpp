@@ -31,6 +31,17 @@ int32_t ToTime(int64_t sec)
 {
   return static_cast<int32_t>(std::clamp<int64_t>(sec, -kTimeLimit, kTimeLimit));
 }
+
+// A call to book by phone does not count: the search cannot tell whether the trip will stop.
+bool CanBoard(PatternStop const & stop)
+{
+  return !stop.m_noPickup && !stop.m_phonePickup;
+}
+
+bool CanAlight(PatternStop const & stop)
+{
+  return !stop.m_noDropOff && !stop.m_phoneDropOff;
+}
 }  // namespace
 
 // Trips that run on a service day, at their estimated times, in seconds since m_startUtc.
@@ -46,8 +57,8 @@ struct ServiceDay
     uint32_t m_tripsBegin;
     // In m_arrivals, trip after trip, and in m_departures, stop after stop.
     uint32_t m_timesBegin;
-    // In m_skipped, or kInvalidIdx when the trips call everywhere. A trip that skips a stop is alone in its
-    // line: it cannot replace the next one there.
+    // In m_skipped, or kInvalidIdx when the trips call everywhere. All the trips of a line skip the same stops: at a
+    // stop that it skips, a trip cannot replace the next one.
     uint32_t m_skippedBegin;
   };
 
@@ -140,8 +151,11 @@ private:
     auto const begin = static_cast<uint32_t>(m_arrivals.size());
     uint32_t skippedCount = 0;
     int64_t scheduled = trip.m_startSec;
-    // A delay may shrink or be unknown further on, but the trip does not reach a stop before leaving the last one.
-    int32_t reached = -kTimeLimit;
+    // Delays may shrink along the trip, and a feed may contradict itself, but the trip does not reach a stop before
+    // leaving the last one, nor leave it before reaching it. Between two estimates, the scheduled times give way to
+    // both: a trip that runs early is not held back by a stop that is closed, or that the feed says nothing about.
+    int32_t estimated = -kTimeLimit;
+    uint32_t afterEstimate = begin;
     auto const profile = m_tt.Profile(trip.m_profile);
     for (uint32_t pos = 0; pos < m_stopCount; ++pos)
     {
@@ -151,14 +165,24 @@ private:
       if (passage.m_deleted)
         return;
       bool const skipped = passage.m_known && passage.m_cancelled;
-      int64_t const delay = passage.m_known && !skipped ? passage.m_delaySec : 0;
+      bool const isEstimated = passage.m_known && !skipped;
 
       scheduled += profile[pos].m_travelSec;
-      reached = std::max(reached, ToTime(scheduled + delay));
-      m_arrivals.push_back(reached);
+      int32_t const arrival = std::max(estimated, ToTime(scheduled + (isEstimated ? passage.m_arrivalDelaySec : 0)));
       scheduled += profile[pos].m_dwellSec;
-      reached = std::max(reached, ToTime(scheduled + delay));
-      m_departures.push_back(reached);
+      int32_t const departure = std::max(arrival, ToTime(scheduled + (isEstimated ? passage.m_delaySec : 0)));
+      if (isEstimated)
+      {
+        for (uint32_t i = afterEstimate; i < begin + pos; ++i)
+        {
+          m_arrivals[i] = std::min(m_arrivals[i], arrival);
+          m_departures[i] = std::min(m_departures[i], arrival);
+        }
+        estimated = departure;
+        afterEstimate = begin + pos + 1;
+      }
+      m_arrivals.push_back(arrival);
+      m_departures.push_back(departure);
       m_skipped.push_back(skipped);
       skippedCount += skipped;
     }
@@ -202,14 +226,14 @@ private:
 
   bool CanFollow(Row const & last, Row const & row) const
   {
-    if (last.m_skips || row.m_skips)
-      return false;
-    auto const isNoLater = [&](std::vector<int32_t> const & times)
+    auto const compare = [&](auto const & values, auto && isOrdered)
     {
-      auto const a = times.begin() + last.m_begin, b = times.begin() + row.m_begin;
-      return std::equal(a, a + m_stopCount, b, std::less_equal{});
+      auto const a = values.begin() + last.m_begin, b = values.begin() + row.m_begin;
+      return std::equal(a, a + m_stopCount, b, isOrdered);
     };
-    return isNoLater(m_departures) && isNoLater(m_arrivals);
+    if (last.m_skips != row.m_skips || (row.m_skips && !compare(m_skipped, std::equal_to{})))
+      return false;
+    return compare(m_departures, std::less_equal{}) && compare(m_arrivals, std::less_equal{});
   }
 
   void AddLine(PatternIdx pattern, uint32_t queue)
@@ -229,7 +253,7 @@ private:
       auto const times = m_arrivals.begin() + row.m_begin;
       m_day.m_arrivals.insert(m_day.m_arrivals.end(), times, times + m_stopCount);
       m_day.m_lastDeparture = std::max(m_day.m_lastDeparture, m_departures[row.m_begin + m_stopCount - 1]);
-      if (row.m_skips)
+      if (row.m_skips && line.m_skippedBegin == kInvalidIdx)
       {
         line.m_skippedBegin = static_cast<uint32_t>(m_day.m_skipped.size());
         auto const skipped = m_skipped.begin() + row.m_begin;
@@ -400,7 +424,7 @@ public:
 
     auto const longest = [](std::vector<StopWalk> const & walks)
     { return walks.empty() ? 0 : std::ranges::max_element(walks, {}, &StopWalk::m_walkSec)->m_walkSec; };
-    uint32_t longestLink = kMaxLinkWalkSec;
+    uint32_t longestLink = links.LongestWalkSec();
     for (auto const & [stops, walkSec] : overrides)
       longestLink = std::max(longestLink, walkSec.value_or(0));
     uint32_t const maxWalkSec = longest(access) + longest(egress) + (kMaxRides - 1) * longestLink;
@@ -512,7 +536,7 @@ private:
       std::pair const stops(from, link.m_to);
       while (it != m_overrides.end() && it->first < stops)
         ++it;
-      if (it == m_overrides.end() || it->first != stops)
+      if (link.m_isPublished || it == m_overrides.end() || it->first != stops)
         fn(link.m_to, link.m_walkSec, link.m_connectionSec);
       else if (it->second)
         fn(link.m_to, *it->second, *it->second + kBoardingMarginSec);
@@ -545,11 +569,12 @@ private:
             if (pos + 1 < pattern.size())
             {
               onBoard = onBoard.Plus(steps[pos + 1].m_travelSec, 0);
-              if (!pattern[pos].m_noPickup)
+              if (CanBoard(pattern[pos]))
                 m_beforeRide[stop][rides].KeepLeast(onBoard);
               onBoard = onBoard.Plus(steps[pos].m_dwellSec, 0);
             }
-            onBoard.KeepLeast(m_afterRide[stop][rides - 1]);
+            if (CanAlight(pattern[pos]))
+              onBoard.KeepLeast(m_afterRide[stop][rides - 1]);
           }
         }
       }
@@ -561,8 +586,8 @@ private:
           StopRef const from{network, stop};
           auto & remaining = m_afterRide[Key(from)];
           remaining[rides] = remaining[rides - 1];
-          auto const sameStopSec = static_cast<int32_t>(m_links.SameStopSec(from));
-          remaining[rides].KeepLeast(m_beforeRide[Key(from)][rides].Plus(sameStopSec, 0));
+          if (auto const sameStopSec = m_links.SameStopSec(from))
+            remaining[rides].KeepLeast(m_beforeRide[Key(from)][rides].Plus(static_cast<int32_t>(*sameStopSec), 0));
           ForEachLink(from, [&](StopRef to, uint32_t walkSec, uint32_t connectionSec)
           {
             remaining[rides].KeepLeast(m_beforeRide[Key(to)][rides].Plus(static_cast<int32_t>(connectionSec), walkSec));
@@ -631,7 +656,7 @@ private:
       {
         auto const lines = day.LinesOf(visit.m_pattern);
         if (lines.empty() || visit.m_pos + 1 == lines.front().m_stopCount ||
-            m_sources[stop.m_network].m_timetable->Pattern(visit.m_pattern)[visit.m_pos].m_noPickup)
+            !CanBoard(m_sources[stop.m_network].m_timetable->Pattern(visit.m_pattern)[visit.m_pos]))
         {
           continue;
         }
@@ -710,7 +735,7 @@ private:
     auto const pattern = TimetableOf(networkDay).Pattern(line.m_pattern);
     for (uint32_t pos = s.m_boardPos + 1; pos <= s.m_lastPos; ++pos)
     {
-      if (day.Skips(line, pos))
+      if (day.Skips(line, pos) || !CanAlight(pattern[pos]))
         continue;
       uint32_t const stop = m_firstStop[networkDay.m_network] + pattern[pos].m_stop;
       int32_t const time = networkDay.m_startSec + day.Arrival(line, s.m_trip, pos);
@@ -752,7 +777,8 @@ private:
       if (isNew)
         m_ready.push_back({to, time, totalWalkSec, arrivalIdx});
     };
-    add(from, 0, m_links.SameStopSec(from));
+    if (auto const sameStopSec = m_links.SameStopSec(from))
+      add(from, 0, *sameStopSec);
     ForEachLink(from, add);
   }
 
@@ -808,11 +834,14 @@ private:
 
     Trip const & trip = tt.TripsOf(line.m_pattern)[ride.m_tripInPattern];
     ride.m_scheduledDepartureUtc = day.m_startUtc + tt.DepartureSec(trip, ride.m_boardPos);
-    ride.m_scheduledArrivalUtc = day.m_startUtc + tt.DepartureSec(trip, ride.m_alightPos) -
-                                 tt.Profile(trip.m_profile)[ride.m_alightPos].m_dwellSec;
+    auto const profile = tt.Profile(trip.m_profile);
+    ride.m_scheduledArrivalUtc =
+        day.m_startUtc + tt.DepartureSec(trip, ride.m_alightPos) - profile[ride.m_alightPos].m_dwellSec;
+    ride.m_approximateDeparture = profile[ride.m_boardPos].m_approximate;
+    ride.m_approximateArrival = profile[ride.m_alightPos].m_approximate;
     if (auto const * realtime = m_sources[ride.m_network].m_realtime)
     {
-      // A time that no feed gives is an estimate too when a delay before it pushes it back.
+      // A time that no feed gives is an estimate too when one before or after it moves it.
       auto const isKnown = [&](uint32_t pos)
       { return realtime->Find(ride.m_serviceDate, ride.m_pattern, ride.m_tripInPattern, pos).m_known; };
       ride.m_realtimeDeparture = ride.m_departureUtc != ride.m_scheduledDepartureUtc || isKnown(ride.m_boardPos);

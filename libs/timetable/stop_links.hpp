@@ -23,31 +23,40 @@ uint32_t EstimateWalkSec(double distanceM);
 struct StopLink
 {
   StopRef m_to;
-  // Estimated from the distance as the crow flies.
+  // Estimated from the distance as the crow flies, but no longer than m_connectionSec.
   uint32_t m_walkSec;
-  // From getting off to being able to board: the walk plus the margin.
+  // From getting off to being able to board: the time published by the operator, else the walk plus the margin.
   uint32_t m_connectionSec;
+  bool m_isPublished = false;
 };
 
-// Real walking times found since: they replace the estimate. nullopt: no longer a link.
+// Real walking times found since: they replace the estimate, but not a published time. nullopt: no longer a link.
 using WalkOverrides = std::map<std::pair<StopRef, StopRef>, std::optional<uint32_t>>;
 
-// Transfers on foot between the stops of all networks. Only stops where a trip calls have links.
+// Transfers on foot between the stops of all networks. Only stops where a trip calls have links. What an operator
+// publishes for two stops wins over their distance: it knows the corridors.
 class StopLinks
 {
 public:
   // StopRef::m_network is an index in |timetables|.
   explicit StopLinks(std::vector<Timetable const *> const & timetables);
 
-  // The other stops within reach, without |stop| itself.
+  // The other stops within reach, without |stop| itself. Sorted by m_to.
   std::span<StopLink const> From(StopRef stop) const;
-  // From getting off to being able to board at the same stop.
-  uint32_t SameStopSec(StopRef stop) const;
+  // From getting off to being able to board at the same stop. nullopt: the operator forbids it.
+  std::optional<uint32_t> SameStopSec(StopRef stop) const;
+  // Of all links.
+  uint32_t LongestWalkSec() const { return m_longestWalkSec; }
 
 private:
+  uint32_t IndexOf(StopRef stop) const { return m_firstStop[stop.m_network] + stop.m_stop; }
+
   // Links of stop s of network n are m_links[m_linkBegin[i] .. m_linkBegin[i + 1]), where i = m_firstStop[n] + s.
   std::vector<uint32_t> m_firstStop;
   std::vector<uint32_t> m_linkBegin;
   std::vector<StopLink> m_links;
+  // By the same i; kForbiddenTransfer when forbidden.
+  std::vector<uint32_t> m_sameStopSec;
+  uint32_t m_longestWalkSec = 0;
 };
 }  // namespace timetable

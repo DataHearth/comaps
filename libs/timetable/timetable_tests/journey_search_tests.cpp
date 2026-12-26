@@ -13,6 +13,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -28,6 +29,11 @@ Date constexpr kSaturday{2026, 12, 19};
 StopRef At(StopIdx stop, uint32_t network = 0)
 {
   return {network, stop};
+}
+
+RtPassage LateBy(int32_t sec)
+{
+  return {true, sec, false, false, sec};
 }
 
 struct Query
@@ -273,7 +279,7 @@ UNIT_TEST(JourneySearch_LateTripIsOvertaken)
   AddRide(b, "second", 1, kStopA, kStopB, Sec(8, 5), Sec(8, 20));
   auto const tt = b.Build();
   FakeRealtimeLookup realtime(tt);
-  realtime.Set(kTuesday, "first", 1, {true, 600});
+  realtime.Set(kTuesday, "first", 1, LateBy(600));
 
   Query query;
   query.m_access = {{At(kStopD), 0}};
@@ -338,6 +344,23 @@ UNIT_TEST(JourneySearch_TransferAfterTheDayOfTheWindow)
   test();
   query.m_arriveByUtc = JourneyUtc(kWednesday, Sec(0, 23));
   test();
+}
+
+// The next service day counts when it starts at most twelve hours after the window.
+UNIT_TEST(JourneySearch_NextServiceDayTwelveHoursAway)
+{
+  auto b = FourStops();
+  AddRide(b, "noon", 0, kStopA, kStopB, Sec(11, 55), Sec(23, 58));
+  AddRide(b, "next-day", 1, kStopC, kStopD, Sec(0, 10), Sec(0, 20));
+  auto const tt = b.Build();
+  Query query;
+  query.m_fromUtc = JourneyUtc(kTuesday, Sec(11, 0));
+  query.m_toUtc = JourneyUtc(kTuesday, Sec(12, 0));
+  auto const journeys = Search(tt, query);
+  TEST_EQUAL(journeys.size(), 1, ());
+  TEST_EQUAL(journeys[0].m_rides[1].m_serviceDate, kWednesday, ());
+  --query.m_toUtc;
+  TEST(Search(tt, query).empty(), ());
 }
 
 // Service days start twelve hours before noon: at 23:00 the day before when the clocks go forward in the night.
@@ -417,6 +440,165 @@ UNIT_TEST(JourneySearch_NoPickup)
   TEST_EQUAL(Search(tt, query).size(), 1, ());
 }
 
+UNIT_TEST(JourneySearch_NoDropOff)
+{
+  for (bool const byPhone : {false, true})
+  {
+    auto b = FourStops();
+    StopTime atB{kStopB, Sec(8, 10), Sec(8, 10), false};
+    (byPhone ? atB.m_phoneDropOff : atB.m_noDropOff) = true;
+    b.AddTrip("1", "", 0, 0, {{kStopA, Sec(8, 0), Sec(8, 0), false}, atB, {kStopC, Sec(8, 12), Sec(8, 12), false}});
+    AddRide(b, "from-b", 1, kStopB, kStopD, Sec(8, 20), Sec(8, 30));
+    auto const tt = b.Build();
+
+    Query query;
+    query.m_egress = {{At(kStopB), 0}};
+    TEST(Search(tt, query).empty(), (byPhone));
+
+    query.m_egress = {{At(kStopB), 0}, {At(kStopC), 180}};
+    auto const toNext = Search(tt, query);
+    TEST_EQUAL(toNext.size(), 1, (byPhone));
+    TEST_EQUAL(toNext[0].m_rides[0].m_alightPos, 2, ());
+    TEST_EQUAL(toNext[0].m_arrivalUtc, JourneyUtc(kTuesday, Sec(8, 15)), ());
+
+    // To change at B, one walks back from C.
+    query.m_egress = {{At(kStopD), 0}};
+    auto const withTransfer = Search(tt, query);
+    TEST_EQUAL(withTransfer.size(), 1, (byPhone));
+    TEST_EQUAL(withTransfer[0].m_rides[0].m_alightPos, 2, ());
+    TEST_EQUAL(withTransfer[0].m_walks[1].m_sec, 76, ());
+
+    query.m_access = {{At(kStopB), 0}};
+    query.m_egress = {{At(kStopC), 0}};
+    TEST_EQUAL(Search(tt, query).size(), 1, (byPhone));
+  }
+}
+
+UNIT_TEST(JourneySearch_NoPickupByPhone)
+{
+  auto b = FourStops();
+  AddRide(b, "to-b", 1, kStopD, kStopB, Sec(7, 30), Sec(7, 40));
+  StopTime atB{kStopB, Sec(8, 10), Sec(8, 10), false};
+  atB.m_phonePickup = true;
+  b.AddTrip("1", "", 0, 0, {{kStopA, Sec(8, 0), Sec(8, 0), false}, atB, {kStopC, Sec(8, 20), Sec(8, 20), false}});
+  auto const tt = b.Build();
+
+  Query query;
+  query.m_egress = {{At(kStopC), 0}};
+  query.m_access = {{At(kStopB), 0}};
+  TEST(Search(tt, query).empty(), ());
+  query.m_access = {{At(kStopA), 0}};
+  TEST_EQUAL(Search(tt, query).size(), 1, ());
+  // Nor after another ride.
+  query.m_access = {{At(kStopD), 0}};
+  TEST(Search(tt, query).empty(), ());
+
+  query.m_access = {{At(kStopA), 0}};
+  query.m_egress = {{At(kStopB), 0}};
+  TEST_EQUAL(Search(tt, query).size(), 1, ());
+}
+
+// The first ride arrives at 08:10, and the walk of 76 s with the margin leads to the 08:13.
+UNIT_TEST(JourneySearch_PublishedTransferTime)
+{
+  auto const search = [](uint32_t publishedSec, Query const & query = {})
+  {
+    auto b = FourStops();
+    AddLine1(b);
+    AddLine2(b);
+    b.AddTransfer(kStopB, kStopC, publishedSec);
+    auto const tt = b.Build();
+    std::vector<std::string> secondTrips;
+    for (auto const & journey : Search(tt, query))
+    {
+      TEST_EQUAL(journey.m_rides.size(), 2, ());
+      secondTrips.push_back(TripIdOf(tt, journey.m_rides[1]));
+    }
+    return secondTrips;
+  };
+  std::vector<std::string> const none, at0812{"2-0812"}, at0813{"2-0813"};
+  TEST_EQUAL(search(60), at0812, ());
+  TEST_EQUAL(search(120), at0812, ());
+  TEST_EQUAL(search(121), at0813, ());
+  TEST_EQUAL(search(180), at0813, ());
+  TEST_EQUAL(search(240), none, ());
+  TEST_EQUAL(search(kForbiddenTransfer), none, ());
+
+  Query query;
+  for (std::optional<uint32_t> const walkSec : {std::optional(0u), std::optional(500u), std::optional<uint32_t>()})
+  {
+    query.m_overrides[{At(kStopB), At(kStopC)}] = walkSec;
+    TEST_EQUAL(search(60, query), at0812, (walkSec));
+    TEST_EQUAL(search(240, query), none, (walkSec));
+    TEST_EQUAL(search(kForbiddenTransfer, query), none, (walkSec));
+  }
+}
+
+UNIT_TEST(JourneySearch_PublishedTimeAtTheSameStop)
+{
+  auto const search = [](std::optional<uint32_t> publishedSec)
+  {
+    auto b = FourStops();
+    AddLine1(b);
+    AddRide(b, "0811", 1, kStopB, kStopD, Sec(8, 11), Sec(8, 21));
+    AddRide(b, "0813", 1, kStopB, kStopD, Sec(8, 13), Sec(8, 23));
+    if (publishedSec)
+      b.AddTransfer(kStopB, kStopB, *publishedSec);
+    auto const tt = b.Build();
+    auto const journeys = Search(tt, {});
+    return journeys.empty() ? std::string() : TripIdOf(tt, journeys[0].m_rides[1]);
+  };
+  TEST_EQUAL(search({}), "0811", ());
+  TEST_EQUAL(search(180), "0813", ());
+  TEST_EQUAL(search(181), "", ());
+  TEST_EQUAL(search(kForbiddenTransfer), "", ());
+}
+
+// Far beyond the walks that the search makes by itself, three times in a row.
+UNIT_TEST(JourneySearch_LongPublishedTransfers)
+{
+  auto b = EmptyJourneyNetwork();
+  for (StopIdx stop = 0; stop < 8; ++stop)
+    b.AddStop({std::to_string(stop), "", {43.6 + 0.1 * stop, 1.44}});
+  for (uint32_t ride = 0; ride < 4; ++ride)
+  {
+    AddRide(b, std::to_string(ride), 0, 2 * ride, 2 * ride + 1, Sec(8 + 4 * ride, 0), Sec(8 + 4 * ride, 10));
+    if (ride > 0)
+      b.AddTransfer(2 * ride - 1, 2 * ride, Sec(2, 0));
+  }
+  auto const tt = b.Build();
+  Query query;
+  query.m_access = {{At(0), 0}};
+  query.m_egress = {{At(7), 0}};
+  auto const journeys = Search(tt, query);
+  TEST_EQUAL(journeys.size(), 1, ());
+  TEST_EQUAL(journeys[0].m_rides.size(), 4, ());
+  TEST_EQUAL(journeys[0].WalkMinutes(), 6 * 60, ());
+}
+
+UNIT_TEST(JourneySearch_ApproximateTimes)
+{
+  auto b = FourStops();
+  StopTime atB{kStopB, Sec(8, 10), Sec(8, 10), false};
+  atB.m_approximate = true;
+  b.AddTrip("1", "", 0, 0, {{kStopA, Sec(8, 0), Sec(8, 0), false}, atB, {kStopD, Sec(8, 20), Sec(8, 20), false}});
+  auto const tt = b.Build();
+
+  auto const marks = [&tt](StopIdx from, StopIdx to)
+  {
+    Query query;
+    query.m_access = {{At(from), 0}};
+    query.m_egress = {{At(to), 0}};
+    auto const journeys = Search(tt, query);
+    TEST_EQUAL(journeys.size(), 1, (from, to));
+    JourneyRide const & ride = journeys[0].m_rides[0];
+    return std::pair(ride.m_approximateDeparture, ride.m_approximateArrival);
+  };
+  TEST_EQUAL(marks(kStopA, kStopB), std::pair(false, true), ());
+  TEST_EQUAL(marks(kStopB, kStopD), std::pair(true, false), ());
+  TEST_EQUAL(marks(kStopA, kStopD), std::pair(false, false), ());
+}
+
 UNIT_TEST(JourneySearch_ArriveBy)
 {
   auto const tt = JourneyNetwork();
@@ -465,14 +647,14 @@ UNIT_TEST(JourneySearch_DelayBreaksAndMakesTransfers)
   auto const tt = JourneyNetwork();
   {
     FakeRealtimeLookup realtime(tt);
-    realtime.Set(kTuesday, "1", 0, {true, 180});
-    realtime.Set(kTuesday, "1", 1, {true, 180});
+    realtime.Set(kTuesday, "1", 0, LateBy(180));
+    realtime.Set(kTuesday, "1", 1, LateBy(180));
     TEST(Search(tt, {}, &realtime).empty(), ());
   }
   {
     FakeRealtimeLookup realtime(tt);
-    realtime.Set(kTuesday, "2-0812", 0, {true, 30});
-    realtime.Set(kTuesday, "2-0812", 1, {true, 30});
+    realtime.Set(kTuesday, "2-0812", 0, LateBy(30));
+    realtime.Set(kTuesday, "2-0812", 1, LateBy(30));
     auto const journeys = Search(tt, {}, &realtime);
     TEST_EQUAL(journeys.size(), 1, ());
     TEST_EQUAL(journeys[0].m_arrivalUtc, JourneyUtc(kTuesday, Sec(8, 25, 30)), ());
@@ -489,6 +671,70 @@ UNIT_TEST(JourneySearch_DelayBreaksAndMakesTransfers)
   }
 }
 
+// The trip makes up for its late arrival by a shorter stop at B.
+UNIT_TEST(JourneySearch_LateArrivalOnTimeDeparture)
+{
+  auto b = FourStops();
+  b.AddTrip("1", "", 0, 0,
+            {{kStopA, Sec(8, 0), Sec(8, 0), false},
+             {kStopB, Sec(8, 10), Sec(8, 15), false},
+             {kStopA, Sec(8, 25), Sec(8, 25), false}});
+  AddLine2(b);
+  auto const tt = b.Build();
+  FakeRealtimeLookup realtime(tt);
+  TEST_EQUAL(Search(tt, {}, &realtime).size(), 1, ());
+  realtime.Set(kTuesday, "1", 1, {true, 0, false, false, 180});
+  TEST(Search(tt, {}, &realtime).empty(), ());
+
+  Query query;
+  query.m_egress = {{At(kStopB), 0}};
+  auto const toB = Search(tt, query, &realtime);
+  TEST_EQUAL(toB.size(), 1, ());
+  TEST_EQUAL(toB[0].m_rides[0].m_arrivalUtc, JourneyUtc(kTuesday, Sec(8, 13)), ());
+  TEST_EQUAL(toB[0].m_rides[0].m_scheduledArrivalUtc, JourneyUtc(kTuesday, Sec(8, 10)), ());
+  TEST(toB[0].m_rides[0].m_realtimeArrival, ());
+
+  query.m_access = {{At(kStopB), 0}};
+  query.m_egress = {{At(kStopA), 0}};
+  auto const fromB = Search(tt, query, &realtime);
+  TEST_EQUAL(fromB.size(), 1, ());
+  TEST_EQUAL(fromB[0].m_rides[0].m_departureUtc, JourneyUtc(kTuesday, Sec(8, 15)), ());
+}
+
+UNIT_TEST(JourneySearch_InconsistentRealtime)
+{
+  auto b = FourStops();
+  b.AddTrip("1", "", 0, 0,
+            {{kStopA, Sec(8, 0), Sec(8, 0), false},
+             {kStopB, Sec(8, 10), Sec(8, 11), false},
+             {kStopD, Sec(8, 15), Sec(8, 15), false}});
+  auto const tt = b.Build();
+
+  auto const test = [&](int32_t arrivalDelaySec, uint32_t arrivalAtB, uint32_t departureFromB, uint32_t arrivalAtD)
+  {
+    FakeRealtimeLookup realtime(tt);
+    realtime.Set(kTuesday, "1", 0, LateBy(0));
+    realtime.Set(kTuesday, "1", 1, {true, 0, false, false, arrivalDelaySec});
+    auto const onlyRide = [&](StopIdx from, StopIdx to)
+    {
+      Query query;
+      query.m_access = {{At(from), 0}};
+      query.m_egress = {{At(to), 0}};
+      auto const journeys = Search(tt, query, &realtime);
+      TEST_EQUAL(journeys.size(), 1, (arrivalDelaySec, from, to));
+      return journeys[0].m_rides[0];
+    };
+    TEST_EQUAL(onlyRide(kStopA, kStopB).m_arrivalUtc, JourneyUtc(kTuesday, arrivalAtB), (arrivalDelaySec));
+    auto const fromB = onlyRide(kStopB, kStopD);
+    TEST_EQUAL(fromB.m_departureUtc, JourneyUtc(kTuesday, departureFromB), (arrivalDelaySec));
+    TEST_EQUAL(fromB.m_arrivalUtc, JourneyUtc(kTuesday, arrivalAtD), (arrivalDelaySec));
+  };
+  // It arrives at B after it has left it, and even after the time at D.
+  test(600, Sec(8, 20), Sec(8, 20), Sec(8, 20));
+  // It arrives at B before it has left A.
+  test(-1200, Sec(8, 0), Sec(8, 11), Sec(8, 15));
+}
+
 // The feed says nothing about B, where the trip cannot be before it has left A.
 UNIT_TEST(JourneySearch_DelayNeverGoesBackInTime)
 {
@@ -499,7 +745,7 @@ UNIT_TEST(JourneySearch_DelayNeverGoesBackInTime)
              {kStopD, Sec(8, 30), Sec(8, 30), false}});
   auto const tt = b.Build();
   FakeRealtimeLookup realtime(tt);
-  realtime.Set(kTuesday, "1", 0, {true, 900});
+  realtime.Set(kTuesday, "1", 0, LateBy(900));
 
   Query query;
   query.m_egress = {{At(kStopB), 0}};
@@ -515,6 +761,66 @@ UNIT_TEST(JourneySearch_DelayNeverGoesBackInTime)
   TEST_EQUAL(toD.size(), 1, ());
   TEST_EQUAL(toD[0].m_rides[0].m_arrivalUtc, JourneyUtc(kTuesday, Sec(8, 30)), ());
   TEST(!toD[0].m_rides[0].m_realtimeArrival, ());
+}
+
+// The scheduled time of a call without estimate, cancelled or not in the feed, holds no estimate back.
+UNIT_TEST(JourneySearch_EarlyAfterACallWithoutEstimate)
+{
+  auto b = FourStops();
+  b.AddTrip("1", "", 0, 0,
+            {{kStopA, Sec(8, 0), Sec(8, 0), false},
+             {kStopB, Sec(8, 9), Sec(8, 10), false},
+             {kStopC, Sec(8, 11), Sec(8, 11), false},
+             {kStopD, Sec(8, 20), Sec(8, 20), false}});
+  auto const tt = b.Build();
+  RtPassage const cancelled{true, 0, true}, unknown;
+
+  using Passages = std::vector<RtPassage>;
+  auto const test = [&tt](Passages const & passages, StopIdx from, StopIdx to, uint32_t departure, uint32_t arrival)
+  {
+    FakeRealtimeLookup realtime(tt);
+    for (uint32_t pos = 0; pos < passages.size(); ++pos)
+      realtime.Set(kTuesday, "1", pos, passages[pos]);
+    Query query;
+    query.m_access = {{At(from), 0}};
+    query.m_egress = {{At(to), 0}};
+    std::vector<JourneySource> const sources{{"net", &tt, &realtime}};
+    auto const expected = std::pair(JourneyUtc(kTuesday, departure), JourneyUtc(kTuesday, arrival));
+    for (auto const & journeys :
+         {Search(sources, query), NaiveJourneys(sources, StopLinks({&tt}), query.m_offset, query.m_access,
+                                                query.m_egress, query.m_fromUtc, query.m_toUtc)})
+    {
+      TEST_EQUAL(journeys.size(), 1, (from, to));
+      JourneyRide const & ride = journeys[0].m_rides[0];
+      TEST_EQUAL(std::pair(ride.m_departureUtc, ride.m_arrivalUtc), expected, (from, to));
+    }
+  };
+
+  for (RtPassage const & atB : {cancelled, unknown})
+  {
+    Passages const early{unknown, atB, LateBy(-180), LateBy(-180)};
+    test(early, kStopC, kStopD, Sec(8, 8), Sec(8, 17));
+    test(early, kStopA, kStopC, Sec(8, 0), Sec(8, 8));
+    // Without estimate at C, the delay at A still pushes it back.
+    Passages const late{LateBy(720), atB, unknown, unknown};
+    test(late, kStopC, kStopD, Sec(8, 12), Sec(8, 20));
+    // Not the scheduled time at the first stop either.
+    Passages const earlyFromTheStart{atB, LateBy(-660), LateBy(-660), LateBy(-660)};
+    test(earlyFromTheStart, kStopB, kStopC, Sec(7, 59), Sec(8, 0));
+    // Two calls in a row.
+    Passages const early2{unknown, atB, atB, LateBy(-660)};
+    test(early2, kStopA, kStopD, Sec(8, 0), Sec(8, 9));
+    // An estimate holds back the next one, over the call between them.
+    Passages const contradictory{LateBy(720), atB, LateBy(-180), LateBy(-180)};
+    test(contradictory, kStopC, kStopD, Sec(8, 12), Sec(8, 17));
+  }
+  // The trip is at B before the estimate at C, whatever the schedule says.
+  Passages const unknownAtB{unknown, unknown, LateBy(-180), LateBy(-180)};
+  test(unknownAtB, kStopB, kStopD, Sec(8, 8), Sec(8, 17));
+  test(unknownAtB, kStopA, kStopB, Sec(8, 0), Sec(8, 8));
+  test({unknown, unknown, LateBy(-90), unknown}, kStopB, kStopC, Sec(8, 9, 30), Sec(8, 9, 30));
+  test({unknown, unknown, {true, 0, false, false, -180}, unknown}, kStopB, kStopC, Sec(8, 8), Sec(8, 8));
+  test({unknown, unknown, LateBy(-900), unknown}, kStopA, kStopB, Sec(7, 56), Sec(7, 56));
 }
 
 UNIT_TEST(JourneySearch_CancelledAndDeletedTrips)
@@ -577,6 +883,40 @@ UNIT_TEST(JourneySearch_SkippedStopAfterATransfer)
   auto const journeys = Search(tt, query, &realtime);
   TEST_EQUAL(journeys.size(), 1, ());
   TEST_EQUAL(TripIdOf(tt, journeys[0].m_rides[1]), "runs", ());
+}
+
+UNIT_TEST(JourneySearch_StopSkippedByAllTrips)
+{
+  auto b = FourStops();
+  AddRide(b, "to-a", 0, kStopD, kStopA, Sec(7, 40), Sec(7, 50));
+  // The last one overtakes the second.
+  for (auto const & [id, start, runSec] :
+       {std::tuple("first", Sec(8, 0), 600u), {"slow", Sec(8, 10), 1800u}, {"express", Sec(8, 20), 600u}})
+  {
+    b.AddTrip(id, "", 1, 0,
+              {{kStopA, start, start, false},
+               {kStopB, start + 300, start + 300, false},
+               {kStopC, start + runSec, start + runSec, false}});
+  }
+  auto const tt = b.Build();
+  FakeRealtimeLookup realtime(tt);
+  for (auto const * id : {"first", "slow", "express"})
+    realtime.Set(kTuesday, id, 1, {true, 0, true});
+
+  auto const tripsUsed = [&](StopIdx from, StopIdx to)
+  {
+    Query query;
+    query.m_access = {{At(from), 0}};
+    query.m_egress = {{At(to), 0}};
+    std::vector<std::string> ids;
+    for (auto const & journey : Search(tt, query, &realtime))
+      ids.push_back(TripIdOf(tt, journey.m_rides.back()));
+    return ids;
+  };
+  TEST_EQUAL(tripsUsed(kStopA, kStopC), (std::vector<std::string>{"first", "express"}), ());
+  TEST_EQUAL(tripsUsed(kStopD, kStopC), (std::vector<std::string>{"first"}), ());
+  TEST(tripsUsed(kStopA, kStopB).empty(), ());
+  TEST(tripsUsed(kStopB, kStopC).empty(), ());
 }
 
 UNIT_TEST(JourneySearch_Overrides)
@@ -687,7 +1027,7 @@ public:
     for (auto & line : lines)
       for (uint32_t count = 3 + Below(4); line.size() < count;)
         if (StopIdx const stop = Below(kStops); line.empty() || line.back().m_stop != stop)
-          line.push_back({stop, Below(10) == 0});
+          line.push_back({stop, Below(10) == 0, Below(10) == 0, Below(20) == 0, Below(20) == 0});
 
     for (uint32_t trip = 0; trip < kTrips; ++trip)
     {
@@ -697,10 +1037,13 @@ public:
       {
         uint32_t const arrivalSec = sec + 60 * (1 + Below(10));
         sec = arrivalSec + 30 * Below(3);
-        stopTimes.push_back({ps.m_stop, arrivalSec, sec, ps.m_noPickup});
+        stopTimes.push_back(
+            {ps.m_stop, arrivalSec, sec, ps.m_noPickup, ps.m_noDropOff, ps.m_phonePickup, ps.m_phoneDropOff});
       }
       b.AddTrip(std::to_string(trip), "", 0, 0, stopTimes);
     }
+    for (uint32_t i = 0; i < 40; ++i)
+      b.AddTransfer(Below(kStops), Below(kStops), Below(4) == 0 ? kForbiddenTransfer : Below(900));
     return b.Build();
   }
 
@@ -711,15 +1054,25 @@ public:
       for (PatternIdx pattern = 0; pattern < tt.PatternCount(); ++pattern)
       {
         auto const stopCount = static_cast<uint32_t>(tt.Pattern(pattern).size());
+        uint32_t const closedPos = Below(3) == 0 ? Below(stopCount) : stopCount;
         for (Trip const & trip : tt.TripsOf(pattern))
         {
+          auto const set = [&](uint32_t pos, RtPassage const & passage)
+          { realtime.Set(date, tt.TripId(trip), pos, passage); };
+          auto const delay = [this] { return 30 * static_cast<int32_t>(Below(50)) - 420; };
           uint32_t const event = Below(10);
           if (event < 4)
-            realtime.Set(date, tt.TripId(trip), Below(stopCount), {true, 30 * static_cast<int32_t>(Below(40)) - 120});
+          {
+            for (uint32_t pos = 0; pos < stopCount; ++pos)
+              if (Below(2) == 0)
+                set(pos, {true, delay(), false, false, delay()});
+          }
           else if (event == 4)
-            realtime.Set(date, tt.TripId(trip), Below(stopCount), {true, 0, true});
-          else if (event == 5)
-            realtime.Set(date, tt.TripId(trip), 0, {true, 0, false, true});
+            set(Below(stopCount), {true, 0, true});
+          if (closedPos < stopCount)
+            set(closedPos, {true, 0, true});
+          if (event == 5)
+            set(closedPos == 0 ? 1 : 0, {true, 0, false, true});
         }
       }
     }
@@ -745,11 +1098,12 @@ private:
 UNIT_TEST(JourneySearch_MatchesTheNaiveOne)
 {
   uint32_t constexpr kCases = 50;
-  size_t journeyCount = 0, transferCount = 0;
+  size_t journeyCount = 0, transferCount = 0, lateNightCount = 0;
   for (uint32_t i = 0; i < kCases; ++i)
   {
     RandomNetworks random(i);
     bool const atNight = i % 4 == 1;
+    bool const isDisturbed = i % 2 == 0 || i % 8 == 1;
     uint32_t const networkCount = i % 5 == 2 ? 2 : 1;
 
     std::vector<uint32_t> const startsSec = atNight ? std::vector{Sec(22, 30), Sec(0, 0)} : std::vector{Sec(7, 0)};
@@ -760,7 +1114,7 @@ UNIT_TEST(JourneySearch_MatchesTheNaiveOne)
     std::vector<JourneySource> sources;
     for (uint32_t n = 0; n < networkCount; ++n)
     {
-      if (i % 2 == 0)
+      if (isDisturbed)
         random.Disturb(timetables[n], lookups[n]);
       sources.push_back({"net", &timetables[n], &lookups[n]});
     }
@@ -788,9 +1142,23 @@ UNIT_TEST(JourneySearch_MatchesTheNaiveOne)
 
     journeyCount += journeys.size();
     transferCount += std::ranges::count_if(journeys, [](Journey const & j) { return j.m_rides.size() > 1; });
+    for (auto const & journey : journeys)
+    {
+      int64_t utc = journey.m_departureUtc;
+      for (JourneyRide const & ride : journey.m_rides)
+      {
+        TEST_LESS_OR_EQUAL(utc, ride.m_departureUtc, (i));
+        TEST_LESS_OR_EQUAL(ride.m_departureUtc, ride.m_arrivalUtc, (i));
+        utc = ride.m_arrivalUtc;
+      }
+      TEST_LESS_OR_EQUAL(utc, journey.m_arrivalUtc, (i));
+      lateNightCount += atNight && std::ranges::any_of(journey.m_rides, &JourneyRide::m_realtimeDeparture) &&
+                        journey.m_rides.back().m_serviceDate == kWednesday;
+    }
   }
   // The comparison would also hold on empty answers.
   TEST_GREATER(journeyCount, 300, ());
   TEST_GREATER(transferCount, 200, ());
+  TEST_GREATER(lateNightCount, 10, ());
 }
 }  // namespace journey_search_tests

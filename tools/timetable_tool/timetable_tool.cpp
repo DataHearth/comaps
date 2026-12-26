@@ -751,6 +751,11 @@ int CheckJourneys(std::string const & path, uint32_t pairCount, uint32_t seed, s
   }
   std::cout << pairCount << " pairs, " << withStops << " with stops at both ends, " << withJourneys
             << " with journeys, " << journeyCount << " journeys, " << differences << " difference\n";
+  if (journeyCount == 0 && differences == 0)
+  {
+    std::cerr << "Nothing was compared: no pair has a journey\n";
+    return 1;
+  }
   return differences == 0 ? 0 : 1;
 }
 }  // namespace

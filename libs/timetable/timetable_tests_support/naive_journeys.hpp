@@ -193,25 +193,55 @@ private:
           continue;
         TripRun run{network, date, pattern, i, {}};
         bool deleted = false;
-        int64_t earliestUtc = std::numeric_limits<int64_t>::min();
+        std::vector<bool> isEstimated;
         for (uint32_t pos = 0; pos < stops.size(); ++pos)
         {
           auto const passage = source.m_realtime ? source.m_realtime->Find(date, pattern, i, pos) : RtPassage{};
           deleted = deleted || passage.m_deleted;
           bool const skipped = passage.m_known && passage.m_cancelled;
-          int64_t const delaySec = passage.m_known && !passage.m_cancelled ? passage.m_delaySec : 0;
+          isEstimated.push_back(passage.m_known && !passage.m_cancelled);
           int64_t const scheduledUtc = startUtc + tt.DepartureSec(trips[i], pos);
           int64_t const dwellSec = tt.Profile(trips[i].m_profile)[pos].m_dwellSec;
-          // A vehicle is not at a stop before it has left the previous one.
-          int64_t const arrivalUtc = std::max(earliestUtc, scheduledUtc - dwellSec + delaySec);
-          int64_t const departureUtc = std::max(arrivalUtc, scheduledUtc + delaySec);
-          earliestUtc = departureUtc;
-          run.m_calls.push_back({IndexOf({network, stops[pos].m_stop}), arrivalUtc, departureUtc,
-                                 !skipped && !stops[pos].m_noPickup, !skipped});
+          int64_t const arrivalUtc = scheduledUtc - dwellSec + (isEstimated[pos] ? passage.m_arrivalDelaySec : 0);
+          int64_t const departureUtc = scheduledUtc + (isEstimated[pos] ? passage.m_delaySec : 0);
+          bool const canBoard = !skipped && !stops[pos].m_noPickup && !stops[pos].m_phonePickup;
+          bool const canAlight = !skipped && !stops[pos].m_noDropOff && !stops[pos].m_phoneDropOff;
+          run.m_calls.push_back({IndexOf({network, stops[pos].m_stop}), arrivalUtc, departureUtc, canBoard, canAlight});
         }
-        if (!deleted)
-          m_runs.push_back(std::move(run));
+        if (deleted)
+          continue;
+        MakeConsistent(run.m_calls, isEstimated);
+        m_runs.push_back(std::move(run));
       }
+    }
+  }
+
+  // A vehicle is not at a stop before it has left the previous one, and has to be there to leave it. The estimates
+  // tell where it is, and the scheduled times of the other calls fit in between.
+  static void MakeConsistent(std::vector<Call> & calls, std::vector<bool> const & isEstimated)
+  {
+    int64_t earliestUtc = std::numeric_limits<int64_t>::min();
+    for (size_t i = 0; i < calls.size(); ++i)
+    {
+      if (!isEstimated[i])
+        continue;
+      calls[i].m_arrivalUtc = std::max(calls[i].m_arrivalUtc, earliestUtc);
+      calls[i].m_departureUtc = std::max(calls[i].m_departureUtc, calls[i].m_arrivalUtc);
+      earliestUtc = calls[i].m_departureUtc;
+    }
+    for (size_t i = 0; i < calls.size(); ++i)
+    {
+      if (isEstimated[i])
+        continue;
+      int64_t notBeforeUtc = std::numeric_limits<int64_t>::min(), notAfterUtc = std::numeric_limits<int64_t>::max();
+      for (size_t other = 0; other < i; ++other)
+        if (isEstimated[other])
+          notBeforeUtc = calls[other].m_departureUtc;
+      for (size_t other = calls.size() - 1; other > i; --other)
+        if (isEstimated[other])
+          notAfterUtc = calls[other].m_arrivalUtc;
+      calls[i].m_arrivalUtc = std::clamp(calls[i].m_arrivalUtc, notBeforeUtc, notAfterUtc);
+      calls[i].m_departureUtc = std::clamp(calls[i].m_departureUtc, notBeforeUtc, notAfterUtc);
     }
   }
 
@@ -312,11 +342,12 @@ private:
     {
       for (Label const & label : arrived[i])
       {
-        Insert(ready[i], {label.m_utc + m_links.SameStopSec(m_stops[i]), label.m_walkSec, label.m_ride});
+        if (auto const sameStopSec = m_links.SameStopSec(m_stops[i]))
+          Insert(ready[i], {label.m_utc + *sameStopSec, label.m_walkSec, label.m_ride});
         for (StopLink const & link : m_links.From(m_stops[i]))
         {
           uint32_t walkSec = link.m_walkSec, connectionSec = link.m_connectionSec;
-          if (auto const it = m_overrides.find({m_stops[i], link.m_to}); it != m_overrides.end())
+          if (auto const it = m_overrides.find({m_stops[i], link.m_to}); it != m_overrides.end() && !link.m_isPublished)
           {
             if (!it->second)
               continue;

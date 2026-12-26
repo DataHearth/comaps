@@ -15,6 +15,8 @@ double constexpr kWalkMetersPerSec = 5000.0 / 3600;
 // Streets are longer than the straight line.
 double constexpr kDetour = 1.3;
 double constexpr kMaxDistanceM = kMaxLinkWalkSec * kWalkMetersPerSec / kDetour;
+// The importers keep nothing longer, but a damaged file may hold a time that overflows once added to another.
+uint32_t constexpr kMaxPublishedSec = 24 * 3600;
 
 // The Earth is cut into cubes as wide as the longest link: a stop has its links in its cube and the 26 around it, as
 // a chord is shorter than its arc. Unlike a grid of degrees, this holds near the poles and the 180th meridian.
@@ -64,6 +66,7 @@ StopLinks::StopLinks(std::vector<Timetable const *> const & timetables)
 
   m_linkBegin.reserve(stopCount + 1);
   m_linkBegin.push_back(0);
+  m_sameStopSec.assign(stopCount, kBoardingMarginSec);
   for (uint32_t network = 0; network < timetables.size(); ++network)
   {
     Timetable const & tt = *timetables[network];
@@ -71,6 +74,7 @@ StopLinks::StopLinks(std::vector<Timetable const *> const & timetables)
     {
       if (!tt.VisitsOf(stop).empty())
       {
+        auto const published = std::ranges::equal_range(tt.Transfers(), stop, {}, &PublishedTransfer::m_from);
         ms::LatLon const & from = tt.StopPos(stop);
         auto const v = ms::ToVector(from);
         int64_t const z = CubeCoord(v.z);
@@ -82,8 +86,12 @@ StopLinks::StopLinks(std::vector<Timetable const *> const & timetables)
                  it != grid.end() && it->m_key <= CubeKey(x, y, z + 1); ++it)
             {
               StopRef const to = it->m_stop;
-              if (to == StopRef{network, stop})
+              if (to == StopRef{network, stop} ||
+                  (to.m_network == network &&
+                   std::ranges::binary_search(published, to.m_stop, {}, &PublishedTransfer::m_to)))
+              {
                 continue;
+              }
               double const distanceM = ms::DistanceOnEarth(from, timetables[to.m_network]->StopPos(to.m_stop));
               if (distanceM > kMaxDistanceM)
                 continue;
@@ -92,22 +100,39 @@ StopLinks::StopLinks(std::vector<Timetable const *> const & timetables)
             }
           }
         }
+        for (PublishedTransfer const & transfer : published)
+        {
+          bool const isForbidden = transfer.m_minSec == kForbiddenTransfer;
+          uint32_t const minSec = std::min(transfer.m_minSec, kMaxPublishedSec);
+          if (transfer.m_to == stop)
+          {
+            m_sameStopSec[IndexOf({network, stop})] = isForbidden ? kForbiddenTransfer : minSec;
+          }
+          else if (!isForbidden && !tt.VisitsOf(transfer.m_to).empty())
+          {
+            uint32_t const walkSec = EstimateWalkSec(ms::DistanceOnEarth(from, tt.StopPos(transfer.m_to)));
+            m_links.push_back({{network, transfer.m_to}, std::min(walkSec, minSec), minSec, true /* m_isPublished */});
+          }
+        }
         std::ranges::sort(m_links.begin() + m_linkBegin.back(), m_links.end(), {}, &StopLink::m_to);
       }
       m_linkBegin.push_back(static_cast<uint32_t>(m_links.size()));
     }
   }
   m_links.shrink_to_fit();
+  for (StopLink const & link : m_links)
+    m_longestWalkSec = std::max(m_longestWalkSec, link.m_walkSec);
 }
 
 std::span<StopLink const> StopLinks::From(StopRef stop) const
 {
-  uint32_t const i = m_firstStop[stop.m_network] + stop.m_stop;
+  uint32_t const i = IndexOf(stop);
   return std::span(m_links).subspan(m_linkBegin[i], m_linkBegin[i + 1] - m_linkBegin[i]);
 }
 
-uint32_t StopLinks::SameStopSec(StopRef) const
+std::optional<uint32_t> StopLinks::SameStopSec(StopRef stop) const
 {
-  return kBoardingMarginSec;
+  uint32_t const sec = m_sameStopSec[IndexOf(stop)];
+  return sec == kForbiddenTransfer ? std::nullopt : std::optional(sec);
 }
 }  // namespace timetable
