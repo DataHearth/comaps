@@ -2,6 +2,8 @@ package app.organicmaps.car;
 
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.os.Handler;
+import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.car.app.Screen;
@@ -9,6 +11,7 @@ import androidx.car.app.ScreenManager;
 import androidx.car.app.Session;
 import androidx.car.app.SessionInfo;
 import androidx.lifecycle.DefaultLifecycleObserver;
+import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleOwner;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
@@ -29,12 +32,14 @@ import app.organicmaps.car.util.CurrentCountryChangedListener;
 import app.organicmaps.car.util.IntentUtils;
 import app.organicmaps.car.util.ThemeUtils;
 import app.organicmaps.car.util.UserActionRequired;
+import app.organicmaps.routing.SpeedCameraWarner;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.PlacePageActivationListener;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.display.DisplayChangedListener;
 import app.organicmaps.sdk.display.DisplayManager;
 import app.organicmaps.sdk.display.DisplayType;
+import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.util.Config;
@@ -65,6 +70,9 @@ public final class CarAppSession extends Session implements DefaultLifecycleObse
   @SuppressWarnings("NotNullFieldNotInitialized")
   @NonNull
   private DisplayManager mDisplayManager;
+  @SuppressWarnings("NotNullFieldNotInitialized")
+  @NonNull
+  private SpeedCameraController mSpeedCameraController;
   private boolean mInitFailed = false;
 
   public CarAppSession(@Nullable SessionInfo sessionInfo)
@@ -118,8 +126,10 @@ public final class CarAppSession extends Session implements DefaultLifecycleObse
     mSensorsManager = new CarSensorsManager(getCarContext());
     mDisplayManager = MwmApplication.from(getCarContext()).getDisplayManager();
     mDisplayManager.addListener(DisplayType.Car, this);
-    mSurfaceRenderer = RendererFactory.create(getCarContext(), mDisplayManager,
-                                              MwmApplication.from(getCarContext()).getLocationHelper(), this);
+    final LocationHelper locationHelper = MwmApplication.from(getCarContext()).getLocationHelper();
+    mSurfaceRenderer = RendererFactory.create(getCarContext(), mDisplayManager, locationHelper, this);
+    mSpeedCameraController = new SpeedCameraController(
+        locationHelper, mSurfaceRenderer, new SpeedCameraWarner(getCarContext()), new Handler(Looper.getMainLooper()));
     init();
   }
 
@@ -140,6 +150,9 @@ public final class CarAppSession extends Session implements DefaultLifecycleObse
     {
       ThemeUtils.update(getCarContext());
       restoreRoute();
+      // onDisplayChangedToCar() also calls this method, even if the car shows another app.
+      if (getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED))
+        mSpeedCameraController.start();
     }
   }
 
@@ -148,6 +161,7 @@ public final class CarAppSession extends Session implements DefaultLifecycleObse
   {
     Logger.d(TAG);
     ThemeUtils.cancelSunCheck();
+    mSpeedCameraController.stop();
     mSensorsManager.onStop();
     if (mDisplayManager.isCarDisplayUsed())
     {
