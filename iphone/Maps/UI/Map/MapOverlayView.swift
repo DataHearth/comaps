@@ -44,6 +44,10 @@ struct MapOverlayView: View {
     @State private var bottomControlsHeight: CGFloat = 0
     
     
+    /// The height taken by the speed camera banner above the map controls
+    @State private var speedCameraBannerHeight: CGFloat = 0
+    
+    
     /// If the zoom buttons are being displayed
     @State private var hasZoomButtons: Bool = false
     
@@ -103,6 +107,10 @@ struct MapOverlayView: View {
     
     /// The publisher for receiving the updates on the keyboard being hidden
     private let keyboardWillHideNotificationPublisher = NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)
+    
+    
+    /// The publisher for receiving the updates on the speed camera banner
+    private let speedCameraBannerHeightNotificationPublisher = NotificationCenter.default.publisher(for: MapControls.speedCameraBannerHeightNotificationName)
     
     
     /// The actual view
@@ -221,11 +229,13 @@ struct MapOverlayView: View {
                 }
             }
             .padding(.top, geometry.safeAreaInsets.top == 0 ? (16 + windowControlsHeight) : windowControlsHeight)
+            .padding(.top, speedCameraBannerHeight)
             .padding(.bottom, geometry.safeAreaInsets.bottom == 0 ? 16 : (isKeyboardPresented ? 16 : 0))
             .padding(.leading, geometry.safeAreaInsets.leading == 0 ? (16 + searchAdjustment) : searchAdjustment)
             .padding(.trailing, geometry.safeAreaInsets.trailing == 0 ? 16 : 0)
             .animation(.spring, value: isSearchPresented)
             .animation(.spring, value: searchAdjustment)
+            .animation(.spring, value: speedCameraBannerHeight)
             .animation(.spring.speed(7), value: isHorizontallyTooTight)
             .animation(.spring.speed(7), value: isVerticallyTooTight)
             .onAppear {
@@ -245,6 +255,9 @@ struct MapOverlayView: View {
             }
             .onReceive(keyboardWillHideNotificationPublisher) { _ in
                 isKeyboardPresented = false
+            }
+            .onReceive(speedCameraBannerHeightNotificationPublisher) { notification in
+                speedCameraBannerHeight = (notification.object as? NSNumber)?.doubleValue ?? 0
             }
             .background {
                 if #available(iOS 16.0, *) {

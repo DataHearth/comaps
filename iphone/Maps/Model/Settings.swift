@@ -386,6 +386,17 @@ import Combine
     }
     
     
+    /// If there should be alerts about speed cameras when there is no route
+    @objc static var shouldAlertAboutSpeedCamerasWithoutRoute: Bool {
+        get {
+            return SettingsBridge.speedCamerasWithoutRouteEnabled()
+        }
+        set {
+            SettingsBridge.setSpeedCamerasWithoutRouteEnabled(newValue)
+        }
+    }
+    
+    
     /// If toll roads should be avoided during routing
     @objc static var shouldAvoidTollRoadsWhileRouting: Bool {
         get {

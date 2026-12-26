@@ -49,7 +49,7 @@ using Observer = id<MWMTextToSpeechObserver>;
 using Observers = NSHashTable<Observer>;
 }  // namespace
 
-@interface MWMTextToSpeech ()<AVSpeechSynthesizerDelegate>
+@interface MWMTextToSpeech ()<AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate>
 {
   std::vector<std::pair<std::string, std::string>> _availableLanguages;
 }
@@ -58,6 +58,7 @@ using Observers = NSHashTable<Observer>;
 @property(nonatomic) AVSpeechSynthesisVoice * speechVoice;
 @property(nonatomic) AVAudioPlayer * audioPlayer;
 @property(nonatomic) BOOL isWarningSoundPending;
+@property(nonatomic) BOOL isAudioSessionInUse;
 
 @property(nonatomic) Observers * observers;
 
@@ -328,6 +329,7 @@ using Observers = NSHashTable<Observer>;
 
 
 - (void)speakOneString:(NSString *)textToSpeak {
+  self.isAudioSessionInUse = YES;
   AVSpeechUtterance * utterance = [AVSpeechUtterance speechUtteranceWithString:textToSpeak];
   utterance.voice = self.speechVoice;
   utterance.rate = AVSpeechUtteranceDefaultSpeechRate;
@@ -335,45 +337,58 @@ using Observers = NSHashTable<Observer>;
 }
 
 - (void)playRouteNotifications:(NSArray<NSString *> *)routeNotifications {
-  auto stopSession = ^{
-    if (self.speechSynthesizer.isSpeaking || _audioPlayer.isPlaying)
-      return;
-    [[AVAudioSession sharedInstance]
-          setActive:NO
-        withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
-              error:nil];
-  };
+  if ([MWMRouter isOnRoute])
+    [self speakNotifications:routeNotifications];
+  else
+    [self releaseAudioSessionIfIdle];
+}
 
-  if (![MWMRouter isOnRoute] || !self.allowsSpokenNotifications) {
-    stopSession();
+- (void)speakNotifications:(NSArray<NSString *> *)notifications {
+  if (!self.allowsSpokenNotifications) {
+    [self releaseAudioSessionIfIdle];
     return;
   }
 
   if (![self isValid])
     [self createVoice:[[self class] savedLanguage]];
 
-  if (![self isValid]) {
-    stopSession();
+  if (![self isValid] || notifications.count == 0) {
+    [self releaseAudioSessionIfIdle];
     return;
   }
 
-  if (routeNotifications.count == 0) {
-    stopSession();
+  NSError * err = nil;
+  if (![[AVAudioSession sharedInstance] setActive:YES error:&err]) {
+    LOG(LWARNING, ("Couldn't activate audio session: ", [err localizedDescription]));
     return;
-  } else {
-    NSError * err = nil;
-    if (![[AVAudioSession sharedInstance] setActive:YES error:&err]) {
-      LOG(LWARNING, ("Couldn't activate audio session: ", [err localizedDescription]));
-      return;
-    }
-
-    for (NSString * notification in routeNotifications)
-      [self speakOneString:notification];
   }
+
+  for (NSString * notification in notifications)
+    [self speakOneString:notification];
+}
+
+/// Lets the other apps play at their normal volume again.
+- (void)releaseAudioSessionIfIdle {
+  if (!self.isAudioSessionInUse || self.speechSynthesizer.isSpeaking || _audioPlayer.isPlaying)
+    return;
+
+  self.isAudioSessionInUse = NO;
+  [[AVAudioSession sharedInstance] setActive:NO
+                                 withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
+                                       error:nil];
 }
 
 - (void)playWarningSound {
-  if (GetFramework().GetRoutingManager().GetSpeedCamManager().ShouldPlayBeepSignal() && self.allowsSpeedCameraWarnings)
+  [self playWarningSoundIfNeeded:GetFramework().GetRoutingManager().GetSpeedCamManager().ShouldPlayBeepSignal()];
+}
+
+- (void)playSpeedCameraVoice:(NSArray<NSString *> *)voice beep:(BOOL)beep {
+  [self speakNotifications:voice];
+  [self playWarningSoundIfNeeded:beep];
+}
+
+- (void)playWarningSoundIfNeeded:(BOOL)isNeeded {
+  if (isNeeded && self.allowsSpeedCameraWarnings)
     self.isWarningSoundPending = YES;
 
   [self playPendingWarningSound];
@@ -384,6 +399,7 @@ using Observers = NSHashTable<Observer>;
     return;
 
   self.isWarningSoundPending = NO;
+  self.isAudioSessionInUse = YES;
   [self.audioPlayer play];
 }
 
@@ -393,6 +409,7 @@ using Observers = NSHashTable<Observer>;
       NSError * error = nil;
       _audioPlayer = [[AVAudioPlayer alloc] initWithContentsOfURL:url error:&error];
       CHECK(!error, (error.localizedDescription.UTF8String));
+      _audioPlayer.delegate = self;
     } else {
       CHECK(false, ("Speed warning file not found"));
     }
@@ -411,7 +428,17 @@ using Observers = NSHashTable<Observer>;
 #pragma mark - AVSpeechSynthesizerDelegate
 
 - (void)speechSynthesizer:(AVSpeechSynthesizer *)synthesizer didFinishSpeechUtterance:(AVSpeechUtterance *)utterance {
-  [self playPendingWarningSound];
+  // The synthesizer may still report that it is speaking until this callback returns.
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self playPendingWarningSound];
+    [self releaseAudioSessionIfIdle];
+  });
+}
+
+#pragma mark - AVAudioPlayerDelegate
+
+- (void)audioPlayerDidFinishPlaying:(AVAudioPlayer *)player successfully:(BOOL)flag {
+  [self releaseAudioSessionIfIdle];
 }
 
 #pragma mark - MWMNavigationDashboardObserver

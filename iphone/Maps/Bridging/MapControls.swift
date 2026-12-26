@@ -143,6 +143,10 @@ extension MapControls {
     @objc static let mapUpdatesNotificationName: Notification.Name = Notification.Name(rawValue: "MapUpdates")
     
     
+    /// The notification name for the height taken by the speed camera banner at the top of the map, which is the object of the notification
+    @objc static let speedCameraBannerHeightNotificationName: Notification.Name = Notification.Name(rawValue: "SpeedCameraBannerHeight")
+    
+    
     
     // MARK: Methods
     

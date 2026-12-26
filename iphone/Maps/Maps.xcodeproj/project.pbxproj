@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		20424FC2974DE1668DA7B2B9 /* MWMSpeedCameraInfo.mm in Sources */ = {isa = PBXBuildFile; fileRef = BF0329A911EA2E0FDA577FD4 /* MWMSpeedCameraInfo.mm */; };
+		207AE9A9290D273AE74D0298 /* MWMSpeedCameraWarner.mm in Sources */ = {isa = PBXBuildFile; fileRef = 38EC1193FDAC6CCABA79E886 /* MWMSpeedCameraWarner.mm */; };
 		3A4DB9D956A038DAC2719EAE /* SpeedCameraBannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD3C727D329879B9BAB68D10 /* SpeedCameraBannerView.swift */; };
 		9C6CB1BC2F1C0D55C3E32514 /* storage_interop.mm in Sources */ = {isa = PBXBuildFile; fileRef = 847B1B0FC9B57ACFFE5FDF24 /* storage_interop.mm */; };
 		5BADDB49F125B0B7E600169B /* NetworkPolicy+UI.swift in Sources */ = {isa = PBXBuildFile; fileRef = F49AD5C814E6E48ADF9A52F6 /* NetworkPolicy+UI.swift */; };
@@ -742,8 +743,10 @@
 
 /* Begin PBXFileReference section */
 		0AA609F28D20DC8BE8B6245E /* MWMSpeedCameraInfo.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MWMSpeedCameraInfo.h; sourceTree = "<group>"; };
+		38EC1193FDAC6CCABA79E886 /* MWMSpeedCameraWarner.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MWMSpeedCameraWarner.mm; sourceTree = "<group>"; };
 		AC5951DF3A50B4566BF8A451 /* SpeedCameraBannerViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedCameraBannerViewTests.swift; sourceTree = "<group>"; };
 		B3A9F302DBFE73A34F3C5AF4 /* MWMSpeedCameraInfo+CPP.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "MWMSpeedCameraInfo+CPP.h"; sourceTree = "<group>"; };
+		B6DD1579015AFBF973D86857 /* MWMSpeedCameraWarner.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MWMSpeedCameraWarner.h; sourceTree = "<group>"; };
 		BF0329A911EA2E0FDA577FD4 /* MWMSpeedCameraInfo.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MWMSpeedCameraInfo.mm; sourceTree = "<group>"; };
 		CD3C727D329879B9BAB68D10 /* SpeedCameraBannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedCameraBannerView.swift; sourceTree = "<group>"; };
 		DB1C0831126CC65D4BFF3941 /* module.modulemap */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.module-map"; path = module.modulemap; sourceTree = "<group>"; };
@@ -2278,6 +2281,8 @@
 				0AA609F28D20DC8BE8B6245E /* MWMSpeedCameraInfo.h */,
 				B3A9F302DBFE73A34F3C5AF4 /* MWMSpeedCameraInfo+CPP.h */,
 				BF0329A911EA2E0FDA577FD4 /* MWMSpeedCameraInfo.mm */,
+				B6DD1579015AFBF973D86857 /* MWMSpeedCameraWarner.h */,
+				38EC1193FDAC6CCABA79E886 /* MWMSpeedCameraWarner.mm */,
 			);
 			path = Routing;
 			sourceTree = "<group>";
@@ -4725,6 +4730,7 @@
 				471A7BC4248471BE00A0D4C1 /* BookmarkUIUtils.swift in Sources */,
 				20424FC2974DE1668DA7B2B9 /* MWMSpeedCameraInfo.mm in Sources */,
 				3A4DB9D956A038DAC2719EAE /* SpeedCameraBannerView.swift in Sources */,
+				207AE9A9290D273AE74D0298 /* MWMSpeedCameraWarner.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

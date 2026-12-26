@@ -1,8 +1,12 @@
 #pragma once
 
+#include "platform/location.hpp"
+
+#include "base/math.hpp"
+
 namespace location_util {
 
-static location::GpsInfo gpsInfoFromLocation(CLLocation * l, location::TLocationSource source)
+inline location::GpsInfo gpsInfoFromLocation(CLLocation * l, location::TLocationSource source)
 {
   location::GpsInfo info;
   info.m_source = source;
@@ -28,7 +32,7 @@ static location::GpsInfo gpsInfoFromLocation(CLLocation * l, location::TLocation
   return info;
 }
 
-static location::CompassInfo compassInfoFromHeading(CLHeading * h)
+inline location::CompassInfo compassInfoFromHeading(CLHeading * h)
 {
   location::CompassInfo info;
   if (h.trueHeading >= 0.0)
