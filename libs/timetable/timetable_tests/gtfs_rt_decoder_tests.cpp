@@ -157,7 +157,10 @@ UNIT_TEST(GtfsRt_ArrivalApartFromDeparture)
   TEST_EQUAL(stops[2].m_arrivalDelaySec, std::optional<int32_t>(0), ());
 
   for (auto const & stop : stops)
+  {
     TEST_EQUAL(stop.m_arrivalAimedUtc, 0, (stop.m_stopId));
+    TEST_EQUAL(stop.m_isArrivalOnly, stop.m_stopId == "C", (stop.m_stopId));
+  }
 }
 
 UNIT_TEST(GtfsRt_NegativeDelay)

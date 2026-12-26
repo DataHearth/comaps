@@ -620,6 +620,7 @@ private:
     {
       stop.m_aimedUtc = m_call.m_aimedArrival;
       stop.m_expectedUtc = arrival;
+      stop.m_isArrivalOnly = true;
     }
     stop.m_arrivalAimedUtc = m_call.m_aimedArrival;
     stop.m_arrivalExpectedUtc = arrival;

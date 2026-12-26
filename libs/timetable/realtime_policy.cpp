@@ -26,7 +26,8 @@ uint32_t RetryDelaySec(uint32_t intervalSec, uint32_t doublings)
 
 bool IsFresh(int64_t feedTimestampUtc, int64_t nowUtc)
 {
-  return nowUtc - feedTimestampUtc <= kFeedMaxAgeSec;
+  // Not the difference, which can overflow: a feed may give any number.
+  return feedTimestampUtc >= nowUtc - kFeedMaxAgeSec;
 }
 
 std::string DebugPrint(Connection connection)

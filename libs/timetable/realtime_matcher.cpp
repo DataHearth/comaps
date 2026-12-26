@@ -1,7 +1,6 @@
 #include "timetable/realtime_matcher.hpp"
 
 #include "base/assert.hpp"
-#include "base/checked_cast.hpp"
 #include "base/string_utils.hpp"
 
 #include <algorithm>
@@ -15,10 +14,30 @@ namespace timetable
 namespace
 {
 int64_t constexpr kMinuteSec = 60;
+int64_t constexpr kMaxDelaySec = 24 * 60 * 60;
 
-// Position in |pattern| of each stop of |update|, kInvalidIdx for a stop that is not on it.
-std::vector<uint32_t> AttachStops(Timetable const & tt, std::span<PatternStop const> pattern,
-                                  RtTripUpdate const & update)
+// The stops of |update| in the order of the trip. A feed may give them in any order, but then it numbers them all.
+std::vector<RtStopUpdate const *> StopsInOrder(RtTripUpdate const & update)
+{
+  std::vector<RtStopUpdate const *> stops;
+  stops.reserve(update.m_stops.size());
+  for (RtStopUpdate const & stop : update.m_stops)
+    stops.push_back(&stop);
+  if (std::ranges::all_of(stops, [](RtStopUpdate const * stop) { return stop->m_stopSequence.has_value(); }))
+    std::ranges::stable_sort(stops, {}, [](RtStopUpdate const * stop) { return *stop->m_stopSequence; });
+  return stops;
+}
+
+struct AttachedStop
+{
+  RtStopUpdate const * m_update;
+  // In the pattern, kInvalidIdx for a stop that is not on it.
+  uint32_t m_pos;
+};
+
+// All the stops of |update|, in the order of the trip.
+std::vector<AttachedStop> AttachStops(Timetable const & tt, std::span<PatternStop const> pattern,
+                                      RtTripUpdate const & update)
 {
   auto const size = static_cast<uint32_t>(pattern.size());
 
@@ -44,56 +63,81 @@ std::vector<uint32_t> AttachStops(Timetable const & tt, std::span<PatternStop co
   if (hasSequence && fits[0] != fits[1])
     sequenceBase = fits[0] ? 0 : 1;
 
-  std::vector<uint32_t> positions(update.m_stops.size(), kInvalidIdx);
+  std::vector<AttachedStop> attached;
+  attached.reserve(update.m_stops.size());
   // A pattern may call twice at a stop: each update takes the first position that the previous ones left ahead.
   uint32_t next = 0;
-  for (size_t i = 0; i < update.m_stops.size(); ++i)
+  for (RtStopUpdate const * stop : StopsInOrder(update))
   {
-    RtStopUpdate const & stop = update.m_stops[i];
     uint32_t pos = kInvalidIdx;
-    if (!stop.m_stopId.empty())
+    if (!stop->m_stopId.empty())
     {
       for (uint32_t q = next; q < size && pos == kInvalidIdx; ++q)
-        if (SameRef(stop.m_stopId, tt.StopId(pattern[q].m_stop)))
+        if (SameRef(stop->m_stopId, tt.StopId(pattern[q].m_stop)))
           pos = q;
     }
-    else if (stop.m_stopSequence && sequenceBase && *stop.m_stopSequence - *sequenceBase >= next)
+    else if (stop->m_stopSequence && sequenceBase && *stop->m_stopSequence - *sequenceBase >= next)
     {
-      pos = *stop.m_stopSequence - *sequenceBase;
+      pos = *stop->m_stopSequence - *sequenceBase;
     }
-    if (pos == kInvalidIdx)
-      continue;
-    positions[i] = pos;
-    next = pos + 1;
+    attached.push_back({stop, pos});
+    if (pos != kInvalidIdx)
+      next = pos + 1;
   }
-  return positions;
+  return attached;
 }
 
-// |a| - |b|, wrapping around: a feed may give any number for a time.
-int64_t WrappingDifference(int64_t a, int64_t b)
+// Real minus scheduled time, nullopt over a day either way: the feed is then wrong, 1 for no time say. It may give any
+// number, for the scheduled time too, so the difference must not overflow.
+std::optional<int32_t> PlausibleDelay(int64_t realUtc, int64_t scheduledUtc)
 {
-  return static_cast<int64_t>(static_cast<uint64_t>(a) - static_cast<uint64_t>(b));
-}
-
-// Estimated minus scheduled departure at a stop, nullopt when the feed gives no time for it.
-std::optional<int32_t> DepartureDelayAt(RtStopUpdate const & stop, int64_t scheduledUtc)
-{
-  if (stop.m_expectedUtc == 0)
-    return stop.m_delaySec;
-  return static_cast<int32_t>(
-      WrappingDifference(stop.m_expectedUtc, stop.m_aimedUtc != 0 ? stop.m_aimedUtc : scheduledUtc));
-}
-
-// The same for the arrival, nullopt also when the time given cannot be one.
-std::optional<int32_t> ArrivalDelayAt(RtStopUpdate const & stop, int64_t scheduledUtc)
-{
-  if (stop.m_arrivalExpectedUtc == 0)
-    return stop.m_arrivalDelaySec;
-  int64_t const delay = WrappingDifference(stop.m_arrivalExpectedUtc,
-                                           stop.m_arrivalAimedUtc != 0 ? stop.m_arrivalAimedUtc : scheduledUtc);
-  if (!base::IsCastValid<int32_t>(delay))
+  bool const isLate = realUtc >= scheduledUtc;
+  auto const real = static_cast<uint64_t>(realUtc), scheduled = static_cast<uint64_t>(scheduledUtc);
+  uint64_t const gapSec = isLate ? real - scheduled : scheduled - real;
+  if (gapSec > kMaxDelaySec)
     return {};
-  return static_cast<int32_t>(delay);
+  return isLate ? static_cast<int32_t>(gapSec) : -static_cast<int32_t>(gapSec);
+}
+
+bool IsPlausible(std::optional<int32_t> delaySec)
+{
+  return delaySec && PlausibleDelay(*delaySec, 0);
+}
+
+// From what the feed gives for an event: its time, else its delay. 0 for a time that is not given.
+std::optional<int32_t> EventDelay(int64_t expectedUtc, int64_t aimedUtc, std::optional<int32_t> delaySec,
+                                  int64_t scheduledUtc)
+{
+  if (expectedUtc != 0)
+    if (auto const delay = PlausibleDelay(expectedUtc, aimedUtc != 0 ? aimedUtc : scheduledUtc))
+      return delay;
+  return IsPlausible(delaySec) ? delaySec : std::nullopt;
+}
+
+struct StopDelays
+{
+  int32_t m_arrivalSec, m_departureSec;
+};
+
+// nullopt when the feed gives no estimate, or none that can be true.
+std::optional<StopDelays> DelaysAt(RtStopUpdate const & stop, int64_t scheduledArrivalUtc,
+                                   int64_t scheduledDepartureUtc)
+{
+  // SIRI may estimate the arrival and give the scheduled departure only: when the vehicle leaves is not known.
+  if (stop.m_expectedUtc == 0 && !stop.m_delaySec)
+    return {};
+
+  auto const arrival =
+      EventDelay(stop.m_arrivalExpectedUtc, stop.m_arrivalAimedUtc, stop.m_arrivalDelaySec, scheduledArrivalUtc);
+  // Against the scheduled departure, an arrival on time would be early wherever the vehicle waits.
+  auto departure = stop.m_isArrivalOnly
+                     ? arrival
+                     : EventDelay(stop.m_expectedUtc, stop.m_aimedUtc, stop.m_delaySec, scheduledDepartureUtc);
+  if (!departure)
+    departure = arrival;
+  if (!departure)
+    return {};
+  return StopDelays{arrival.value_or(*departure), *departure};
 }
 
 struct ScheduledStop
@@ -109,17 +153,15 @@ bool RunsLike(Timetable const & tt, std::span<PatternStop const> pattern, std::v
               RtTripUpdate const & journey)
 {
   size_t timed = 0, agreeing = 0;
-  auto const positions = AttachStops(tt, pattern, journey);
-  for (size_t i = 0; i < positions.size(); ++i)
+  for (auto const & [stop, pos] : AttachStops(tt, pattern, journey))
   {
-    int64_t const aimedUtc = journey.m_stops[i].m_aimedUtc;
-    if (aimedUtc == 0)
+    if (stop->m_aimedUtc == 0)
       continue;
     ++timed;
-    if (positions[i] == kInvalidIdx)
+    if (pos == kInvalidIdx)
       continue;
-    int64_t const minute = aimedUtc / kMinuteSec;
-    if (minute == schedule[positions[i]].m_arrivalMinute || minute == schedule[positions[i]].m_departureMinute)
+    int64_t const minute = stop->m_aimedUtc / kMinuteSec;
+    if (minute == schedule[pos].m_arrivalMinute || minute == schedule[pos].m_departureMinute)
       ++agreeing;
   }
   return agreeing * 2 > std::min(timed, pattern.size());
@@ -438,19 +480,32 @@ int64_t NetworkRealtime::DayStartUtc(Date serviceDate) const
 bool NetworkRealtime::IsNearestServiceDay(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern,
                                           RtTripUpdate const & update) const
 {
-  // The update dates itself by the first absolute time it gives for a stop of the trip; one that gives only delays is
-  // taken for the trip running now, or the nearest to it.
-  int64_t updateUtc = 0;
-  uint32_t updatePos = 0;
-  auto const positions = AttachStops(m_tt, pattern, update);
-  for (size_t i = 0; i < positions.size() && updateUtc == 0; ++i)
+  // The update dates itself by the first time it gives for a stop of the trip that can be true on the days looked at.
+  // Without one, it is taken for the trip running now, or the nearest to it. The other times only choose the day of an
+  // update that has nothing to show on it.
+  auto const [updateUtc, updatePos] = [&]
   {
-    if (positions[i] == kInvalidIdx)
-      continue;
-    RtStopUpdate const & stop = update.m_stops[i];
-    updateUtc = stop.m_aimedUtc != 0 ? stop.m_aimedUtc : stop.m_expectedUtc;
-    updatePos = positions[i];
-  }
+    std::pair<int64_t, uint32_t> first(0, 0);
+    bool showsWithoutTimes = update.m_cancelled || update.m_deleted || IsPlausible(update.m_delaySec);
+    for (auto const & [stop, pos] : AttachStops(m_tt, pattern, update))
+    {
+      if (pos == kInvalidIdx)
+        continue;
+      if (stop->m_skipped || IsPlausible(stop->m_delaySec) || IsPlausible(stop->m_arrivalDelaySec))
+        showsWithoutTimes = true;
+      int64_t const todayUtc = DayStartUtc(m_today) + m_tt.DepartureSec(trip, pos);
+      for (int64_t const utc : {stop->m_aimedUtc, stop->m_expectedUtc, stop->m_arrivalExpectedUtc})
+      {
+        if (utc == 0)
+          continue;
+        if (utc >= todayUtc - 2 * kMaxDelaySec && utc <= todayUtc + 2 * kMaxDelaySec)
+          return std::pair(utc, pos);
+        if (first.first == 0)
+          first = {utc, pos};
+      }
+    }
+    return showsWithoutTimes ? std::pair<int64_t, uint32_t>(0, 0) : first;
+  }();
 
   int64_t const firstSec = trip.m_startSec;
   int64_t const lastSec = m_tt.DepartureSec(trip, static_cast<uint32_t>(pattern.size() - 1));
@@ -547,17 +602,16 @@ std::vector<RtPassage> NetworkRealtime::Passages(Date serviceDate, Trip const & 
     return std::vector<RtPassage>(pattern.size(), RtPassage{true, 0, true});
 
   std::vector<RtStopUpdate const *> stopAt(pattern.size(), nullptr);
-  auto const positions = AttachStops(m_tt, pattern, update);
-  for (size_t i = 0; i < positions.size(); ++i)
-    if (positions[i] != kInvalidIdx)
-      stopAt[positions[i]] = &update.m_stops[i];
+  for (auto const & [stop, pos] : AttachStops(m_tt, pattern, update))
+    if (pos != kInvalidIdx)
+      stopAt[pos] = stop;
 
   std::vector<RtPassage> passages(pattern.size());
   auto const profile = m_tt.Profile(trip.m_profile);
   int64_t scheduledUtc = DayStartUtc(serviceDate) + trip.m_startSec;
   // What the last stop with an answer said, which holds until the next one.
   RtPassage current;
-  if (update.m_delaySec)
+  if (IsPlausible(update.m_delaySec))
     current = {true, *update.m_delaySec, false, false, *update.m_delaySec};
   for (uint32_t pos = 0; pos < pattern.size(); ++pos)
   {
@@ -576,11 +630,11 @@ std::vector<RtPassage> NetworkRealtime::Passages(Date serviceDate, Trip const & 
     {
       current = {};
     }
-    else if (auto const delay = DepartureDelayAt(*stop, scheduledUtc))
+    else if (auto const delays = DelaysAt(*stop, scheduledArrivalUtc, scheduledUtc))
     {
-      current = {true, *delay, false, false, *delay};
-      passages[pos] = current;
-      passages[pos].m_arrivalDelaySec = ArrivalDelayAt(*stop, scheduledArrivalUtc).value_or(*delay);
+      auto const [arrivalSec, departureSec] = *delays;
+      current = {true, departureSec, false, false, departureSec};
+      passages[pos] = {true, departureSec, false, false, arrivalSec};
     }
   }
   return passages;

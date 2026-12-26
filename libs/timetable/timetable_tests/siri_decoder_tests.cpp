@@ -231,6 +231,10 @@ UNIT_TEST(Siri_ArrivalApartFromDeparture)
   TEST_EQUAL(arrivalOnly.m_expectedUtc, Utc(19, 7), ());
   TEST_EQUAL(arrivalOnly.m_arrivalAimedUtc, Utc(19, 3), ());
   TEST_EQUAL(arrivalOnly.m_arrivalExpectedUtc, Utc(19, 7), ());
+
+  TEST(arrivalOnly.m_isArrivalOnly, ());
+  for (auto const & stop : {both, actual, departureOnly})
+    TEST(!stop.m_isArrivalOnly, ());
 }
 
 UNIT_TEST(Siri_JsonArrivalApartFromDeparture)

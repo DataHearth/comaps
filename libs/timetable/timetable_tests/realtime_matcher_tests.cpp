@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -298,16 +299,177 @@ UNIT_TEST(Matcher_ArrivalWithoutItsOwnTime)
   }
 }
 
+// What the decoders make of a stop that gives nothing for the departure. 0 or nullopt: not given.
+RtStopUpdate ArrivalOnly(std::string stopId, int64_t expectedUtc, std::optional<int32_t> delaySec = {},
+                         int64_t aimedUtc = 0)
+{
+  RtStopUpdate stop;
+  stop.m_stopId = std::move(stopId);
+  stop.m_aimedUtc = stop.m_arrivalAimedUtc = aimedUtc;
+  stop.m_expectedUtc = stop.m_arrivalExpectedUtc = expectedUtc;
+  stop.m_delaySec = stop.m_arrivalDelaySec = delaySec;
+  stop.m_isArrivalOnly = true;
+  return stop;
+}
+
 UNIT_TEST(Matcher_ArrivalOnly)
 {
   auto const tt = WaitingNetwork();
-  // What the decoders make of a stop that gives nothing for the departure.
+  int64_t const arrivesB = Utc(kDay, kArrivesB);
+  for (int32_t const delaySec : {0, 120, -30})
+  {
+    std::string const expected = (delaySec < 0 ? "" : "+") + std::to_string(delaySec);
+    // The feed of the last one counts from its own scheduled time.
+    for (auto const & stop : {ArrivalOnly("B", arrivesB + delaySec), ArrivalOnly("B", 0, delaySec),
+                              ArrivalOnly("B", arrivesB + 20 + delaySec, {}, arrivesB + 20)})
+    {
+      Matcher const m(tt, {Update("W", {stop})});
+      TEST_EQUAL(m.At("W", kA), "unknown", ());
+      for (uint32_t pos : {kB, kC, kD})
+      {
+        TEST_EQUAL(m.At("W", pos), expected, (pos));
+        TEST_EQUAL(m.ArrivalAt("W", pos), expected, (pos));
+      }
+    }
+  }
+
+  auto const withoutWait = Network();
+  Matcher const m(withoutWait, {Update("T1", {ArrivalOnly("B", T1At(kB) + 120)})});
+  for (uint32_t pos : {kB, kC, kD})
+  {
+    TEST_EQUAL(m.At("T1", pos), "+120", (pos));
+    TEST_EQUAL(m.ArrivalAt("T1", pos), "+120", (pos));
+  }
+}
+
+UNIT_TEST(Matcher_LateArrivalLeavesOnTime)
+{
+  // The wait makes up for the delay. Both times are given and are the same: this is not a stop with an arrival only.
+  auto const tt = WaitingNetwork();
   RtStopUpdate stop;
   stop.m_stopId = "B";
-  stop.m_expectedUtc = stop.m_arrivalExpectedUtc = Utc(kDay, kArrivesB) + 120;
+  stop.m_expectedUtc = stop.m_arrivalExpectedUtc = Utc(kDay, kArrivesB + kWaitSec);
   Matcher const m(tt, {Update("W", {stop})});
-  TEST_EQUAL(m.At("W", kB), "+60", ());
-  TEST_EQUAL(m.ArrivalAt("W", kB), "+120", ());
+  TEST_EQUAL(m.ArrivalAt("W", kB), "+60", ());
+  TEST_EQUAL(m.At("W", kB), "+0", ());
+  TEST_EQUAL(m.At("W", kC), "+0", ());
+}
+
+UNIT_TEST(Matcher_ArrivalEstimateWithScheduledDeparture)
+{
+  // SIRI only. Nothing tells when the vehicle leaves: the stop stays unknown, with its estimated arrival.
+  auto const tt = WaitingNetwork();
+  auto stop = Call("B", Utc(kDay, kArrivesB + kWaitSec), 0);
+  stop.m_expectedUtc = 0;
+  stop.m_arrivalAimedUtc = Utc(kDay, kArrivesB);
+  stop.m_arrivalExpectedUtc = stop.m_arrivalAimedUtc + 120;
+  Matcher const m(tt, {Update("W", {Delay("A", 30), stop})});
+  TEST_EQUAL(m.At("W", kA), "+30", ());
+  TEST_EQUAL(m.At("W", kB), "unknown", ());
+  TEST_EQUAL(m.At("W", kC), "+30", ());
+}
+
+int32_t constexpr kDaySec = 86400;
+
+UNIT_TEST(Matcher_DelayOfADayAtMost)
+{
+  auto const tt = WaitingNetwork();
+  int64_t const arrivesB = Utc(kDay, kArrivesB), leavesB = arrivesB + kWaitSec;
+  auto const matcher = [&tt](RtStopUpdate const & stop, std::optional<int32_t> tripDelaySec = {})
+  {
+    auto update = Update("W", {stop});
+    update.m_startDate = kDay;
+    update.m_delaySec = tripDelaySec;
+    return std::make_unique<Matcher>(tt, std::vector{update});
+  };
+  auto const testDelays = [](Matcher const & m, std::string const & arrival, std::string const & departure)
+  {
+    TEST_EQUAL(m.ArrivalAt("W", kB), arrival, ());
+    TEST_EQUAL(m.At("W", kB), departure, ());
+    TEST_EQUAL(m.At("W", kC), departure, ());
+    TEST_EQUAL(m.ArrivalAt("W", kC), departure, ());
+  };
+
+  for (int32_t const longest : {kDaySec, -kDaySec})
+  {
+    int32_t const tooLong = longest > 0 ? longest + 1 : longest - 1;
+    std::string const known = (longest < 0 ? "" : "+") + std::to_string(longest);
+
+    RtStopUpdate stop;
+    stop.m_stopId = "B";
+    stop.m_arrivalExpectedUtc = arrivesB + longest;
+    stop.m_expectedUtc = leavesB + 300;
+    testDelays(*matcher(stop), known, "+300");
+    stop.m_arrivalExpectedUtc = arrivesB + tooLong;
+    testDelays(*matcher(stop), "+300", "+300");
+
+    stop.m_arrivalExpectedUtc = arrivesB + 120;
+    stop.m_expectedUtc = leavesB + longest;
+    testDelays(*matcher(stop), "+120", known);
+    stop.m_expectedUtc = leavesB + tooLong;
+    testDelays(*matcher(stop), "+120", "+120");
+
+    // Neither can be true: the last known delay goes on after the stop.
+    stop.m_arrivalExpectedUtc = arrivesB + tooLong;
+    auto const unknown = matcher(stop, 30);
+    TEST_EQUAL(unknown->At("W", kA), "+30", ());
+    TEST_EQUAL(unknown->At("W", kB), "unknown", ());
+    TEST_EQUAL(unknown->At("W", kC), "+30", ());
+
+    // The delay given next to a time that cannot be true.
+    stop.m_arrivalDelaySec = 60;
+    stop.m_delaySec = 90;
+    testDelays(*matcher(stop), "+60", "+90");
+
+    RtStopUpdate delays;
+    delays.m_stopId = "B";
+    delays.m_arrivalDelaySec = longest;
+    delays.m_delaySec = 300;
+    testDelays(*matcher(delays), known, "+300");
+    delays.m_arrivalDelaySec = tooLong;
+    testDelays(*matcher(delays), "+300", "+300");
+    delays.m_arrivalDelaySec = 120;
+    delays.m_delaySec = tooLong;
+    testDelays(*matcher(delays), "+120", "+120");
+
+    testDelays(*matcher(ArrivalOnly("B", arrivesB + longest)), known, known);
+    testDelays(*matcher(ArrivalOnly("B", arrivesB + tooLong)), "unknown", "unknown");
+
+    TEST_EQUAL(matcher(Delay("X", 0), longest)->At("W", kA), known, ());
+    TEST_EQUAL(matcher(Delay("X", 0), tooLong)->At("W", kA), "unknown", ());
+  }
+}
+
+UNIT_TEST(Matcher_TimeOfOne)
+{
+  // Some feeds write 1 for no time. The update gives no start_date: this must not move the trip to another day.
+  auto const tt = WaitingNetwork();
+  RtStopUpdate stop;
+  stop.m_stopId = "B";
+  stop.m_arrivalExpectedUtc = 1;
+  stop.m_expectedUtc = Utc(kDay, kArrivesB + kWaitSec) + 300;
+  {
+    Matcher const m(tt, {Update("W", {stop})});
+    TEST_EQUAL(m.ArrivalAt("W", kB), "+300", ());
+    TEST_EQUAL(m.At("W", kB), "+300", ());
+  }
+  std::swap(stop.m_arrivalExpectedUtc, stop.m_expectedUtc);
+  stop.m_arrivalExpectedUtc = Utc(kDay, kArrivesB) + 120;
+  {
+    Matcher const m(tt, {Update("W", {stop})});
+    TEST_EQUAL(m.ArrivalAt("W", kB), "+120", ());
+    TEST_EQUAL(m.At("W", kB), "+120", ());
+    TEST_EQUAL(m.At("W", kD), "+120", ());
+  }
+  stop.m_arrivalExpectedUtc = 1;
+  RtStopUpdate next;
+  next.m_stopId = "C";
+  next.m_expectedUtc = Utc(kDay, kArrivesC + kWaitSec) + 90;
+  {
+    Matcher const m(tt, {Update("W", {stop, next})});
+    TEST_EQUAL(m.At("W", kB), "unknown", ());
+    TEST_EQUAL(m.At("W", kC), "+90", ());
+  }
 }
 
 UNIT_TEST(Matcher_AbsurdTimes)
@@ -324,12 +486,68 @@ UNIT_TEST(Matcher_AbsurdTimes)
     TEST_EQUAL(m.ArrivalAt("W", kB), "+300", (absurd));
   }
 
+  // The difference of these two wraps around to 1.
+  auto both = Call("B", kMax, 0);
+  both.m_expectedUtc = kMin;
+  auto update = Update("W", {both});
+  update.m_startDate = kDay;
+  TEST_EQUAL(Matcher(tt, {update}).At("W", kB), "unknown", ());
+
   RtStopUpdate stop;
   stop.m_stopId = "B";
   stop.m_expectedUtc = kMin;
   TEST(Matcher(tt, {Update("W", {stop})}).Matched("W", kDayBefore), ());
   stop.m_expectedUtc = kMax;
   TEST(Matcher(tt, {Update("W", {stop})}).Matched("W", kDayAfter), ());
+}
+
+UNIT_TEST(Matcher_AbsurdTimeDoesNotChooseTheDay)
+{
+  // Without start_date nor any time that can be true, the update is for the trip running now or the nearest to it.
+  auto const tt = WaitingNetwork();
+  auto const testDays = [&tt](RtTripUpdate const & update, uint32_t pos, std::string const & today, int64_t absurd)
+  {
+    Matcher const m(tt, {update});
+    TEST_EQUAL(m.At("W", pos, kDayBefore), "unknown", (absurd));
+    TEST_EQUAL(m.At("W", pos), today, (absurd));
+    TEST_EQUAL(m.At("W", pos, kDayAfter), "unknown", (absurd));
+  };
+
+  int64_t const inMs = Utc(kDay, kArrivesB) * 1000;
+  for (int64_t const absurd :
+       {int64_t{1}, int64_t{-1}, inMs, std::numeric_limits<int64_t>::min(), std::numeric_limits<int64_t>::max()})
+  {
+    RtStopUpdate timeOnly;
+    timeOnly.m_stopId = "B";
+    timeOnly.m_expectedUtc = absurd;
+
+    auto withDelay = timeOnly;
+    withDelay.m_delaySec = 120;
+    testDays(Update("W", {withDelay}), kB, "+120", absurd);
+    testDays(Update("W", {ArrivalOnly("B", absurd, 120)}), kB, "+120", absurd);
+
+    auto withArrivalDelay = timeOnly;
+    withArrivalDelay.m_arrivalDelaySec = 120;
+    testDays(Update("W", {withArrivalDelay}), kB, "+120", absurd);
+
+    testDays(Update("W", {timeOnly, Delay("C", 120)}), kC, "+120", absurd);
+
+    auto ofTrip = Update("W", {timeOnly});
+    ofTrip.m_delaySec = 120;
+    testDays(ofTrip, kA, "+120", absurd);
+
+    auto cancelled = Update("W", {timeOnly});
+    cancelled.m_cancelled = true;
+    testDays(cancelled, kB, "cancelled", absurd);
+
+    auto deleted = Update("W", {timeOnly});
+    deleted.m_deleted = true;
+    testDays(deleted, kB, "deleted", absurd);
+
+    auto skipped = timeOnly;
+    skipped.m_skipped = true;
+    testDays(Update("W", {skipped}), kB, "cancelled", absurd);
+  }
 }
 
 UNIT_TEST(Matcher_GtfsRtCancelledTrip)
@@ -490,6 +708,65 @@ UNIT_TEST(Matcher_StopSequenceOnly)
     TEST_EQUAL(m.At("T1", kA), "+10", ());
     TEST_EQUAL(m.At("T1", kB), "+20", ());
   }
+}
+
+// The delays of trip |id| at each position of its pattern.
+std::string Delays(Timetable const & tt, std::string_view id, RtTripUpdate const & update)
+{
+  Matcher const m(tt, {update});
+  std::string delays;
+  for (uint32_t pos = 0; pos < tt.Pattern(Locate(tt, id).m_pattern).size(); ++pos)
+    delays += (pos == 0 ? "" : " ") + m.At(id, pos);
+  return delays;
+}
+
+RtStopUpdate Numbered(uint32_t sequence, RtStopUpdate stop)
+{
+  stop.m_stopSequence = sequence;
+  return stop;
+}
+
+UNIT_TEST(Matcher_StopsOutOfSequence)
+{
+  auto const tt = Network();
+  // Numbers with gaps, which are not positions.
+  auto const a = Numbered(5, Delay("A", 10)), b = Numbered(8, Delay("B", 20)), c = Numbered(20, Delay("C", 30)),
+             d = Numbered(100, Delay("D", 40));
+  for (auto const & stops : {std::vector{a, b, c, d}, std::vector{d, c, b, a}, std::vector{c, a, d, b}})
+    TEST_EQUAL(Delays(tt, "T1", Update("T1", stops)), "+10 +20 +30 +40", ());
+
+  // Numbers alone.
+  TEST_EQUAL(Delays(tt, "T1", Update("T1", {SequenceDelay(4, 40), SequenceDelay(1, 10), SequenceDelay(2, 20)})),
+             "+10 +20 +20 +40", ());
+
+  // The order is not known without all the numbers: the one of the feed stays.
+  TEST_EQUAL(Delays(tt, "T1", Update("T1", {c, a, Delay("D", 40), b})), "unknown unknown +30 +40", ());
+}
+
+UNIT_TEST(Matcher_LoopOutOfSequence)
+{
+  auto b = EmptyNetwork();
+  AddTrip(b, "L", kT1Start, {kA, kB, kC, kB, kD});
+  auto const tt = b.Build();
+  auto const first = Numbered(2, Delay("B", 60)), middle = Numbered(3, Delay("C", 120)),
+             second = Numbered(4, Delay("B", 300));
+  for (auto const & stops : {std::vector{first, middle, second}, std::vector{second, first, middle},
+                             std::vector{second, middle, first}, std::vector{middle, second, first}})
+    TEST_EQUAL(Delays(tt, "L", Update("L", stops)), "unknown +60 +120 +300 +300", ());
+
+  // Twice the same number: the order of the feed decides between the two.
+  auto const again = Numbered(2, Delay("B", 300));
+  TEST_EQUAL(Delays(tt, "L", Update("L", {middle, first, again})), "unknown +60 +60 +300 +300", ());
+}
+
+UNIT_TEST(Matcher_CallsOutOfSequence)
+{
+  auto const tt = Network();
+  // Found by the calls, most of which must be those of the trip in the right order.
+  auto const a = Numbered(1, Call("A", T1At(kA), 10)), b = Numbered(2, Call("B", T1At(kB), 20)),
+             c = Numbered(3, Call("C", T1At(kC), 30)), d = Numbered(4, Call("D", T1At(kD), 40));
+  for (auto const & stops : {std::vector{a, b, c, d}, std::vector{d, c, b, a}})
+    TEST_EQUAL(Delays(tt, "T1", Update("other", stops)), "+10 +20 +30 +40", ());
 }
 
 UNIT_TEST(Matcher_FrequencyTripsNeedStartTime)

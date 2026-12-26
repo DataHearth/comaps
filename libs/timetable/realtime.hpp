@@ -23,6 +23,8 @@ struct RtStopUpdate
   int64_t m_arrivalAimedUtc = 0;  // SIRI only
   int64_t m_arrivalExpectedUtc = 0;
   std::optional<int32_t> m_arrivalDelaySec;
+  // The feed gives nothing for the departure: the departure times and delay above are those of the arrival.
+  bool m_isArrivalOnly = false;
   bool m_skipped = false;
   bool m_noData = false;
 };

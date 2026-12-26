@@ -3,6 +3,7 @@
 #include "timetable/realtime_policy.hpp"
 
 #include <cstdint>
+#include <limits>
 #include <optional>
 
 namespace realtime_policy_tests
@@ -58,5 +59,8 @@ UNIT_TEST(Policy_IsFresh)
   TEST(!IsFresh(kNow - 301, kNow), ());
   TEST(IsFresh(kNow + 20, kNow), ());
   TEST(IsFresh(kNow, kNow), ());
+  // Any number may come from the feed.
+  TEST(!IsFresh(std::numeric_limits<int64_t>::min(), kNow), ());
+  TEST(IsFresh(std::numeric_limits<int64_t>::max(), kNow), ());
 }
 }  // namespace realtime_policy_tests

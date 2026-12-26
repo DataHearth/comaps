@@ -256,6 +256,7 @@ bool ReadStopTimeUpdate(std::string_view bytes, RtStopUpdate & stop)
   stop.m_delaySec = event.m_delaySec;
   stop.m_arrivalExpectedUtc = arrival.m_time;
   stop.m_arrivalDelaySec = arrival.m_delaySec;
+  stop.m_isArrivalOnly = arrival.IsGiven() && !departure.IsGiven();
   return reader.Ok();
 }
 
