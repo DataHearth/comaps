@@ -18,6 +18,8 @@ set(SRC
   journey.hpp
   journey_choice.cpp
   journey_choice.hpp
+  journey_planner.cpp
+  journey_planner.hpp
   journey_search.cpp
   journey_search.hpp
   local_time.cpp

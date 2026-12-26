@@ -11,7 +11,6 @@ namespace timetable
 {
 namespace
 {
-double constexpr kWalkMetersPerSec = 5000.0 / 3600;
 // Streets are longer than the straight line.
 double constexpr kDetour = 1.3;
 double constexpr kMaxDistanceM = kMaxLinkWalkSec * kWalkMetersPerSec / kDetour;

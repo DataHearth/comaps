@@ -17,6 +17,9 @@ inline constexpr uint32_t kBoardingMarginSec = 60;
 
 inline constexpr uint32_t kMaxLinkWalkSec = 600;
 
+// Of the pedestrian router.
+inline constexpr double kWalkMetersPerSec = 5000.0 / 3600;
+
 // |distanceM| is as the crow flies.
 uint32_t EstimateWalkSec(double distanceM);
 

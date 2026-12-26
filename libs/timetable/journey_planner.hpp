@@ -1,0 +1,86 @@
+#pragma once
+
+#include "timetable/journey.hpp"
+#include "timetable/journey_search.hpp"
+#include "timetable/local_time.hpp"
+#include "timetable/stop_board.hpp"
+#include "timetable/stop_links.hpp"
+#include "timetable/stop_locator.hpp"
+
+#include "geometry/latlon.hpp"
+
+#include "base/cancellable.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace timetable
+{
+// All that the planner knows about streets.
+class WalkRouter
+{
+public:
+  enum class Direction : uint8_t
+  {
+    FromPoint,
+    ToPoint
+  };
+
+  struct Path
+  {
+    uint32_t m_sec;
+    double m_distanceM;
+    std::vector<ms::LatLon> m_points;
+  };
+
+  virtual ~WalkRouter() = default;
+  // Between |point| and each of |stops|, in the same order; nullopt for more than |maxSec| or without way.
+  virtual std::vector<std::optional<uint32_t>> WalkTimes(ms::LatLon const & point,
+                                                         std::vector<ms::LatLon> const & stops, uint32_t maxSec,
+                                                         Direction direction,
+                                                         base::Cancellable const & cancellable) = 0;
+  // nullopt when no loaded map covers the way.
+  virtual std::optional<Path> Route(ms::LatLon const & from, ms::LatLon const & to,
+                                    base::Cancellable const & cancellable) = 0;
+};
+
+struct PlanNetwork
+{
+  JourneySource m_source;
+  StopLocator const * m_locator;
+  std::string m_name;
+};
+
+struct PlanRequest
+{
+  // At least two: the start, the intermediate points, the destination.
+  std::vector<ms::LatLon> m_points;
+  JourneyTime m_time;
+};
+
+struct PlanResult
+{
+  enum class Status : uint8_t
+  {
+    Ok,           // at least a journey or m_walkOnly
+    NoTimetable,  // no stop to walk to from the start, or from which to walk to the destination
+    NoJourney,    // nothing within 24 hours
+    Cancelled     // the rest is empty
+  };
+  Status m_status = Status::NoTimetable;
+  // Three at most, sorted by departure. Every walk is routed, or estimated outside the maps.
+  std::vector<Journey> m_journeys;
+  // The whole way on foot, when it is short or faster than the journeys.
+  std::optional<WalkRouter::Path> m_walkOnly;
+  // Networks with stops near the points, left out because they end before the day of the request.
+  std::vector<ExpiredNetwork> m_expired;
+};
+
+std::string DebugPrint(PlanResult::Status status);
+
+// |links| is built on the timetables of all |networks|, in the same order.
+PlanResult PlanJourneys(PlanRequest const & request, std::vector<PlanNetwork> const & networks, StopLinks const & links,
+                        WalkRouter & walk, UtcOffsetFn const & offset, base::Cancellable const & cancellable);
+}  // namespace timetable
