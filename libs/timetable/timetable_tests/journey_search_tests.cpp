@@ -1043,7 +1043,11 @@ public:
       b.AddTrip(std::to_string(trip), "", 0, 0, stopTimes);
     }
     for (uint32_t i = 0; i < 40; ++i)
-      b.AddTransfer(Below(kStops), Below(kStops), Below(4) == 0 ? kForbiddenTransfer : Below(900));
+    {
+      StopIdx const from = Below(kStops), to = Below(kStops);
+      uint32_t const minSec = Below(4) == 0 ? kForbiddenTransfer : Below(900);
+      b.AddTransfer(from, to, minSec);
+    }
     return b.Build();
   }
 
@@ -1097,7 +1101,7 @@ private:
 
 UNIT_TEST(JourneySearch_MatchesTheNaiveOne)
 {
-  uint32_t constexpr kCases = 50;
+  uint32_t constexpr kCases = 100;
   size_t journeyCount = 0, transferCount = 0, lateNightCount = 0;
   for (uint32_t i = 0; i < kCases; ++i)
   {

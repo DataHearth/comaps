@@ -261,13 +261,13 @@ UNIT_TEST(StopBoard_AlertsOrderAndDuplicates)
   lineA.m_routeId = "A";
   line352.m_routeId = "352";
 
-  SharedTripIds const metroShared(metro), coachShared(coach);
+  TimetableIds const metroIds(metro), coachIds(coach);
   NetworkRealtime const metroRt(
-      metro, metroShared,
+      metro, metroIds,
       Alerts({Alert("strike", "all day"), Alert("slow", "works", lineA), Alert("lift", "broken", atX)}, now), now,
       ParisOffset);
   NetworkRealtime const coachRt(
-      coach, coachShared,
+      coach, coachIds,
       Alerts({Alert("detour", "via Z", line352), Alert("strike", "all day"), Alert("crowd", "event")}, now), now,
       ParisOffset);
 
@@ -288,8 +288,8 @@ UNIT_TEST(StopBoard_TripAlertsFollowShownDepartures)
   RtSelector first, second;
   first.m_tripRefs = {"A28800"};
   second.m_tripRefs = {"A29400"};
-  SharedTripIds const shared(metro);
-  NetworkRealtime const rt(metro, shared, Alerts({Alert("first", "", first), Alert("second", "", second)}, now), now,
+  TimetableIds const ids(metro);
+  NetworkRealtime const rt(metro, ids, Alerts({Alert("first", "", first), Alert("second", "", second)}, now), now,
                            ParisOffset);
   BoardSource source{"M", "Metro", &metro, {0}};
   source.m_alertSource = &rt;
@@ -303,8 +303,8 @@ UNIT_TEST(StopBoard_AlertsLanguage)
   int64_t const now = Utc({2026, 12, 20}, 7 * 3600);
   RtAlert alert;
   alert.m_title = {{"en", "Strike"}, {"fr", "Grève"}};
-  SharedTripIds const shared(metro);
-  NetworkRealtime const rt(metro, shared, Alerts({alert}, now), now, ParisOffset);
+  TimetableIds const ids(metro);
+  NetworkRealtime const rt(metro, ids, Alerts({alert}, now), now, ParisOffset);
   BoardSource source{"M", "Metro", &metro, {0}};
   source.m_alertSource = &rt;
   TEST_EQUAL(Describe(BuildStopBoard({source}, now, ParisOffset, 3, "fr")), Strings{"M/Network/Grève"}, ());
@@ -314,8 +314,8 @@ UNIT_TEST(StopBoard_ExpiredNetworkHasNoAlerts)
 {
   auto const old = Line("O", {8 * 3600}, Days({2026, 11, 1}, {2026, 11, 30}));
   int64_t const now = Utc({2026, 12, 20}, 6 * 3600);
-  SharedTripIds const shared(old);
-  NetworkRealtime const rt(old, shared, Alerts({Alert("strike", "all day")}, now), now, ParisOffset);
+  TimetableIds const ids(old);
+  NetworkRealtime const rt(old, ids, Alerts({Alert("strike", "all day")}, now), now, ParisOffset);
   BoardSource source{"O", "Old", &old, {0}};
   source.m_realtime = &rt;
   source.m_alertSource = &rt;
@@ -325,8 +325,8 @@ UNIT_TEST(StopBoard_ExpiredNetworkHasNoAlerts)
 
   // A network that has not started yet is not out of date: its alerts count.
   auto const future = Line("F", {8 * 3600}, Days({2027, 1, 4}, {2027, 6, 30}));
-  SharedTripIds const futureShared(future);
-  NetworkRealtime const futureRt(future, futureShared, Alerts({Alert("new network", "from January")}, now), now,
+  TimetableIds const futureIds(future);
+  NetworkRealtime const futureRt(future, futureIds, Alerts({Alert("new network", "from January")}, now), now,
                                  ParisOffset);
   BoardSource futureSource{"F", "Future", &future, {0}};
   futureSource.m_alertSource = &futureRt;

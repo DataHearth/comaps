@@ -109,8 +109,8 @@ struct Matcher
 {
   Matcher(Timetable const & tt, std::vector<std::shared_ptr<RealtimeIndex const>> feeds, int64_t nowUtc = kNow)
     : m_tt(tt)
-    , m_shared(tt)
-    , m_realtime(tt, m_shared, std::move(feeds), nowUtc, ParisOffset)
+    , m_ids(tt)
+    , m_realtime(tt, m_ids, std::move(feeds), nowUtc, ParisOffset)
   {}
 
   Matcher(Timetable const & tt, std::vector<RtTripUpdate> trips) : Matcher(tt, {Index(std::move(trips))}) {}
@@ -134,7 +134,7 @@ struct Matcher
   }
 
   Timetable const & m_tt;
-  SharedTripIds m_shared;
+  TimetableIds m_ids;
   NetworkRealtime m_realtime;
 
 private:
@@ -775,8 +775,8 @@ UNIT_TEST(Matcher_FrequencyTripsNeedStartTime)
   AddTrip(b, "F", kT1Start, {kA, kB, kC, kD});
   AddTrip(b, "F", kT2Start, {kA, kB, kC, kD});
   auto const tt = b.Build();
-  TEST(SharedTripIds(tt).Contains("F"), ());
-  TEST(!SharedTripIds(Network()).Contains("T1"), ());
+  TEST(TimetableIds(tt).IsSharedTripId("F"), ());
+  TEST(!TimetableIds(Network()).IsSharedTripId("T1"), ());
 
   auto update = Update("F", {Delay("B", 120)});
   {
@@ -995,6 +995,130 @@ UNIT_TEST(Matcher_MatchedTrip)
   TEST(!m.Matched("T2"), ());
   TEST(!m.Matched("T1", kDayAfter), ());
 }
+
+TimetableBuilder NetworkOfStops(std::vector<std::string> const & ids)
+{
+  TimetableBuilder b;
+  b.SetAgency("Test", kTimezone);
+  for (auto const & id : ids)
+    b.AddStop({id, id, {}, kInvalidIdx});
+  b.AddRoute({"R14", "14", "Line 14"});
+  auto const service = b.AddService("S");
+  for (Date const day : {kDayBefore, kDay, kDayAfter})
+    b.AddServiceDate(service, day);
+  return b;
+}
+
+// As in the timetable of Atoumod, where the ids end in the name of the network.
+std::vector<std::string> const kIdsOfOneNetwork = {"FR:76540:ZE:A:NET1", "FR:76540:ZE:B:NET1", "FR:76540:ZE:C:NET1",
+                                                   "FR:76540:ZE:D:NET1"};
+
+UNIT_TEST(Matcher_StopsWithTheSameEnding)
+{
+  auto b = NetworkOfStops(kIdsOfOneNetwork);
+  AddTrip(b, "T1", kT1Start, {kA, kB, kC, kD});
+  auto const tt = b.Build();
+  {
+    Matcher const m(tt, {Update("T1", {Delay(kIdsOfOneNetwork[kB], 120), Delay(kIdsOfOneNetwork[kD], 60)})});
+    TEST_EQUAL(m.At("T1", kA), "unknown", ());
+    TEST_EQUAL(m.At("T1", kB), "+120", ());
+    TEST_EQUAL(m.At("T1", kC), "+120", ());
+    TEST_EQUAL(m.At("T1", kD), "+60", ());
+  }
+  // The ending that all of them share names none.
+  for (std::string const ref : {"NET1", "FR:76540:ZE:X:NET1"})
+  {
+    Matcher const m(tt, {Update("T1", {Delay(ref, 120)})});
+    for (uint32_t pos : {kA, kB, kC, kD})
+      TEST_EQUAL(m.At("T1", pos), "unknown", (ref, pos));
+  }
+}
+
+UNIT_TEST(Matcher_CallsAtStopsWithTheSameEnding)
+{
+  auto b = NetworkOfStops(kIdsOfOneNetwork);
+  AddTrip(b, "T1", kT1Start, {kA, kB});
+  AddTrip(b, "T2", kT1Start, {kC, kD});
+  auto const tt = b.Build();
+  auto const journey = [&](std::string const & id, uint32_t from, uint32_t to, int32_t delaySec)
+  {
+    return Update(id, {Call(kIdsOfOneNetwork[from], T1At(0), delaySec), Call(kIdsOfOneNetwork[to], T1At(1), delaySec)});
+  };
+  Matcher const m(tt, {journey("u1", kA, kB, 60), journey("u2", kC, kD, 120)});
+  TEST_EQUAL(m.At("T1", 0), "+60", ());
+  TEST_EQUAL(m.At("T2", 0), "+120", ());
+
+  // W is only known by its arrival at A. Another stop has a call in the minute it leaves, and B has two in its own.
+  auto b2 = NetworkOfStops(kIdsOfOneNetwork);
+  b2.AddTrip("W", "Marengo", 0, 0,
+             {{kA, kT1Start, kT1Start + 120, false}, {kB, kT1Start + 600, kT1Start + 600, false}});
+  auto const waiting = b2.Build();
+  Matcher const arrival(
+      waiting, {Update("u1", {Call(kIdsOfOneNetwork[kA], T1At(0), 60), Call(kIdsOfOneNetwork[kB], T1At(0) + 600, 60)}),
+                Update("u2", {Call(kIdsOfOneNetwork[kC], T1At(0) + 120, 90)}),
+                Update("u3", {Call(kIdsOfOneNetwork[kB], T1At(0) + 600, 30)})});
+  TEST_EQUAL(arrival.At("W", 1), "+60", ());
+}
+
+UNIT_TEST(Matcher_LinesWithTheSameEnding)
+{
+  auto b = EmptyNetwork();
+  auto const line1 = b.AddRoute({"NET1:Line:1A:LOC", "", "One"});
+  auto const line2 = b.AddRoute({"NET2:Line:1A:LOC", "", "Two"});
+  AddTrip(b, "T1", kT1Start, {kA, kB}, line1);
+  AddTrip(b, "T2", kT1Start, {kA, kB}, line2);
+  auto const tt = b.Build();
+  auto u1 = Update("u1", {Call("A", T1At(kA), 60), Call("B", T1At(kB), 60)});
+  auto u2 = Update("u2", {Call("A", T1At(kA), 120), Call("B", T1At(kB), 120)});
+  u1.m_routeId = "NET1:Line:1A:LOC";
+  u2.m_routeId = "NET2:Line:1A:LOC";
+  {
+    Matcher const m(tt, {u1, u2});
+    TEST_EQUAL(m.At("T1", kA), "+60", ());
+    TEST_EQUAL(m.At("T2", kA), "+120", ());
+  }
+  {
+    u2.m_routeId = "1A";
+    Matcher const m(tt, {u1, u2});
+    TEST_EQUAL(m.At("T1", kA), "+60", ());
+    TEST_EQUAL(m.At("T2", kA), "unknown", ());
+  }
+}
+
+UNIT_TEST(Matcher_IdsWithAnotherPrefix)
+{
+  std::string const bare = "87175000", prefixed = "FR:ScheduledStopPoint::87175000";
+  for (auto const & [inTimetable, inFeed] : {std::pair(bare, prefixed), std::pair(prefixed, bare)})
+  {
+    auto b = NetworkOfStops({"FR:ScheduledStopPoint::87313437", inTimetable, "FR:ScheduledStopPoint::87171926"});
+    AddTrip(b, "T1", kT1Start, {kA, kB, kC});
+    auto const tt = b.Build();
+    Matcher const m(tt, {Update("T1", {Delay(inFeed, 120)})});
+    TEST_EQUAL(m.At("T1", kA), "unknown", (inFeed));
+    TEST_EQUAL(m.At("T1", kB), "+120", (inFeed));
+  }
+
+  // An archive that gives a stop twice still has one stop of that name.
+  auto b = NetworkOfStops({prefixed, "B", prefixed});
+  AddTrip(b, "T1", kT1Start, {kA, kB});
+  auto const tt = b.Build();
+  TEST_EQUAL(Matcher(tt, {Update("T1", {Delay(bare, 120)})}).At("T1", kA), "+120", ());
+}
+
+UNIT_TEST(Matcher_StopNumberedAsItsStation)
+{
+  auto b = NetworkOfStops({"FR:StopPlace:5"});
+  auto const quay = b.AddStop({"FR:Quay:5", "", {}, 0});
+  auto const other = b.AddStop({"FR:Quay:6", "", {}, 0});
+  AddTrip(b, "T1", kT1Start, {quay, other});
+  auto const tt = b.Build();
+  for (std::string const ref : {"5", "FR:Quay:5", "x:StopPoint:5:LOC"})
+  {
+    Matcher const m(tt, {Update("T1", {Delay(ref, 120)})});
+    TEST_EQUAL(m.At("T1", 0), "+120", (ref));
+  }
+}
+
 RtSelector StopSelector(std::string stopId)
 {
   RtSelector selector;
@@ -1095,6 +1219,64 @@ UNIT_TEST(Alerts_ByLineAtTheStop)
   Matcher const m(tt, {AlertIndex({Alert("14", {RouteSelector("R14")}), Alert("15", {RouteSelector("R15")})})});
   TEST_EQUAL(AlertsAt(m, {kA}), Strings{"14/Line"}, ());
   TEST_EQUAL(AlertsAt(m, {kC}), (Strings{"14/Line", "15/Line"}), ());
+}
+
+UNIT_TEST(Alerts_ByStopWithTheSameEnding)
+{
+  auto b = NetworkOfStops(kIdsOfOneNetwork);
+  AddTrip(b, "T1", kT1Start, {kA, kB, kC, kD});
+  auto const tt = b.Build();
+  Matcher const m(tt, {AlertIndex({Alert("works", {StopSelector(kIdsOfOneNetwork[kB])}),
+                                   Alert("nowhere", {StopSelector("FR:76540:ZE:X:NET1")})})});
+  TEST_EQUAL(AlertsAt(m, {kB}), Strings{"works/Stop"}, ());
+  TEST_EQUAL(AlertsAt(m, {kA, kC, kD}), Strings{}, ());
+}
+
+UNIT_TEST(Alerts_ByLineWithTheSameEnding)
+{
+  auto b = EmptyNetwork();
+  auto const line1 = b.AddRoute({"NET1:Line:1A:LOC", "1A", "One"});
+  auto const line2 = b.AddRoute({"NET2:Line:1A:LOC", "1A", "Two"});
+  AddTrip(b, "T1", kT1Start, {kA, kB}, line1);
+  AddTrip(b, "T2", kT1Start, {kC, kD}, line2);
+  AddTrip(b, "T3", kT1Start, {kD, kA});
+  auto const tt = b.Build();
+  Matcher const m(
+      tt, {AlertIndex({Alert("two", {RouteSelector("NET2:Line:1A:LOC")}), Alert("nowhere", {RouteSelector("1A")}),
+                       Alert("prefixed", {RouteSelector("NET1:Line:R14:LOC")})})});
+  TEST_EQUAL(AlertsAt(m, {kB}), Strings{}, ());
+  TEST_EQUAL(AlertsAt(m, {kC}), Strings{"two/Line"}, ());
+  TEST_EQUAL(AlertsAt(m, {kA}), Strings{"prefixed/Line"}, ());
+}
+
+// Naolib numbers its quays and its stations apart: quay 747 is Pirmil, station 747 is Gare d'Indre.
+UNIT_TEST(Alerts_ByStopNumberedAsAStation)
+{
+  auto b = NetworkOfStops({"FR:StopPlace:5", "FR:StopPlace:8"});
+  auto const ofStation5 = b.AddStop({"FR:Quay:6", "", {}, 0});
+  auto const ofStation8 = b.AddStop({"FR:Quay:5", "", {}, 1});
+  auto const elsewhere = b.AddStop({"FR:Quay:7", "", {}, kInvalidIdx});
+  AddTrip(b, "T1", kT1Start, {ofStation5, ofStation8, elsewhere});
+  auto const at = [](Timetable const & tt, StopIdx stop)
+  {
+    Matcher const m(
+        tt, {AlertIndex({Alert("quay", {StopSelector("FR:Quay:5")}), Alert("station", {StopSelector("FR:StopPlace:5")}),
+                         Alert("both", {StopSelector("5")})})});
+    return AlertsAt(m, {stop});
+  };
+  auto const tt = b.Build();
+  TEST_EQUAL(at(tt, ofStation5), (Strings{"station/Stop", "both/Stop"}), ());
+  TEST_EQUAL(at(tt, ofStation8), (Strings{"quay/Stop", "both/Stop"}), ());
+  TEST_EQUAL(at(tt, elsewhere), Strings{}, ());
+
+  // The same when 5 is the number of two quays, and so names none of them.
+  b = NetworkOfStops({"FR:StopPlace:5", "FR:Quay:5", "BE:Quay:5"});
+  auto const child = b.AddStop({"FR:Quay:6", "", {}, 0});
+  AddTrip(b, "T1", kT1Start, {child, 1, 2});
+  auto const twoQuays = b.Build();
+  TEST_EQUAL(at(twoQuays, child), (Strings{"station/Stop", "both/Stop"}), ());
+  TEST_EQUAL(at(twoQuays, 1), Strings{"quay/Stop"}, ());
+  TEST_EQUAL(at(twoQuays, 2), Strings{}, ());
 }
 
 UNIT_TEST(Alerts_ByRouteType)

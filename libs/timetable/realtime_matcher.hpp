@@ -18,6 +18,7 @@
 #include <string_view>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace timetable
@@ -62,7 +63,7 @@ public:
     RtTripUpdate const * m_trip;
     RtStopUpdate const * m_stop;
   };
-  // Calls at a stop (by technical id) whose aimed time falls in the minute of |aimedUtc|.
+  // Calls at the stops with the technical id of |stopId| whose aimed time falls in the minute of |aimedUtc|.
   std::vector<Call> CallsAt(std::string_view stopId, int64_t aimedUtc) const;
   // False for a feed without aimed times, which CallsAt cannot serve.
   bool HasCalls() const { return !m_calls.empty(); }
@@ -85,22 +86,39 @@ private:
   std::vector<IndexedCall> m_calls;
 };
 
-// Trip ids that several trips share (GTFS frequencies.txt).
-class SharedTripIds
+// What the ids of a feed name in a timetable. It reads all the stops, lines and trips: built once per timetable.
+class TimetableIds
 {
 public:
-  explicit SharedTripIds(Timetable const & tt);
-  bool Contains(std::string_view tripId) const { return m_ids.contains(tripId); }
+  // |tt| must outlive the object.
+  explicit TimetableIds(Timetable const & tt);
+
+  // Several trips have this id (GTFS frequencies.txt).
+  bool IsSharedTripId(std::string_view tripId) const { return m_sharedTripIds.contains(tripId); }
+  // Whether |ref| is the id of the object or, when it is the id of no other, has its technical id. A technical id that
+  // two stops, two stations or two lines have, such as the name of a network at the end of every id, names none of
+  // them. A stop and a station may have the same.
+  bool NamesStop(std::string_view ref, StopIdx stop) const;
+  bool NamesRoute(std::string_view ref, RouteIdx route) const;
 
 private:
-  std::set<std::string, std::less<>> m_ids;
+  void ReadStops();
+  void ReadRoutes();
+  void ReadTrips();
+
+  Timetable const & m_tt;
+  std::set<std::string, std::less<>> m_sharedTripIds;
+  // By index: another object of the same kind has the same technical id.
+  std::vector<bool> m_isStopShared, m_isRouteShared;
+  // Ids of the stops and stations that have the same technical id as one of the other kind.
+  std::unordered_set<std::string_view> m_stopAndStationIds;
 };
 
 class NetworkRealtime : public RealtimeLookup
 {
 public:
-  // |tt|, |shared| must outlive the object. |feeds| may be empty.
-  NetworkRealtime(Timetable const & tt, SharedTripIds const & shared,
+  // |tt|, |ids| must outlive the object. |feeds| may be empty.
+  NetworkRealtime(Timetable const & tt, TimetableIds const & ids,
                   std::vector<std::shared_ptr<RealtimeIndex const>> feeds, int64_t nowUtc, UtcOffsetFn offset);
 
   RtPassage Find(Date serviceDate, PatternIdx pattern, uint32_t tripInPattern, uint32_t pos) const override;
@@ -124,6 +142,7 @@ private:
 
   Match const & MatchOf(Date serviceDate, PatternIdx pattern, uint32_t tripInPattern) const;
   int64_t DayStartUtc(Date serviceDate) const;
+  std::vector<RealtimeIndex::Call> CallsAt(RealtimeIndex const & feed, StopIdx stop, int64_t aimedUtc) const;
   bool IsNearestServiceDay(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern,
                            RtTripUpdate const & update) const;
   RtTripUpdate const * MatchById(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern) const;
@@ -134,7 +153,7 @@ private:
                                   RtTripUpdate const & update) const;
 
   Timetable const & m_tt;
-  SharedTripIds const & m_shared;
+  TimetableIds const & m_ids;
   // Newest first.
   std::vector<std::shared_ptr<RealtimeIndex const>> m_feeds;
   int64_t const m_nowUtc;

@@ -4,6 +4,7 @@
 #include "base/string_utils.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <iterator>
 #include <optional>
@@ -36,7 +37,7 @@ struct AttachedStop
 };
 
 // All the stops of |update|, in the order of the trip.
-std::vector<AttachedStop> AttachStops(Timetable const & tt, std::span<PatternStop const> pattern,
+std::vector<AttachedStop> AttachStops(TimetableIds const & ids, std::span<PatternStop const> pattern,
                                       RtTripUpdate const & update)
 {
   auto const size = static_cast<uint32_t>(pattern.size());
@@ -55,7 +56,7 @@ std::vector<AttachedStop> AttachStops(Timetable const & tt, std::span<PatternSto
       uint32_t const sequence = *stop.m_stopSequence;
       if (sequence < base || sequence - base >= size)
         fits[base] = false;
-      else if (!stop.m_stopId.empty() && !SameRef(stop.m_stopId, tt.StopId(pattern[sequence - base].m_stop)))
+      else if (!stop.m_stopId.empty() && !ids.NamesStop(stop.m_stopId, pattern[sequence - base].m_stop))
         fits[base] = false;
     }
   }
@@ -73,7 +74,7 @@ std::vector<AttachedStop> AttachStops(Timetable const & tt, std::span<PatternSto
     if (!stop->m_stopId.empty())
     {
       for (uint32_t q = next; q < size && pos == kInvalidIdx; ++q)
-        if (SameRef(stop->m_stopId, tt.StopId(pattern[q].m_stop)))
+        if (ids.NamesStop(stop->m_stopId, pattern[q].m_stop))
           pos = q;
     }
     else if (stop->m_stopSequence && sequenceBase && *stop->m_stopSequence - *sequenceBase >= next)
@@ -149,11 +150,11 @@ struct ScheduledStop
 // line that leaves at the same time, while the trip itself is not in the feed. The journey is the trip when most of
 // its calls are stops of the trip at their scheduled minute, or most stops of the trip when the journey goes on
 // further than the installed trip does.
-bool RunsLike(Timetable const & tt, std::span<PatternStop const> pattern, std::vector<ScheduledStop> const & schedule,
-              RtTripUpdate const & journey)
+bool RunsLike(TimetableIds const & ids, std::span<PatternStop const> pattern,
+              std::vector<ScheduledStop> const & schedule, RtTripUpdate const & journey)
 {
   size_t timed = 0, agreeing = 0;
-  for (auto const & [stop, pos] : AttachStops(tt, pattern, journey))
+  for (auto const & [stop, pos] : AttachStops(ids, pattern, journey))
   {
     if (stop->m_aimedUtc == 0)
       continue;
@@ -173,7 +174,7 @@ bool SameText(std::string const & a, std::string const & b)
 }
 
 // The one journey of |calls| that can be |trip|, nullptr when none or several can.
-RtTripUpdate const * PickJourney(Timetable const & tt, Trip const & trip,
+RtTripUpdate const * PickJourney(Timetable const & tt, TimetableIds const & ids, Trip const & trip,
                                  std::vector<RealtimeIndex::Call> const & calls)
 {
   std::vector<RtTripUpdate const *> journeys;
@@ -186,7 +187,7 @@ RtTripUpdate const * PickJourney(Timetable const & tt, Trip const & trip,
   Route const & route = tt.Routes()[trip.m_route];
   std::vector<RtTripUpdate const *> ofLine;
   std::ranges::copy_if(journeys, std::back_inserter(ofLine), [&](RtTripUpdate const * journey)
-  { return SameText(journey->m_lineName, route.m_shortName) || SameRef(journey->m_routeId, route.m_id); });
+  { return SameText(journey->m_lineName, route.m_shortName) || ids.NamesRoute(journey->m_routeId, trip.m_route); });
   if (ofLine.size() == 1)
     return ofLine.front();
   // A feed that names no line, or names it in its own way, still has the destination to tell journeys apart.
@@ -205,6 +206,7 @@ RtTripUpdate const * PickJourney(Timetable const & tt, Trip const & trip,
   }
   return found;
 }
+
 bool InForce(RtAlert const & alert, int64_t nowUtc)
 {
   if (alert.m_periods.empty())
@@ -330,25 +332,88 @@ std::vector<RealtimeIndex::Call> RealtimeIndex::CallsAt(std::string_view stopId,
   return calls;
 }
 
-SharedTripIds::SharedTripIds(Timetable const & tt)
+TimetableIds::TimetableIds(Timetable const & tt) : m_tt(tt)
+{
+  ReadStops();
+  ReadRoutes();
+  ReadTrips();
+}
+
+void TimetableIds::ReadStops()
+{
+  auto const count = static_cast<StopIdx>(m_tt.StopCount());
+  std::vector<bool> isStation(count, false);
+  for (StopIdx stop = 0; stop < count; ++stop)
+    if (auto const parent = m_tt.StopParent(stop); parent != kInvalidIdx)
+      isStation[parent] = true;
+
+  // The first stop and the first station with each technical id.
+  std::unordered_map<std::string_view, std::array<StopIdx, 2>> firsts;
+  firsts.reserve(count);
+  m_isStopShared.assign(count, false);
+  for (StopIdx stop = 0; stop < count; ++stop)
+  {
+    auto const id = m_tt.StopId(stop);
+    StopIdx & first =
+        firsts.try_emplace(TechnicalId(id), std::array{kInvalidIdx, kInvalidIdx}).first->second[isStation[stop]];
+    if (first == kInvalidIdx)
+      first = stop;
+    else if (m_tt.StopId(first) != id)
+      m_isStopShared[first] = m_isStopShared[stop] = true;
+  }
+
+  for (StopIdx stop = 0; stop < count; ++stop)
+  {
+    auto const id = m_tt.StopId(stop);
+    if (firsts.at(TechnicalId(id))[!isStation[stop]] != kInvalidIdx)
+      m_stopAndStationIds.insert(id);
+  }
+}
+
+void TimetableIds::ReadRoutes()
+{
+  auto const & routes = m_tt.Routes();
+  std::unordered_map<std::string_view, RouteIdx> firsts;
+  m_isRouteShared.assign(routes.size(), false);
+  for (RouteIdx route = 0; route < routes.size(); ++route)
+  {
+    auto const first = firsts.try_emplace(TechnicalId(routes[route].m_id), route).first->second;
+    if (routes[first].m_id != routes[route].m_id)
+      m_isRouteShared[first] = m_isRouteShared[route] = true;
+  }
+}
+
+void TimetableIds::ReadTrips()
 {
   std::set<std::string_view> seen;
-  for (PatternIdx pattern = 0; pattern < tt.PatternCount(); ++pattern)
+  for (PatternIdx pattern = 0; pattern < m_tt.PatternCount(); ++pattern)
   {
-    for (Trip const & trip : tt.TripsOf(pattern))
+    for (Trip const & trip : m_tt.TripsOf(pattern))
     {
-      auto const id = tt.TripId(trip);
+      auto const id = m_tt.TripId(trip);
       if (!seen.insert(id).second)
-        m_ids.emplace(id);
+        m_sharedTripIds.emplace(id);
     }
   }
 }
 
-NetworkRealtime::NetworkRealtime(Timetable const & tt, SharedTripIds const & shared,
+bool TimetableIds::NamesStop(std::string_view ref, StopIdx stop) const
+{
+  auto const id = m_tt.StopId(stop);
+  return ref == id || (!m_isStopShared[stop] && SameRef(ref, id) && !m_stopAndStationIds.contains(ref));
+}
+
+bool TimetableIds::NamesRoute(std::string_view ref, RouteIdx route) const
+{
+  auto const & id = m_tt.Routes()[route].m_id;
+  return ref == id || (!m_isRouteShared[route] && SameRef(ref, id));
+}
+
+NetworkRealtime::NetworkRealtime(Timetable const & tt, TimetableIds const & ids,
                                  std::vector<std::shared_ptr<RealtimeIndex const>> feeds, int64_t nowUtc,
                                  UtcOffsetFn offset)
   : m_tt(tt)
-  , m_shared(shared)
+  , m_ids(ids)
   , m_feeds(std::move(feeds))
   , m_nowUtc(nowUtc)
   , m_offset(std::move(offset))
@@ -430,14 +495,14 @@ bool NetworkRealtime::Holds(RtSelector const & selector, std::vector<StopIdx> co
     bool const atStop = std::ranges::any_of(stops, [&](StopIdx stop)
     {
       StopIdx const parent = m_tt.StopParent(stop);
-      return SameRef(selector.m_stopId, m_tt.StopId(stop)) ||
-             (parent != kInvalidIdx && SameRef(selector.m_stopId, m_tt.StopId(parent)));
+      return m_ids.NamesStop(selector.m_stopId, stop) ||
+             (parent != kInvalidIdx && m_ids.NamesStop(selector.m_stopId, parent));
     });
     if (!atStop)
       return false;
   }
   if (!selector.m_routeId.empty() &&
-      !std::ranges::any_of(routes, [&](RouteIdx r) { return SameRef(selector.m_routeId, m_tt.Routes()[r].m_id); }))
+      !std::ranges::any_of(routes, [&](RouteIdx r) { return m_ids.NamesRoute(selector.m_routeId, r); }))
   {
     return false;
   }
@@ -482,12 +547,13 @@ bool NetworkRealtime::IsNearestServiceDay(Date serviceDate, Trip const & trip, s
 {
   // The update dates itself by the first time it gives for a stop of the trip that can be true on the days looked at.
   // Without one, it is taken for the trip running now, or the nearest to it. The other times only choose the day of an
-  // update that has nothing to show on it.
+  // update with nothing else in it. It then shows a delay only if it gives an aimed and an expected time close
+  // together.
   auto const [updateUtc, updatePos] = [&]
   {
     std::pair<int64_t, uint32_t> first(0, 0);
     bool showsWithoutTimes = update.m_cancelled || update.m_deleted || IsPlausible(update.m_delaySec);
-    for (auto const & [stop, pos] : AttachStops(m_tt, pattern, update))
+    for (auto const & [stop, pos] : AttachStops(m_ids, pattern, update))
     {
       if (pos == kInvalidIdx)
         continue;
@@ -538,7 +604,7 @@ RtTripUpdate const * NetworkRealtime::MatchById(Date serviceDate, Trip const & t
                                                 std::span<PatternStop const> pattern) const
 {
   auto const id = m_tt.TripId(trip);
-  bool const isShared = m_shared.Contains(id);
+  bool const isShared = m_ids.IsSharedTripId(id);
   for (auto const & feed : m_feeds)
   {
     for (RtTripUpdate const * update : feed->TripsById(id))
@@ -553,6 +619,14 @@ RtTripUpdate const * NetworkRealtime::MatchById(Date serviceDate, Trip const & t
     }
   }
   return nullptr;
+}
+
+std::vector<RealtimeIndex::Call> NetworkRealtime::CallsAt(RealtimeIndex const & feed, StopIdx stop,
+                                                          int64_t aimedUtc) const
+{
+  auto calls = feed.CallsAt(m_tt.StopId(stop), aimedUtc);
+  std::erase_if(calls, [&](RealtimeIndex::Call const & call) { return !m_ids.NamesStop(call.m_stop->m_stopId, stop); });
+  return calls;
 }
 
 RtTripUpdate const * NetworkRealtime::MatchByCalls(Date serviceDate, Trip const & trip,
@@ -577,15 +651,15 @@ RtTripUpdate const * NetworkRealtime::MatchByCalls(Date serviceDate, Trip const 
 
     for (uint32_t pos = 0; pos < pattern.size(); ++pos)
     {
-      auto const stopId = m_tt.StopId(pattern[pos].m_stop);
+      StopIdx const stop = pattern[pos].m_stop;
       // A feed gives the arrival where the journey ends, and may give nothing else anywhere.
-      auto calls = feed->CallsAt(stopId, schedule[pos].m_departureMinute * kMinuteSec);
+      auto calls = CallsAt(*feed, stop, schedule[pos].m_departureMinute * kMinuteSec);
       if (calls.empty() && schedule[pos].m_arrivalMinute != schedule[pos].m_departureMinute)
-        calls = feed->CallsAt(stopId, schedule[pos].m_arrivalMinute * kMinuteSec);
+        calls = CallsAt(*feed, stop, schedule[pos].m_arrivalMinute * kMinuteSec);
       if (calls.empty())
         continue;
-      auto const * journey = PickJourney(m_tt, trip, calls);
-      if (journey && RunsLike(m_tt, pattern, schedule, *journey))
+      auto const * journey = PickJourney(m_tt, m_ids, trip, calls);
+      if (journey && RunsLike(m_ids, pattern, schedule, *journey))
         return journey;
     }
   }
@@ -602,7 +676,7 @@ std::vector<RtPassage> NetworkRealtime::Passages(Date serviceDate, Trip const & 
     return std::vector<RtPassage>(pattern.size(), RtPassage{true, 0, true});
 
   std::vector<RtStopUpdate const *> stopAt(pattern.size(), nullptr);
-  for (auto const & [stop, pos] : AttachStops(m_tt, pattern, update))
+  for (auto const & [stop, pos] : AttachStops(m_ids, pattern, update))
     if (pos != kInvalidIdx)
       stopAt[pos] = stop;
 

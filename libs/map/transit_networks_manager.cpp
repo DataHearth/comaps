@@ -167,9 +167,8 @@ TransitNetworksManager::Board TransitNetworksManager::GetBoard(MapStop const & s
       auto state = m_realtime.Get({network->m_id, RealtimeFeedsOf(installed->m_info)});
       if (!state.m_fresh.empty())
       {
-        realtime.push_back(std::make_unique<timetable::NetworkRealtime>(network->m_timetable->m_timetable,
-                                                                        network->m_timetable->m_sharedTrips,
-                                                                        std::move(state.m_fresh), nowUtc, offset));
+        realtime.push_back(std::make_unique<timetable::NetworkRealtime>(
+            network->m_timetable->m_timetable, network->m_timetable->m_ids, std::move(state.m_fresh), nowUtc, offset));
         source.m_realtime = realtime.back().get();
         source.m_alertSource = realtime.back().get();
       }

@@ -153,13 +153,13 @@ private:
     explicit LoadedTimetable(timetable::Timetable && tt)
       : m_timetable(std::move(tt))
       , m_locator(m_timetable)
-      , m_sharedTrips(m_timetable)
+      , m_ids(m_timetable)
     {}
 
     timetable::Timetable m_timetable;
     // Refer to m_timetable: declared after it.
     timetable::StopLocator m_locator;
-    timetable::SharedTripIds m_sharedTrips;
+    timetable::TimetableIds m_ids;
   };
 
   // Immutable once built, so that a snapshot taken by the gui thread stays valid while |m_thread| builds the next.

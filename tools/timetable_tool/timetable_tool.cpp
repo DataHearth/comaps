@@ -117,6 +117,7 @@ int Import(std::string const & zipPath, std::string const & outPath)
 
   std::cout << "skipped stop_times: " << report.m_skippedStopTimes << "\n"
             << "skipped trips: " << report.m_skippedTrips << "\n"
+            << "refused shapes: " << report.m_refusedShapes << "\n"
             << "stop_times were ungrouped: " << (report.m_stopTimesWereUngrouped ? "yes" : "no") << "\n"
             << "stops: " << tt.StopCount() << "\n"
             << "routes: " << tt.Routes().size() << "\n"
@@ -530,8 +531,8 @@ int PrintRealtimeBoard(std::string const & path, double lat, double lon, double 
     feedAlerts += feed.m_alerts.size();
     indexes.push_back(std::make_shared<RealtimeIndex const>(std::move(feed), nowUtc));
   }
-  SharedTripIds const shared(tt);
-  NetworkRealtime const realtime(tt, shared, std::move(indexes), nowUtc, SystemUtcOffset);
+  TimetableIds const ids(tt);
+  NetworkRealtime const realtime(tt, ids, std::move(indexes), nowUtc, SystemUtcOffset);
 
   auto const stops = StopLocator(tt).FindNear({lat, lon}, radiusM);
   auto const board =
