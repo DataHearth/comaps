@@ -16,6 +16,8 @@ set(SRC
   import_report.cpp
   import_report.hpp
   journey.hpp
+  journey_choice.cpp
+  journey_choice.hpp
   journey_search.cpp
   journey_search.hpp
   local_time.cpp
