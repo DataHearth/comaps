@@ -603,7 +603,6 @@ private:
       if (m_patternShape[pattern] != kInvalidIdx)
         patterns[m_patternShape[pattern]].push_back(pattern);
 
-    size_t refused = 0;
     auto const fit = [&](std::span<RawShapePoint> points)
     {
       std::ranges::stable_sort(points, {}, &RawShapePoint::m_sequence);
@@ -617,7 +616,7 @@ private:
         for (auto const & stop : m_builder.PatternStops(pattern))
           stops.push_back(m_stops[stop.m_stop].m_pos);
         if (auto const fitted = FitShape(shape, stops))
-          refused += !m_builder.SetPatternShape(pattern, fitted->m_points, fitted->m_stopPoints);
+          m_report.m_refusedShapes += !m_builder.SetPatternShape(pattern, fitted->m_points, fitted->m_stopPoints);
       }
     };
 
@@ -657,7 +656,7 @@ private:
     if (ungrouped)
     {
       m_builder.ClearPatternShapes();
-      refused = 0;
+      m_report.m_refusedShapes = 0;
       points.clear();
       read([&](RawShapePoint const & point) { points.push_back(point); });
       std::ranges::stable_sort(points, {}, &RawShapePoint::m_shape);
@@ -670,8 +669,8 @@ private:
       fit(shape);
       rest = rest.subspan(shape.size());
     }
-    if (refused != 0)
-      LOG(LWARNING, ("Shapes refused:", refused));
+    if (m_report.m_refusedShapes != 0)
+      LOG(LWARNING, ("Shapes refused:", m_report.m_refusedShapes));
   }
 
   void AddTrip(std::span<RawStopTime> rows)

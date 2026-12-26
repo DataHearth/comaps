@@ -543,6 +543,27 @@ UNIT_TEST(GtfsImporter_ShapePointsInAnyOrder)
   }
 }
 
+UNIT_TEST(GtfsImporter_NoRefusedShape)
+{
+  auto files = FeedWithShape();
+  files["trips.txt"] += "R1,WK,T2,,S2\n";
+  files["stop_times.txt"] += "T2,09:00:00,09:00:00,B,1\nT2,09:05:00,09:05:00,C,2\n";
+  std::string const s1 = files["shapes.txt"].substr(kShapeHeader.size());
+  std::string const s2 = "S2,43.605,1.445,1\nS2,43.608,1.446,2\nS2,43.610,1.450,3\n";
+  // In the second file S1 comes back after S2: the shapes are read, then all read again.
+  for (auto const & lines : {s1 + s2, s1 + s2 + "S1,43.610,1.450,6\n"})
+  {
+    files["shapes.txt"] = kShapeHeader + lines;
+    MemoryGtfsSource src(files);
+    Timetable tt;
+    auto const report = ImportGtfs(src, tt);
+    TEST_EQUAL(report.m_status, ImportReport::Status::Ok, ());
+    TEST_EQUAL(report.m_refusedShapes, 0, ());
+    TestShape(tt, 0, 1, 2, kShapeFromB);
+    TestShape(tt, 1, 0, 1, kShapeFromB);
+  }
+}
+
 UNIT_TEST(GtfsImporter_NoUsableShape)
 {
   auto const good = FeedWithShape();

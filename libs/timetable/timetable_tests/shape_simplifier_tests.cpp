@@ -261,6 +261,13 @@ UNIT_TEST(FitShape_TurnAfterTheStop)
                    {500, 556.5});
 }
 
+UNIT_TEST(FitShape_ShortTurnAtTheStop)
+{
+  // The whole turn is shorter than what a shape may go on past the terminus: it is not drawn.
+  TestLegsBothWays({At(0, 0), At(1010, 0), At(1010, 0.5), At(1000, 0.5)}, {At(0, -5), At(500, -5), At(1000, -5)},
+                   {500, 500});
+}
+
 UNIT_TEST(FitShape_DrawingFarPastTheStop)
 {
   // 30 m from its end the shape is almost as near to the stop, but this is the same pass.
@@ -341,11 +348,11 @@ UNIT_TEST(FitShape_EveryPointFurtherThanTheLast)
 
 UNIT_TEST(FitShape_TooManyPlaces)
 {
-  // Every segment is within reach of every stop: 4,000,000 places, then one more segment.
+  // Every segment is within reach of every stop: 500,000 places, then one more segment.
   std::vector<ms::LatLon> stops(1000, At(10, 0));
   stops.front() = At(0, 0);
   std::vector<ms::LatLon> shape;
-  for (int i = 0; i <= 4000; ++i)
+  for (int i = 0; i <= 500; ++i)
     shape.push_back(At(i % 2 * 10, 0));
   TEST(FitShape(shape, stops), ());
   shape.push_back(At(10, 0));

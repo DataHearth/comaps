@@ -22,7 +22,7 @@ double constexpr kMaxPastStopM = 30.0;
 double constexpr kCostUnitsPerMeter = 10.0;
 // Places of the stops of one pattern, all together. Real ones stay under 10,000: a contrived shape, which keeps turning
 // near all its stops, would exhaust the memory.
-size_t constexpr kMaxPlaces = 4'000'000;
+size_t constexpr kMaxPlaces = 500'000;
 // SimplifyDP may call itself once per point: a contrived file would exhaust the stack.
 size_t constexpr kMaxPointsAtOnce = 500;
 

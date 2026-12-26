@@ -24,6 +24,8 @@ struct ImportReport
   size_t m_skippedStopTimes = 0;
   // Fewer than two stops, unknown route or service.
   size_t m_skippedTrips = 0;
+  // Shapes that go by the stops but that the timetable did not take.
+  size_t m_refusedShapes = 0;
   bool m_stopTimesWereUngrouped = false;
 };
 
