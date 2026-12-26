@@ -7,7 +7,9 @@ import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.util.Log;
 import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.ViewGroup;
@@ -24,8 +26,10 @@ import androidx.core.content.ContextCompat;
 import app.organicmaps.R;
 import app.organicmaps.car.util.ThemeUtils;
 import app.organicmaps.sdk.MapController;
+import app.organicmaps.sdk.routing.SpeedCameraInfo;
 import app.organicmaps.sdk.util.log.Logger;
 import app.organicmaps.widget.CurrentSpeedView;
+import app.organicmaps.widget.SpeedCameraBanner;
 import app.organicmaps.widget.SpeedLimitView;
 
 @RequiresApi(23)
@@ -41,6 +45,8 @@ class SurfaceCallback extends SurfaceCallbackBase
   private static final int PILL_MARGIN_DP = 6;
   private static final float PILL_SIZE_FRACTION = 0.18f;
   private static final int MIN_SIGN_SIZE_DP = 44;
+  private static final float BANNER_WIDTH_FRACTION = 0.9f;
+  private static final int MAX_BANNER_WIDTH_DP = 480;
 
   private static final String VIRTUAL_DISPLAY_NAME = "OM_Android_Auto_Display";
 
@@ -59,7 +65,12 @@ class SurfaceCallback extends SurfaceCallbackBase
   private LinearLayout.LayoutParams mSpeedLimitParams;
   @Nullable
   private LinearLayout.LayoutParams mCurrentSpeedParams;
+  @Nullable
+  private SpeedCameraBanner mSpeedCameraBanner;
+  @Nullable
+  private SpeedCameraInfo mSpeedCamera;
 
+  private float mPillScale;
   private int mSignSize;
   private int mCurrentSpeedWidth;
   private int mPillPadding;
@@ -74,6 +85,7 @@ class SurfaceCallback extends SurfaceCallbackBase
   private final int mMaxPillGap;
   private final int mMaxPillMargin;
   private final int mMaxCurrentSpeedPadding;
+  private final int mMaxBannerWidth;
 
   @Nullable
   private VirtualDisplay mVirtualDisplay;
@@ -108,6 +120,7 @@ class SurfaceCallback extends SurfaceCallbackBase
     mMaxPillPadding = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, PILL_PADDING_DP, metrics);
     mMaxPillGap = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, PILL_GAP_DP, metrics);
     mMaxPillMargin = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, PILL_MARGIN_DP, metrics);
+    mMaxBannerWidth = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, MAX_BANNER_WIDTH_DP, metrics);
     applyPillScale(1f);
 
     initSpeedPill();
@@ -199,6 +212,13 @@ class SurfaceCallback extends SurfaceCallbackBase
     return mCurrentSpeedView;
   }
 
+  void setSpeedCamera(@Nullable SpeedCameraInfo info)
+  {
+    assert mSpeedCameraBanner != null : "mSpeedCameraBanner must be initialized";
+    mSpeedCamera = info;
+    mSpeedCameraBanner.update(info);
+  }
+
   void updatePillVisibility()
   {
     assert mCurrentSpeedView != null : "mCurrentSpeedView must be initialized";
@@ -225,6 +245,7 @@ class SurfaceCallback extends SurfaceCallbackBase
 
     private void applyPillScale(float scale)
   {
+    mPillScale = scale;
     mSignSize = Math.round(mMaxSignSize * scale);
     mCurrentSpeedWidth = Math.round(mMaxCurrentSpeedWidth * scale);
     mCurrentSpeedPadding = Math.round(mMaxCurrentSpeedPadding * scale);
@@ -258,7 +279,24 @@ class SurfaceCallback extends SurfaceCallbackBase
       pillParams.bottomMargin = mPillMargin;
     }
 
+    updateBannerSize();
     updatePillVisibility();
+  }
+
+  private void updateBannerSize()
+  {
+    assert mSpeedCameraBanner != null : "mSpeedCameraBanner must be initialized";
+
+    final int width = Math.min(Math.round(mVisibleArea.width() * BANNER_WIDTH_FRACTION), mMaxBannerWidth);
+    final FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) mSpeedCameraBanner.getLayoutParams();
+    // The view is scaled as a whole, so its layout is wider than what is drawn.
+    params.width = Math.round(width / mPillScale);
+    params.topMargin = mPillMargin;
+    mSpeedCameraBanner.setLayoutParams(params);
+    mSpeedCameraBanner.setPivotX(params.width / 2f);
+    mSpeedCameraBanner.setPivotY(0);
+    mSpeedCameraBanner.setScaleX(mPillScale);
+    mSpeedCameraBanner.setScaleY(mPillScale);
   }
 
   private void applyTheme()
@@ -266,6 +304,7 @@ class SurfaceCallback extends SurfaceCallbackBase
     assert mSpeedPill != null : "mSpeedPill must be initialized";
     assert mCurrentSpeedView != null : "mCurrentSpeedView must be initialized";
     assert mSpeedLimitView != null : "mSpeedLimitView must be initialized";
+    assert mSpeedCameraBanner != null : "mSpeedCameraBanner must be initialized";
 
     final boolean nightMode = ThemeUtils.isNightMode(mCarContext);
     final int pillBackground = ContextCompat.getColor(
@@ -285,6 +324,7 @@ class SurfaceCallback extends SurfaceCallbackBase
     mCurrentSpeedView.setTextColor(currentSpeedText);
     mCurrentSpeedView.setAlertTextColor(currentSpeedAlertText);
     mSpeedLimitView.setSignBackgroundColor(signBackground);
+    mSpeedCameraBanner.setNightMode(nightMode);
   }
 
   private void applyOverlayBackground(@NonNull View view, @ColorInt int fill, @ColorInt int outline)
@@ -354,6 +394,14 @@ class SurfaceCallback extends SurfaceCallbackBase
                                  mCurrentSpeedPadding);
     mCurrentSpeedParams = new LinearLayout.LayoutParams(mCurrentSpeedWidth, mSignSize);
     mSpeedPill.addView(mCurrentSpeedView, mCurrentSpeedParams);
+
+    // The layout of the banner needs the attributes of the app theme.
+    mSpeedCameraBanner = (SpeedCameraBanner) LayoutInflater.from(new ContextThemeWrapper(mCarContext, R.style.MwmTheme))
+                             .inflate(R.layout.view_speed_camera_banner, mPillOverlay, false);
+    ((FrameLayout.LayoutParams) mSpeedCameraBanner.getLayoutParams()).gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
+    updateBannerSize();
+    mSpeedCameraBanner.update(mSpeedCamera);
+    mPillOverlay.addView(mSpeedCameraBanner);
 
     if (restoreOldState)
       mSpeedLimitView.setSpeedLimit(oldSpeedLimit, false);

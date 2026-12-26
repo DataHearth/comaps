@@ -23,6 +23,10 @@ public class SpeedCameraBanner extends LinearLayout
   @NonNull
   @SuppressWarnings("NotNullFieldNotInitialized")
   private SpeedLimitView mLimit;
+  // The background of the layout if null.
+  @Nullable
+  private ColorStateList mBackgroundTint;
+  private boolean mLimitExceeded;
 
   public SpeedCameraBanner(@NonNull Context context, @Nullable AttributeSet attrs)
   {
@@ -57,8 +61,30 @@ public class SpeedCameraBanner extends LinearLayout
       description += ", " + limit.first + " " + limit.second;
     }
 
-    setBackgroundTintList(info.limitExceeded ? ColorStateList.valueOf(ContextCompat.getColor(context, R.color.dark_red))
-                                             : null);
+    mLimitExceeded = info.limitExceeded;
+    updateBackgroundTint();
     setContentDescription(description);
+  }
+
+  /**
+   * Sets the colors for the screen of the car, where the night mode of the app can differ from the one of the
+   * resources.
+   */
+  public void setNightMode(boolean night)
+  {
+    final Context context = getContext();
+    mBackgroundTint = ColorStateList.valueOf(
+        ContextCompat.getColor(context, night ? R.color.car_speed_camera_banner_background_night
+                                              : R.color.car_speed_camera_banner_background_light));
+    mLimit.setSignBackgroundColor(ContextCompat.getColor(
+        context, night ? R.color.car_speed_sign_background_night : R.color.car_speed_sign_background_light));
+    updateBackgroundTint();
+  }
+
+  private void updateBackgroundTint()
+  {
+    setBackgroundTintList(mLimitExceeded
+                              ? ColorStateList.valueOf(ContextCompat.getColor(getContext(), R.color.dark_red))
+                              : mBackgroundTint);
   }
 }

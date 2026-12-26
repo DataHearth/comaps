@@ -123,6 +123,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
   @Override
   public void onNavigationCancelled()
   {
+    getSurfaceRenderer().setSpeedCamera(null);
     if (!mNavigationCancelled)
       CarToast.makeText(getCarContext(), getCarContext().getString(R.string.trip_finished), CarToast.LENGTH_LONG)
           .show();
@@ -167,6 +168,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
     mNavigationManager.navigationEnded();
     mNavigationManager.clearNavigationManagerCallback();
     getSurfaceRenderer().hideSpeedLimit();
+    getSurfaceRenderer().setSpeedCamera(null);
   }
 
   @NonNull
@@ -255,6 +257,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
     mNavigationManager.updateTrip(mTrip);
     if (info != null)
       updateSpeedLimit(info, location);
+    getSurfaceRenderer().setSpeedCamera(info != null ? info.speedCamera : null);
     invalidate();
   }
 
