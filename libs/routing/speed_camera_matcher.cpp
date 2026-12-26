@@ -37,6 +37,11 @@ double constexpr kMaxCameraToEntryM = 10.5;
 
 // Cameras closer to each other than this distance are one camera.
 double constexpr kDuplicateCameraDistanceM = 1.0;
+
+// The distance is greater than the length of the road that SpeedCameraTracker looks at, so the next roads need no other
+// reading.
+double constexpr kReadRadiusM = 1000.0;
+
 double constexpr kMaxDouble = std::numeric_limits<double>::max();
 
 struct Camera
@@ -224,5 +229,30 @@ SpeedCamerasMapT LoadSpeedCameras(DataSource const & dataSource, MwmSet::MwmHand
         result[segment].push_back(entry);
     }
   return result;
+}
+
+std::vector<RouteSegment::SpeedCamera> SpeedCamerasNearRoad::Get(DataSource const & dataSource,
+                                                                 MwmSet::MwmHandle const & handle,
+                                                                 SegmentCoord const & segment, m2::PointD const & start,
+                                                                 m2::PointD const & end, bool isForward)
+{
+  auto const getRectAround = [&start, &end](double sizeM)
+  {
+    auto rect = mercator::RectByCenterXYAndSizeInMeters(start, sizeM);
+    rect.Add(mercator::RectByCenterXYAndSizeInMeters(end, sizeM));
+    return rect;
+  };
+
+  // A camera of the segment can be left out because of another one that is farther.
+  if (!m_rect.IsRectInside(getRectAround(kMaxCameraToRoadM + kMinCameraGapM)))
+  {
+    m_rect = getRectAround(kReadRadiusM);
+    m_cameras = LoadSpeedCameras(dataSource, handle, m_rect);
+  }
+
+  auto const it = m_cameras.find(segment);
+  if (it == m_cameras.end())
+    return {};
+  return GetCamerasAlongSegment(it->second, isForward);
 }
 }  // namespace routing

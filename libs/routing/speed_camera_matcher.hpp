@@ -45,4 +45,18 @@ std::vector<size_t> ChooseCameraRoads(m2::PointD const & camera, std::vector<Roa
 /// map puts them.
 SpeedCamerasMapT LoadSpeedCameras(DataSource const & dataSource, MwmSet::MwmHandle const & handle,
                                   m2::RectD const & rect);
+
+/// Reads the cameras of one map around a road that is followed, because reading a whole map is slow.
+class SpeedCamerasNearRoad
+{
+public:
+  /// @return Cameras along |segment|, in the direction of the route. |start| and |end| are its ends.
+  std::vector<RouteSegment::SpeedCamera> Get(DataSource const & dataSource, MwmSet::MwmHandle const & handle,
+                                             SegmentCoord const & segment, m2::PointD const & start,
+                                             m2::PointD const & end, bool isForward);
+
+private:
+  m2::RectD m_rect;
+  SpeedCamerasMapT m_cameras;
+};
 }  // namespace routing

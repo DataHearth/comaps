@@ -32,8 +32,6 @@
 #include <map>
 #include <unordered_map>
 
-#include "3party/ankerl/unordered_dense.h"
-
 namespace routing
 {
 namespace
@@ -87,8 +85,7 @@ private:
   };
   std::unordered_map<NumMwmId, GraphAttrs> m_graphs;
 
-  ankerl::unordered_dense::map<NumMwmId, SpeedCamerasMapT> m_cachedCameras;
-  SpeedCamerasMapT const & ReceiveSpeedCamsFromMwm(NumMwmId numMwmId);
+  std::unordered_map<NumMwmId, SpeedCamerasNearRoad> m_cameras;
 
   RoutingOptions m_avoidRoutingOptions;
   std::function<time_t()> m_currentTimeGetter = [time = GetCurrentTimestamp()]() { return time; };
@@ -116,23 +113,15 @@ Geometry & IndexGraphLoaderImpl::GetGeometry(NumMwmId numMwmId)
   return *(res.first->second.m_geometry);
 }
 
-SpeedCamerasMapT const & IndexGraphLoaderImpl::ReceiveSpeedCamsFromMwm(NumMwmId numMwmId)
-{
-  auto res = m_cachedCameras.try_emplace(numMwmId, SpeedCamerasMapT{});
-  if (res.second)
-    res.first->second =
-        LoadSpeedCameras(m_dataSource.GetDataSource(), m_dataSource.GetHandle(numMwmId), mercator::Bounds::FullRect());
-  return res.first->second;
-}
-
 vector<RouteSegment::SpeedCamera> IndexGraphLoaderImpl::GetSpeedCameraInfo(Segment const & segment)
 {
-  SpeedCamerasMapT const & camerasMap = ReceiveSpeedCamsFromMwm(segment.GetMwmId());
-  auto it = camerasMap.find({segment.GetFeatureId(), segment.GetSegmentIdx()});
-  if (it == camerasMap.end())
-    return {};
-
-  return GetCamerasAlongSegment(it->second, segment.IsForward());
+  auto const mwmId = segment.GetMwmId();
+  auto & geometry = GetGeometry(mwmId);
+  auto const getPoint = [&](bool front)
+  { return mercator::FromLatLon(geometry.GetPoint(segment.GetRoadPoint(front))); };
+  return m_cameras[mwmId].Get(m_dataSource.GetDataSource(), m_dataSource.GetHandle(mwmId),
+                              {segment.GetFeatureId(), segment.GetSegmentIdx()}, getPoint(false), getPoint(true),
+                              segment.IsForward());
 }
 
 IndexGraphLoaderImpl::GraphPtrT IndexGraphLoaderImpl::CreateIndexGraph(NumMwmId numMwmId, GeometryPtrT & geometry)
