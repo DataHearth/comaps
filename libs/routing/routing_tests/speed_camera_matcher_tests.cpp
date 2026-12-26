@@ -85,7 +85,7 @@ UNIT_TEST(ChooseCameraRoads_OppositeIsNotNext)
   TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(6, kWest), OneWay(-11, kWest), OneWay(-28, kEast)}), Indices({0}), ());
   // Between a road and its slip road.
   auto const slip = HighwayType::HighwayPrimaryLink;
-  TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(4, kEast, slip), TwoWay(-6), OneWay(-20, kWest, slip)}), Indices({0}),
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(4, kEast, slip), TwoWay(-10), OneWay(-20, kWest, slip)}), Indices({0}),
              ());
 }
 
@@ -115,6 +115,30 @@ UNIT_TEST(ChooseCameraRoads_Slip)
 {
   TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(15, kEast), OneWay(6, kEast, HighwayType::HighwayMotorwayLink)}),
              Indices({1}), ());
+}
+
+UNIT_TEST(ChooseCameraRoads_BiggerRoadAlmostAsClose)
+{
+  // A 43 at 45.557361, 5.718154, beside a lane that serves houses.
+  auto const lane = TwoWay(-6.5, HighwayType::HighwayUnclassified);
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {lane, OneWay(7.1, kEast)}), Indices({1}), ());
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {lane, OneWay(11.6, kEast)}), Indices({0}), ());
+
+  // The biggest one, not the closest of the bigger ones.
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {lane, TwoWay(7, HighwayType::HighwaySecondary), OneWay(9, kEast)}),
+             Indices({2}), ());
+  // Roads of the same importance.
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {lane, TwoWay(6.6, HighwayType::HighwayResidential)}), Indices({0}), ());
+}
+
+UNIT_TEST(ChooseCameraRoads_SlipAlmostAsClose)
+{
+  auto const motorwaySlip = HighwayType::HighwayMotorwayLink;
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(4.5, kEast, motorwaySlip), OneWay(7.7, kEast)}), Indices({1}), ());
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {OneWay(4.5, kEast, motorwaySlip), TwoWay(5)}), Indices({0}), ());
+  // The slip road of a bigger road does not replace a road.
+  TEST_EQUAL(ChooseCameraRoads(kCamera, {TwoWay(6.7), OneWay(9.7, kEast, HighwayType::HighwayTrunkLink)}), Indices({0}),
+             ());
 }
 
 UNIT_TEST(ChooseCameraRoads_OtherLayer)

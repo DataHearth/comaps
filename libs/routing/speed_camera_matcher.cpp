@@ -54,6 +54,48 @@ struct Camera
   std::tuple<double, double, uint8_t> m_entry{kMaxDouble, kMaxDouble, SpeedCameraOnRoute::kNoSpeedInfo};
 };
 
+/// A slip road is as important as its main road.
+int GetImportance(HighwayType type)
+{
+  switch (type)
+  {
+  case HighwayType::HighwayMotorway:
+  case HighwayType::HighwayMotorwayLink: return 5;
+  case HighwayType::HighwayTrunk:
+  case HighwayType::HighwayTrunkLink: return 4;
+  case HighwayType::HighwayPrimary:
+  case HighwayType::HighwayPrimaryLink: return 3;
+  case HighwayType::HighwaySecondary:
+  case HighwayType::HighwaySecondaryLink: return 2;
+  case HighwayType::HighwayTertiary:
+  case HighwayType::HighwayTertiaryLink: return 1;
+  default: return 0;
+  }
+}
+
+bool IsSlipRoad(HighwayType type)
+{
+  switch (type)
+  {
+  case HighwayType::HighwayMotorwayLink:
+  case HighwayType::HighwayTrunkLink:
+  case HighwayType::HighwayPrimaryLink:
+  case HighwayType::HighwaySecondaryLink:
+  case HighwayType::HighwayTertiaryLink: return true;
+  default: return false;
+  }
+}
+
+/// @return True if a camera that is almost as close to both roads is on |road|, not on |other|.
+bool IsBiggerRoad(RoadNearCamera const & road, RoadNearCamera const & other)
+{
+  if (road.m_isMinor || IsSlipRoad(road.m_type))
+    return false;
+  int const importance = GetImportance(road.m_type);
+  int const otherImportance = GetImportance(other.m_type);
+  return importance > otherImportance || (importance == otherImportance && IsSlipRoad(other.m_type));
+}
+
 RoadNearCamera GetRoadNearCamera(FeatureType & ft, m2::PointD const & camera)
 {
   RoadNearCamera road;
@@ -96,7 +138,14 @@ std::vector<size_t> ChooseCameraRoads(m2::PointD const & camera, std::vector<Roa
 
   std::ranges::stable_sort(closest, {}, [&roads](size_t i) { return roads[i].m_distanceM; });
   auto const major = std::ranges::find_if(closest, [&roads](size_t i) { return !roads[i].m_isMinor; });
-  size_t const chosen = major != closest.end() ? *major : closest.front();
+  size_t chosen = major != closest.end() ? *major : closest.front();
+  if (major != closest.end())
+  {
+    double const maxDistanceM = roads[chosen].m_distanceM + kSameDistanceToCameraM;
+    for (size_t i : closest)
+      if (roads[i].m_distanceM <= maxDistanceM && IsBiggerRoad(roads[i], roads[chosen]))
+        chosen = i;
+  }
 
   auto const & road = roads[chosen];
   if (!road.m_isOneWay)

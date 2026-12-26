@@ -23,6 +23,12 @@ double constexpr kMaxCameraToRoadM = 30.0;
 /// this distance, the shortest one that the voice says: there is often a camera for each carriageway.
 double constexpr kMinCameraGapM = 50.0;
 
+/// A camera is on the biggest of the roads that are farther than the closest one by less than this distance: maps are
+/// not precise enough to tell a motorway from the lane that runs along it. Compared with the roads that the French
+/// government gives for its cameras, a shorter distance leaves more of them on a wrong road, and 8 m moves one away
+/// from the right one.
+double constexpr kSameDistanceToCameraM = 5.0;
+
 struct RoadNearCamera
 {
   SegmentCoord m_segment;
@@ -36,8 +42,8 @@ struct RoadNearCamera
   HighwayType m_type{};
 };
 
-/// @return Indices of |roads| where the camera should be announced: the closest road, and the opposite carriageway
-/// if the camera is between the two. Empty if all the roads are too far.
+/// @return Indices of |roads| where the camera should be announced: the closest road, but see kSameDistanceToCameraM,
+/// and the opposite carriageway if the camera is between the two. Empty if all the roads are too far.
 std::vector<size_t> ChooseCameraRoads(m2::PointD const & camera, std::vector<RoadNearCamera> const & roads);
 
 /// @return Cameras of the map |handle|. The ones that the map shows inside |rect| are on the roads that
