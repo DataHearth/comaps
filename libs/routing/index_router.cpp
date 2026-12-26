@@ -475,6 +475,13 @@ public:
   /// \returns true if a reached road is where the router looks for the end of a route first.
   bool HasNearRoad(size_t stopIndex) const { return m_roadsAroundStops.HasNearRoad(stopIndex); }
 
+  /// \returns true if one can walk between the point and at least one of the places within the time limit.
+  bool IsWithinLimit(vector<RoadPlace> const & stopPlaces) const
+  {
+    return base::AnyOf(stopPlaces,
+                       [this](RoadPlace const & place) { return GetWalkCost(place).m_seconds <= m_maxSec; });
+  }
+
   /// \param stopPlaces not empty, from AttachStop().
   /// \returns seconds of the walk between the point and the stop, by the way which the pedestrian route would take.
   double GetWalkTime(vector<RoadPlace> const & stopPlaces) const
@@ -820,7 +827,8 @@ vector<optional<uint32_t>> IndexRouter::CalculateWalkTimes(m2::PointD const & po
         return nothing;
 
       auto places = walkGraph.AttachStop(i);
-      if (places.empty() || walkGraph.GetWalkTime(places) > maxSec)
+      // Not GetWalkTime(): the way it prefers may lead to a wrong place, which must not hide the other ones.
+      if (!walkGraph.IsWithinLimit(places))
         continue;
 
       if (mercator::DistanceOnEarth(stops[i], places.front().m_projection) > kSurelyNearestRoadM)

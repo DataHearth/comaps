@@ -5,6 +5,7 @@
 #include "routing/index_router.hpp"
 #include "routing/route.hpp"
 #include "routing/routing_callbacks.hpp"
+#include "routing/routing_options.hpp"
 #include "routing/vehicle_mask.hpp"
 
 #include "geometry/mercator.hpp"
@@ -23,7 +24,7 @@ namespace walk_times_tests
 using namespace routing;
 using mercator::FromLatLon;
 using WalkDirection = IndexRouter::WalkDirection;
-using WalkTimes = std::vector<std::optional<uint32_t>>;
+using Times = std::vector<std::optional<uint32_t>>;
 
 uint32_t constexpr kMaxWalkSec = 20 * 60;
 uint32_t constexpr kMaxLongWalkSec = 40 * 60;
@@ -69,6 +70,8 @@ std::vector<Walks> const & SparseWalks()
       // The same, without any reached road where the router looks first.
       {FromLatLon(43.4422951, 1.40349948), {FromLatLon(43.4396821, 1.41661784)}},
       {FromLatLon(43.3863759, 1.43493207), {FromLatLon(43.3829349, 1.43156352)}},
+      // The preferred way to the stop, over 20 minutes, leads to a road on the other side of the nearest one.
+      {FromLatLon(43.66146, 1.42744), {FromLatLon(43.6529, 1.42324)}},
       // The nearest road to the stop is not connected to the other ones and does not count.
       {FromLatLon(43.560914, 1.5220013), {FromLatLon(43.563685, 1.5122411)}},
       {FromLatLon(43.622828, 1.376565), {FromLatLon(43.629818, 1.3722979)}},
@@ -88,8 +91,8 @@ IndexRouter & GetRouter()
   return static_cast<IndexRouter &>(integration::GetVehicleComponents(VehicleType::Pedestrian).GetRouter());
 }
 
-WalkTimes CalculateWalkTimes(m2::PointD const & point, std::vector<m2::PointD> const & stops, uint32_t maxSec,
-                             WalkDirection direction)
+Times CalculateWalkTimes(m2::PointD const & point, std::vector<m2::PointD> const & stops, uint32_t maxSec,
+                         WalkDirection direction)
 {
   return GetRouter().CalculateWalkTimes(point, stops, maxSec, direction, base::Cancellable());
 }
@@ -122,17 +125,23 @@ void TestTimesMatchRoutes(Walks const & walks, uint32_t maxSec, WalkDirection di
   }
 }
 
-UNIT_TEST(WalkTimes_MatchThePedestrianRoute)
+// The roads to avoid are kept in the settings, where another test or the user may have left some.
+class WalkTimes
+{
+  RoutingOptionSetter const m_avoidNothing{0 /* roadsMask */, VehicleType::Pedestrian};
+};
+
+UNIT_CLASS_TEST(WalkTimes, MatchThePedestrianRoute)
 {
   TestTimesMatchRoutes({Capitole(), GridAroundCapitole()}, kMaxWalkSec, WalkDirection::FromPoint);
 }
 
-UNIT_TEST(WalkTimes_ToPointIsTheReverseRoute)
+UNIT_CLASS_TEST(WalkTimes, ToPointIsTheReverseRoute)
 {
   TestTimesMatchRoutes({Capitole(), GridAroundCapitole()}, kMaxWalkSec, WalkDirection::ToPoint);
 }
 
-UNIT_TEST(WalkTimes_MatchThePedestrianRouteWhereRoadsAreSparse)
+UNIT_CLASS_TEST(WalkTimes, MatchThePedestrianRouteWhereRoadsAreSparse)
 {
   for (auto const & walks : SparseWalks())
     for (auto const maxSec : {kMaxWalkSec, kMaxLongWalkSec})
@@ -140,7 +149,7 @@ UNIT_TEST(WalkTimes_MatchThePedestrianRouteWhereRoadsAreSparse)
         TestTimesMatchRoutes(walks, maxSec, direction);
 }
 
-UNIT_TEST(WalkTimes_DoNotDependOnTheLimit)
+UNIT_CLASS_TEST(WalkTimes, DoNotDependOnTheLimit)
 {
   auto allWalks = SparseWalks();
   allWalks.push_back({Capitole(), GridAroundCapitole()});
@@ -159,7 +168,25 @@ UNIT_TEST(WalkTimes_DoNotDependOnTheLimit)
   }
 }
 
-UNIT_TEST(WalkTimes_StopsBeyondTheLimit)
+UNIT_CLASS_TEST(WalkTimes, PreferredRoadBehindANearerOne)
+{
+  // The preferred way to the stop is over the limit and leads to the wrong side of a nearer road. Another one is not.
+  uint32_t constexpr kMaxSec = 300;
+  std::vector<Walks> const allWalks = {{FromLatLon(43.70993, 1.39103), {FromLatLon(43.71037, 1.38831)}},
+                                       {FromLatLon(43.5123959, 1.5216565), {FromLatLon(43.5108251, 1.5226458)}}};
+
+  for (auto const & walks : allWalks)
+  {
+    for (auto const direction : {WalkDirection::FromPoint, WalkDirection::ToPoint})
+    {
+      TEST(CalculateWalkTimes(walks.m_point, walks.m_stops, kMaxSec, direction).front(),
+           (mercator::ToLatLon(walks.m_point), direction == WalkDirection::FromPoint));
+      TestTimesMatchRoutes(walks, kMaxSec, direction);
+    }
+  }
+}
+
+UNIT_CLASS_TEST(WalkTimes, StopsBeyondTheLimit)
 {
   uint32_t constexpr kMaxSec = 300;
 
@@ -184,7 +211,7 @@ UNIT_TEST(WalkTimes_StopsBeyondTheLimit)
   }
 }
 
-UNIT_TEST(WalkTimes_Cancelled)
+UNIT_CLASS_TEST(WalkTimes, Cancelled)
 {
   base::Cancellable cancelled;
   cancelled.Cancel();
@@ -192,10 +219,10 @@ UNIT_TEST(WalkTimes_Cancelled)
   auto const stops = GridAroundCapitole();
   auto const times =
       GetRouter().CalculateWalkTimes(Capitole(), stops, kMaxWalkSec, WalkDirection::FromPoint, cancelled);
-  TEST(times == WalkTimes(stops.size()), ());
+  TEST(times == Times(stops.size()), ());
 }
 
-UNIT_TEST(WalkTimes_CancelledOnTheWay)
+UNIT_CLASS_TEST(WalkTimes, CancelledOnTheWay)
 {
   class CancelledLater : public base::Cancellable
   {
@@ -212,11 +239,11 @@ UNIT_TEST(WalkTimes_CancelledOnTheWay)
   {
     auto const times =
         GetRouter().CalculateWalkTimes(Capitole(), stops, kMaxWalkSec, WalkDirection::FromPoint, CancelledLater(calls));
-    TEST(times == WalkTimes(stops.size()), (calls));
+    TEST(times == Times(stops.size()), (calls));
   }
 }
 
-UNIT_TEST(WalkTimes_StopsOnTheRoadOfThePoint)
+UNIT_CLASS_TEST(WalkTimes, StopsOnTheRoadOfThePoint)
 {
   // Next to a long segment in the countryside.
   double constexpr kLat = 43.4610;
@@ -242,7 +269,7 @@ UNIT_TEST(WalkTimes_StopsOnTheRoadOfThePoint)
   }
 }
 
-UNIT_TEST(WalkTimes_DoNotDependOnEarlierCalls)
+UNIT_CLASS_TEST(WalkTimes, DoNotDependOnEarlierCalls)
 {
   auto const stops = GridAroundCapitole();
   auto const calculate = [&stops] { return CalculateWalkTimes(Capitole(), stops, 600, WalkDirection::ToPoint); };
@@ -259,7 +286,7 @@ UNIT_TEST(WalkTimes_DoNotDependOnEarlierCalls)
   TEST(calculate() == times, ());
 }
 
-UNIT_TEST(WalkTimes_OutsideTheMaps)
+UNIT_CLASS_TEST(WalkTimes, OutsideTheMaps)
 {
   auto const paris = FromLatLon(48.8566, 2.3522);
   auto const ocean = FromLatLon(45.0, -20.0);
@@ -273,7 +300,7 @@ UNIT_TEST(WalkTimes_OutsideTheMaps)
     TEST(!times[2], ());
 
     for (auto const & point : {paris, ocean})
-      TEST(CalculateWalkTimes(point, {Capitole(), point}, kMaxWalkSec, direction) == WalkTimes(2), ());
+      TEST(CalculateWalkTimes(point, {Capitole(), point}, kMaxWalkSec, direction) == Times(2), ());
   }
 
   TEST(CalculateWalkTimes(Capitole(), {}, kMaxWalkSec, WalkDirection::FromPoint).empty(), ());
