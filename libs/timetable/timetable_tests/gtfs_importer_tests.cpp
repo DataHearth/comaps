@@ -339,6 +339,15 @@ UNIT_TEST(GtfsImporter_TransferTypes)
   TEST(Transfers(MiniFeed(), "").empty(), ());
 }
 
+UNIT_TEST(GtfsImporter_TransferTimeOfMoreThanADay)
+{
+  std::vector<PublishedTransfer> const expected = {{0, 1, 86400}};
+  TEST(Transfers(MiniFeed(),
+                 "from_stop_id,to_stop_id,transfer_type,min_transfer_time\n"
+                 "A,B,2,86400\nA,B,2,86401\nB,A,2,86401\nA,C,2,4294967000\nC,A,2,4294967295\n") == expected,
+       ());
+}
+
 UNIT_TEST(GtfsImporter_TransfersOfARouteOrTripAreIgnored)
 {
   std::vector<PublishedTransfer> const expected = {{0, 1, 120}};
@@ -381,6 +390,53 @@ UNIT_TEST(GtfsImporter_TransferOfAStationAppliesToItsStops)
   std::vector<PublishedTransfer> const careful = {{0, 0, 200}, {0, 1, 250}, {1, 1, 250}};
   TEST(Transfers(files, header + "A,S,2,200\nS,B,2,250\n") == careful, ());
   TEST(Transfers(files, header + "S,B,2,250\nA,S,2,200\n") == careful, ());
+  std::vector<PublishedTransfer> const swapped = {{0, 0, 250}, {0, 1, 250}, {1, 1, 200}};
+  TEST(Transfers(files, header + "A,S,2,250\nS,B,2,200\n") == swapped, ());
+}
+
+UNIT_TEST(GtfsImporter_TooManyTransfersOfStations)
+{
+  struct Kept
+  {
+    size_t m_ofS = 0, m_ofT = 0, m_ofPlatforms = 0;
+    bool operator==(Kept const &) const = default;
+  };
+  // S has |platforms| platforms, T has one, A and B belong to no station. A trip calls at all of them.
+  auto const kept = [](uint32_t platforms)
+  {
+    auto files = MiniFeed();
+    files["stops.txt"] =
+        "stop_id,stop_name,stop_lat,stop_lon,parent_station\n"
+        "A,A,43.600,1.440,\nB,B,43.605,1.445,\nT,T,43.6,1.44,\nT1,T1,43.6,1.44,T\nS,S,43.6,1.44,\n";
+    files["trips.txt"] += "R1,WK,T2,\n";
+    files["stop_times.txt"] =
+        "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+        "T1,08:00:00,08:00:00,A,1\nT1,08:05:00,08:05:00,B,2\nT1,08:12:00,08:12:00,T1,3\n";
+    for (uint32_t i = 0; i < platforms; ++i)
+    {
+      auto const n = std::to_string(i);
+      files["stops.txt"] += "S" + n + ",S,43.6,1.44,S\n";
+      files["stop_times.txt"] += "T2,08:00:00,08:00:00,S" + n + "," + n + "\n";
+    }
+    Kept result;
+    for (auto const & t : Transfers(files,
+                                    "from_stop_id,to_stop_id,transfer_type,min_transfer_time\n"
+                                    "S,S,2,60\nS,S,2,300\nS,S,2,60\nT,T,2,60\nA,B,2,60\n"))
+    {
+      if (t.m_from >= 5 && t.m_to >= 5 && t.m_minSec == 300)
+        ++result.m_ofS;
+      else if (t == PublishedTransfer{3, 3, 60})
+        ++result.m_ofT;
+      else if (t == PublishedTransfer{0, 1, 60})
+        ++result.m_ofPlatforms;
+      else
+        TEST(false, (t.m_from, t.m_to, t.m_minSec));
+    }
+    return result;
+  };
+  TEST(kept(708) == (Kept{501'264, 1, 1}), ("A line written again does not count again."));
+  TEST(kept(1000) == (Kept{1'000'000, 0, 1}), ());
+  TEST(kept(1001) == (Kept{0, 1, 1}), ("A line is taken whole or not at all."));
 }
 
 UNIT_TEST(GtfsImporter_NoTransferWhereNoTripCalls)

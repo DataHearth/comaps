@@ -39,8 +39,8 @@ public:
   // The last time given for a pair of stops wins.
   void AddTransfer(StopIdx from, StopIdx to, uint32_t minSec);
   // |stopPoints|: index in |points| of each stop of the pattern, not decreasing. The first shape of a pattern stays.
-  // A shape that breaks this rule or leaves the world is ignored.
-  void SetPatternShape(PatternIdx pattern, std::vector<ms::LatLon> const & points,
+  // false if the shape is not stored: it breaks this rule, leaves the world, or comes second.
+  bool SetPatternShape(PatternIdx pattern, std::vector<ms::LatLon> const & points,
                        std::vector<uint32_t> const & stopPoints);
   void ClearPatternShapes();
   // Sorts and indexes, and sets ValidFrom/ValidTo to the first and last days that run at least 10 % of the median

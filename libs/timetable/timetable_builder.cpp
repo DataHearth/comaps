@@ -113,15 +113,15 @@ void TimetableBuilder::AddTransfer(StopIdx from, StopIdx to, uint32_t minSec)
   m_transfers[{from, to}] = minSec;
 }
 
-void TimetableBuilder::SetPatternShape(PatternIdx pattern, std::vector<ms::LatLon> const & points,
+bool TimetableBuilder::SetPatternShape(PatternIdx pattern, std::vector<ms::LatLon> const & points,
                                        std::vector<uint32_t> const & stopPoints)
 {
   if (m_tt.m_patternShape[pattern] != kInvalidIdx)
-    return;
+    return false;
   if (stopPoints.size() != m_tt.Pattern(pattern).size() || !std::ranges::is_sorted(stopPoints) ||
       stopPoints.back() >= points.size())
   {
-    return;
+    return false;
   }
 
   std::vector<Timetable::ShapePoint> shape;
@@ -132,7 +132,7 @@ void TimetableBuilder::SetPatternShape(PatternIdx pattern, std::vector<ms::LatLo
     int64_t const lat = std::llround(p.m_lat * Timetable::kShapeUnitsPerDegree);
     int64_t const lon = std::llround(p.m_lon * Timetable::kShapeUnitsPerDegree);
     if (!Timetable::IsInWorld(lat, lon))
-      return;
+      return false;
     shape.push_back({static_cast<int32_t>(lat), static_cast<int32_t>(lon)});
   }
 
@@ -145,6 +145,7 @@ void TimetableBuilder::SetPatternShape(PatternIdx pattern, std::vector<ms::LatLo
   }
   m_tt.m_patternShape[pattern] = it->second;
   std::ranges::copy(stopPoints, m_tt.m_stopShapePoint.begin() + m_tt.m_patternBegin[pattern]);
+  return true;
 }
 
 void TimetableBuilder::ClearPatternShapes()

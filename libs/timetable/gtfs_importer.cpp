@@ -8,11 +8,13 @@
 
 #include "geometry/mercator.hpp"
 
+#include "base/logging.hpp"
 #include "base/string_utils.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -27,6 +29,9 @@ namespace
 {
 constexpr uint32_t kNoTime = std::numeric_limits<uint32_t>::max();
 constexpr double kShapeUnitsPerDegree = 1e6;
+constexpr uint32_t kMaxTransferSec = 24 * 60 * 60;
+// A line that names stations stands for every pair of their platforms: a few lines could fill the memory.
+constexpr uint64_t kMaxStationTransfers = 1'000'000;
 
 // The fallback for ungrouped stop_times.txt holds every row of the file at once.
 struct RawStopTime
@@ -481,14 +486,6 @@ private:
   // After the trips: only the stops they call at get transfers.
   void ReadTransfers()
   {
-    struct Transfer
-    {
-      // How many of its two ends the line names themselves, not through their station.
-      uint32_t m_precision;
-      uint32_t m_minSec;
-      StopIdx m_from, m_to;
-    };
-
     std::vector<std::vector<StopIdx>> servedChildren(m_stops.size());
     for (StopIdx stop = 0; stop < m_stops.size(); ++stop)
       if (m_served[stop] && m_stops[stop].m_parent != kInvalidIdx)
@@ -500,8 +497,18 @@ private:
       for (StopIdx const child : servedChildren[named])
         fn(child, 0);
     };
+    auto const servedCount = [&](StopIdx named) { return servedChildren[named].size() + (m_served[named] ? 1 : 0); };
 
-    std::vector<Transfer> transfers;
+    // The longest time of the lines that name the same two stops, a ban being longer than any.
+    using Lines = std::map<std::pair<StopIdx, StopIdx>, uint32_t>;
+    auto const keepLongest = [](Lines & lines, StopIdx from, StopIdx to, uint32_t minSec)
+    {
+      auto & longest = lines.try_emplace({from, to}, minSec).first->second;
+      longest = std::max(longest, minSec);
+    };
+    // Between two stops, and those that a station extends to other pairs.
+    Lines ofStops, ofStations;
+    uint64_t stationTransfers = 0;
     // Optional file. No column is required, as a missing one would fail the import: its rows are ignored instead.
     ReadTable(m_source, "transfers.txt",
               {"from_stop_id", "to_stop_id", "transfer_type", "min_transfer_time", "from_route_id", "to_route_id",
@@ -509,7 +516,7 @@ private:
               0, [&](Row const & row)
     {
       uint32_t minSec = kForbiddenTransfer;
-      if (row[2] != "3" && (row[2] != "2" || !strings::to_uint(row[3], minSec)))
+      if (row[2] != "3" && (row[2] != "2" || !strings::to_uint(row[3], minSec) || minSec > kMaxTransferSec))
         return;
       if (!row[4].empty() || !row[5].empty() || !row[6].empty() || !row[7].empty())
         return;
@@ -517,17 +524,49 @@ private:
       auto const to = m_stopIdx.find(row[1]);
       if (from == m_stopIdx.end() || to == m_stopIdx.end())
         return;
-      forEachServed(from->second, [&](StopIdx fromStop, uint32_t fromNamed)
+      bool const betweenStops = m_served[from->second] && m_served[to->second];
+      if (betweenStops)
+        keepLongest(ofStops, from->second, to->second, minSec);
+
+      uint64_t const pairs = uint64_t{servedCount(from->second)} * servedCount(to->second) - (betweenStops ? 1 : 0);
+      if (pairs == 0)
+        return;
+      if (!ofStations.contains({from->second, to->second}))
       {
-        forEachServed(to->second, [&](StopIdx toStop, uint32_t toNamed)
-        { transfers.push_back({fromNamed + toNamed, minSec, fromStop, toStop}); });
-      });
+        if (stationTransfers + pairs > kMaxStationTransfers)
+          return;
+        stationTransfers += pairs;
+      }
+      keepLongest(ofStations, from->second, to->second, minSec);
     }, m_report);
 
-    // The last time given to the builder wins: the most precise, then the longest, a ban being longer than any.
+    struct Transfer
+    {
+      // How many of its two ends the line names themselves, not through their station.
+      uint32_t m_precision;
+      uint32_t m_minSec;
+      StopIdx m_from, m_to;
+    };
+    std::vector<Transfer> transfers;
+    transfers.reserve(stationTransfers);
+    for (auto const & [named, minSec] : ofStations)
+    {
+      forEachServed(named.first, [&](StopIdx from, uint32_t fromNamed)
+      {
+        forEachServed(named.second, [&](StopIdx to, uint32_t toNamed)
+        {
+          if (fromNamed + toNamed < 2)
+            transfers.push_back({fromNamed + toNamed, minSec, from, to});
+        });
+      });
+    }
+
+    // The last time given to the builder wins: the most precise, then the longest.
     std::ranges::sort(transfers, {}, [](Transfer const & t) { return std::pair(t.m_precision, t.m_minSec); });
     for (auto const & t : transfers)
       m_builder.AddTransfer(t.m_from, t.m_to, t.m_minSec);
+    for (auto const & [stops, minSec] : ofStops)
+      m_builder.AddTransfer(stops.first, stops.second, minSec);
   }
 
   void NameShape(PatternIdx pattern, uint32_t shape)
@@ -564,6 +603,7 @@ private:
       if (m_patternShape[pattern] != kInvalidIdx)
         patterns[m_patternShape[pattern]].push_back(pattern);
 
+    size_t refused = 0;
     auto const fit = [&](std::span<RawShapePoint> points)
     {
       std::ranges::stable_sort(points, {}, &RawShapePoint::m_sequence);
@@ -577,7 +617,7 @@ private:
         for (auto const & stop : m_builder.PatternStops(pattern))
           stops.push_back(m_stops[stop.m_stop].m_pos);
         if (auto const fitted = FitShape(shape, stops))
-          m_builder.SetPatternShape(pattern, fitted->m_points, fitted->m_stopPoints);
+          refused += !m_builder.SetPatternShape(pattern, fitted->m_points, fitted->m_stopPoints);
       }
     };
 
@@ -617,6 +657,7 @@ private:
     if (ungrouped)
     {
       m_builder.ClearPatternShapes();
+      refused = 0;
       points.clear();
       read([&](RawShapePoint const & point) { points.push_back(point); });
       std::ranges::stable_sort(points, {}, &RawShapePoint::m_shape);
@@ -629,6 +670,8 @@ private:
       fit(shape);
       rest = rest.subspan(shape.size());
     }
+    if (refused != 0)
+      LOG(LWARNING, ("Shapes refused:", refused));
   }
 
   void AddTrip(std::span<RawStopTime> rows)

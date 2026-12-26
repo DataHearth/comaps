@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace timetable
 {
@@ -16,9 +17,12 @@ namespace
 {
 double constexpr kMaxStopDistanceM = 500.0;
 double constexpr kSameDistanceM = 1.0;
-// How far a shape may go on past the terminus.
+// How far a shape may go on past the terminus, measured along it.
 double constexpr kMaxPastStopM = 30.0;
 double constexpr kCostUnitsPerMeter = 10.0;
+// Places of the stops of one pattern, all together. Real ones stay under 10,000: a contrived shape, which keeps turning
+// near all its stops, would exhaust the memory.
+size_t constexpr kMaxPlaces = 4'000'000;
 // SimplifyDP may call itself once per point: a contrived file would exhaust the stack.
 size_t constexpr kMaxPointsAtOnce = 500;
 
@@ -39,7 +43,8 @@ struct StopPlace
   uint64_t m_cost;
 };
 
-// One candidate per stop, in the order of the shape, with the smallest sum of distances. Empty if there is none.
+// One candidate per stop, in the order of the shape, with the smallest sum of distances. Empty if there is none, or if
+// there are too many candidates.
 // Going from one stop to the next instead, each to its nearest point, fails where the shape comes back on its steps.
 std::vector<StopPlace> PlaceStops(std::vector<m2::PointD> const & shape, std::span<ms::LatLon const> stops)
 {
@@ -49,6 +54,7 @@ std::vector<StopPlace> PlaceStops(std::vector<m2::PointD> const & shape, std::sp
 
   // Per stop, sorted by segment, at most one per segment.
   std::vector<std::vector<StopPlace>> candidates(stops.size());
+  size_t placeCount = 0;
   for (size_t s = 0; s < stops.size(); ++s)
   {
     m2::PointD const stop = mercator::FromLatLon(stops[s]);
@@ -98,6 +104,8 @@ std::vector<StopPlace> PlaceStops(std::vector<m2::PointD> const & shape, std::sp
           if (found)
             candidates[s].push_back(*found);
         }
+        if (placeCount + candidates[s].size() > kMaxPlaces)
+          return {};
       }
 
       // The shape needs at least that length to come within reach.
@@ -107,6 +115,7 @@ std::vector<StopPlace> PlaceStops(std::vector<m2::PointD> const & shape, std::sp
     }
     if (candidates[s].empty())
       return {};
+    placeCount += candidates[s].size();
   }
 
   uint32_t index = static_cast<uint32_t>(std::ranges::min_element(candidates.back(), {}, &StopPlace::m_cost) -
@@ -120,23 +129,43 @@ std::vector<StopPlace> PlaceStops(std::vector<m2::PointD> const & shape, std::sp
 
   // A published shape goes from the first stop to the last one, sometimes with a loop at the terminus that passes the
   // stop again. Both passes are then as near, give or take the precision of the drawing: the loop is part of the trip.
-  auto const preferEnd = [&](StopPlace & place, ms::LatLon const & latLon, size_t segment, m2::PointD const & end)
+  auto const preferEnd = [&](StopPlace & place, ms::LatLon const & latLon, bool atStart)
   {
-    if (place.m_segment == segment)
-      return;
     m2::PointD const stop = mercator::FromLatLon(latLon);
     double const metersInMercator = MetersInMercator(latLon.m_lat);
-    m2::ParametrizedSegment<m2::PointD> const line(shape[segment], shape[segment + 1]);
-    m2::PointD const nearest = line.ClosestPointTo(stop);
-    if (nearest.Length(end) * metersInMercator <= kMaxPastStopM &&
-        (nearest.Length(stop) - place.m_point.Length(stop)) * metersInMercator <= kSameDistanceM)
+    double left = kMaxPastStopM / metersInMercator;
+
+    StopPlace nearest = place;
+    double nearestDistance = std::numeric_limits<double>::max();
+    bool isAtLimit = false;
+    for (size_t i = 0; i + 1 < shape.size() && left > 0; ++i)
     {
-      place.m_segment = static_cast<uint32_t>(segment);
-      place.m_point = nearest;
+      size_t const segment = atStart ? i : shape.size() - 2 - i;
+      m2::PointD const & begin = shape[atStart ? segment : segment + 1];
+      m2::PointD end = shape[atStart ? segment + 1 : segment];
+      double const length = begin.Length(end);
+      bool const isCut = length > left;
+      if (isCut)
+        end = begin + (end - begin) * (left / length);
+      left -= length;
+
+      m2::PointD const point = m2::ParametrizedSegment<m2::PointD>(begin, end).ClosestPointTo(stop);
+      if (double const distance = point.Length(stop); distance < nearestDistance)
+      {
+        nearestDistance = distance;
+        nearest.m_segment = static_cast<uint32_t>(segment);
+        nearest.m_point = point;
+        // The shape gets nearer still beyond the limit: this is not another pass.
+        isAtLimit = isCut && point == end;
+      }
     }
+
+    bool const isFurther = atStart ? nearest.m_segment < place.m_segment : nearest.m_segment > place.m_segment;
+    if (!isAtLimit && isFurther && (nearestDistance - place.m_point.Length(stop)) * metersInMercator <= kSameDistanceM)
+      place = nearest;
   };
-  preferEnd(chosen.front(), stops.front(), 0, shape.front());
-  preferEnd(chosen.back(), stops.back(), shape.size() - 2, shape.back());
+  preferEnd(chosen.front(), stops.front(), true /* atStart */);
+  preferEnd(chosen.back(), stops.back(), false /* atStart */);
   return chosen;
 }
 }  // namespace

@@ -62,6 +62,20 @@ void TestStopsNear(FittedShape const & fitted, std::vector<ms::LatLon> const & s
     TEST_LESS(ms::DistanceOnEarth(stops[i], fitted.m_points[fitted.m_stopPoints[i]]), maxM, (i));
 }
 
+// Then the same line run the other way, where what happens at the last stop happens at the first one.
+void TestLegsBothWays(std::vector<ms::LatLon> shape, std::vector<ms::LatLon> stops, std::vector<double> legs)
+{
+  for (bool const reversed : {false, true})
+  {
+    auto const fitted = FitShape(shape, stops);
+    TEST(fitted, (reversed));
+    TestLegs(*fitted, legs);
+    std::ranges::reverse(shape);
+    std::ranges::reverse(stops);
+    std::ranges::reverse(legs);
+  }
+}
+
 UNIT_TEST(FitShape_StraightLine)
 {
   std::vector<ms::LatLon> shape = {At(0, 0)};
@@ -214,6 +228,54 @@ UNIT_TEST(FitShape_LoopsDrawnPastTheStops)
   TestLegs(*fitted, {1310.5, 1310.5});
 }
 
+UNIT_TEST(FitShape_LoopThenDrawingPastTheStop)
+{
+  std::vector<ms::LatLon> const stops = {At(0, -5), At(500, -5), At(1000, -5)};
+  // The shape passes the terminus, goes round the block, passes it again a little further from it and goes on.
+  auto const loop = [](double pastM, double sideM = 0.5)
+  {
+    std::vector<ms::LatLon> shape = {At(0, 0)};
+    DrawTo(shape, At(1200, 0), 5);
+    DrawTo(shape, At(1200, 200), 5);
+    DrawTo(shape, At(900, 200), 5);
+    DrawTo(shape, At(900, sideM), 5);
+    DrawTo(shape, At(1000 + pastM, sideM), 5);
+    return shape;
+  };
+  TestLegsBothWays(loop(8), stops, {500, 1499.5});
+  TestLegsBothWays(loop(28), stops, {500, 1499.5});
+  TestLegsBothWays(loop(32), stops, {500, 500});
+  // Another street: the second pass is clearly further from the stop.
+  TestLegsBothWays(loop(8, 2), stops, {500, 500});
+
+  // Less than 30 m from the stop as the crow flies, more along the shape.
+  auto turning = loop(20);
+  DrawTo(turning, At(1020, 15), 5);
+  TestLegsBothWays(turning, stops, {500, 500});
+}
+
+UNIT_TEST(FitShape_TurnAfterTheStop)
+{
+  // The way out is a single segment, of which only the last metres are near the end of the shape.
+  TestLegsBothWays({At(0, 0), At(1028, 0), At(1028, 0.5), At(1000, 0.5)}, {At(0, -5), At(500, -5), At(1000, -5)},
+                   {500, 556.5});
+}
+
+UNIT_TEST(FitShape_DrawingFarPastTheStop)
+{
+  // 30 m from its end the shape is almost as near to the stop, but this is the same pass.
+  std::vector<ms::LatLon> shape = {At(0, 0)};
+  DrawTo(shape, At(1036, 0), 5);
+  TestLegsBothWays(shape, {At(0, -20), At(500, -20), At(1000, -20)}, {500, 500});
+}
+
+UNIT_TEST(FitShape_StopsInTheWrongOrderNearTheEnd)
+{
+  std::vector<ms::LatLon> shape = {At(0, 0)};
+  DrawTo(shape, At(1005, 0), 5);
+  TestLegsBothWays(shape, {At(0, -5), At(1000, -5), At(990, -5)}, {995, 0});
+}
+
 UNIT_TEST(FitShape_TripOnTheWayOutOnly)
 {
   // The shape passes the last stop again on the way back, but does not end there.
@@ -275,6 +337,19 @@ UNIT_TEST(FitShape_EveryPointFurtherThanTheLast)
   auto const fitted = FitShape(shape, std::vector{shape.front(), shape.back()});
   TEST(fitted, ());
   TEST_GREATER(fitted->m_points.size(), kCount * 99 / 100, ());
+}
+
+UNIT_TEST(FitShape_TooManyPlaces)
+{
+  // Every segment is within reach of every stop: 4,000,000 places, then one more segment.
+  std::vector<ms::LatLon> stops(1000, At(10, 0));
+  stops.front() = At(0, 0);
+  std::vector<ms::LatLon> shape;
+  for (int i = 0; i <= 4000; ++i)
+    shape.push_back(At(i % 2 * 10, 0));
+  TEST(FitShape(shape, stops), ());
+  shape.push_back(At(10, 0));
+  TEST(!FitShape(shape, stops), ());
 }
 
 UNIT_TEST(FitShape_NotALine)

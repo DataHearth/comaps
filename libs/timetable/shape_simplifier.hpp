@@ -18,7 +18,7 @@ struct FittedShape
 
 // Cuts |shape| at the projection of each stop, in order, then simplifies each piece to |toleranceM|. What lies before
 // the first stop and after the last one is dropped. nullopt when the stops cannot all be projected in order within
-// 500 m: the pattern is then drawn straight.
+// 500 m, or when the shape passes near them too many times: the pattern is then drawn straight.
 std::optional<FittedShape> FitShape(std::span<ms::LatLon const> shape, std::span<ms::LatLon const> stops,
                                     double toleranceM = 5.0);
 }  // namespace timetable

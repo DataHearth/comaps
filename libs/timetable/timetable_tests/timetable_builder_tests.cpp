@@ -88,22 +88,22 @@ UNIT_TEST(TimetableBuilder_PatternShape)
   std::vector<ms::LatLon> const shape = {{43.60, 1.44}, {43.61, 1.45}, {43.62, 1.46}};
 
   auto const first = add(1);
-  b.SetPatternShape(first, shape, {0, 2});
-  b.SetPatternShape(first, shape, {0, 1});
+  TEST(b.SetPatternShape(first, shape, {0, 2}), ());
+  TEST(!b.SetPatternShape(first, shape, {0, 1}), ());
   auto const second = add(2);
   // Written as they are, these would make the whole file unreadable.
-  b.SetPatternShape(second, {{43.60, 1.44}, {143.61, 1.45}}, {0, 1});
-  b.SetPatternShape(second, {{43.60, 1.44}, {43.61, -1e300}}, {0, 1});
-  b.SetPatternShape(second, shape, {0, 3});
-  b.SetPatternShape(second, shape, {2, 1});
-  b.SetPatternShape(second, shape, {0, 1, 2});
+  TEST(!b.SetPatternShape(second, {{43.60, 1.44}, {143.61, 1.45}}, {0, 1}), ());
+  TEST(!b.SetPatternShape(second, {{43.60, 1.44}, {43.61, -1e300}}, {0, 1}), ());
+  TEST(!b.SetPatternShape(second, shape, {0, 3}), ());
+  TEST(!b.SetPatternShape(second, shape, {2, 1}), ());
+  TEST(!b.SetPatternShape(second, shape, {0, 1, 2}), ());
 
   Timetable const tt = TimetableBuilder(b).Build();
   TEST_EQUAL(tt.ShapeBetween(first, 0, 1).size(), 3, ());
   TEST(tt.ShapeBetween(second, 0, 1).empty(), ());
 
   b.ClearPatternShapes();
-  b.SetPatternShape(second, shape, {1, 2});
+  TEST(b.SetPatternShape(second, shape, {1, 2}), ());
   Timetable const again = b.Build();
   TEST(again.ShapeBetween(first, 0, 1).empty(), ());
   TEST_EQUAL(again.ShapeBetween(second, 0, 1).size(), 2, ());

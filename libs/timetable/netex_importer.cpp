@@ -905,17 +905,17 @@ private:
   {
     auto const passings = std::span(m_data.m_passingTimes).subspan(journey.m_firstPassingTime, idx + 1);
     uint32_t const point = passings.back().m_point;
-    auto const use = std::ranges::count(passings, point, &NetexPassingTime::m_point);
     // A journey may name no pattern, or one that the feed does not define.
-    for (uint32_t const pattern : {journey.m_pattern, m_data.m_points[point].m_pattern})
-    {
-      if (pattern == kNetexNone)
-        continue;
-      auto left = use;
-      for (auto const & call : m_data.m_patterns[pattern].m_calls)
-        if (call.m_point == point && --left == 0)
-          return &call;
-    }
+    uint32_t pattern = journey.m_pattern;
+    if (pattern == kNetexNone || m_data.m_patterns[pattern].m_calls.empty())
+      pattern = m_data.m_points[point].m_pattern;
+    if (pattern == kNetexNone)
+      return nullptr;
+
+    auto left = std::ranges::count(passings, point, &NetexPassingTime::m_point);
+    for (auto const & call : m_data.m_patterns[pattern].m_calls)
+      if (call.m_point == point && --left == 0)
+        return &call;
     return nullptr;
   }
 

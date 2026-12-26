@@ -721,14 +721,37 @@ UNIT_TEST(NetexImport_RestrictionsOfCallsSharingAPointId)
 UNIT_TEST(NetexImport_RestrictionsWithoutTheNamedPattern)
 {
   std::string const ref = R"(<JourneyPatternRef ref="FR:ServiceJourneyPattern::P1" />)";
-  for (std::string const replacement : {"", R"(<JourneyPatternRef ref="FR:ServiceJourneyPattern::Unknown" />)"})
+  for (std::string const replacement : {"", R"(<JourneyPatternRef ref="FR:ServiceJourneyPattern::Unknown" />)",
+                                        R"(<JourneyPatternRef ref="FR:ServiceJourneyPattern::Empty" />)"})
   {
     Doc doc = LoopWithSharedPointId();
+    doc.m_journeys += R"(<ServiceJourneyPattern id="FR:ServiceJourneyPattern::Empty" version="any"/>)";
     size_t const pos = doc.m_journeys.find(ref);
     TEST_NOT_EQUAL(pos, std::string::npos, ());
     doc.m_journeys.replace(pos, ref.size(), replacement);
     TestLoopRestrictions(doc);
   }
+}
+
+UNIT_TEST(NetexImport_CallThatTheNamedPatternLacks)
+{
+  // The journey calls at A twice, its pattern once. The other pattern has both calls, but is not its own.
+  Doc doc = LoopWithSharedPointId();
+  std::string const otherPoints = doc.m_points;
+  doc.m_points = Doc::PointInPattern("A", 1, "<ForAlighting>false</ForAlighting>") + Doc::PointInPattern("B", 2);
+  doc.m_journeys += R"(
+    <ServiceJourneyPattern id="FR:ServiceJourneyPattern::P2" version="any">
+      <pointsInSequence>)" +
+                    otherPoints + R"(
+      </pointsInSequence>
+    </ServiceJourneyPattern>)";
+  Timetable tt;
+  auto const report = Import(doc, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+  std::vector<PatternStop> const expected = {{.m_stop = 0, .m_noPickup = false, .m_noDropOff = true},
+                                             {.m_stop = 1, .m_noPickup = false},
+                                             {.m_stop = 0, .m_noPickup = false}};
+  TEST(std::ranges::equal(tt.Pattern(0), expected), ());
 }
 
 UNIT_TEST(NetexImport_CallWithoutTimeCountsForTheRestrictions)
