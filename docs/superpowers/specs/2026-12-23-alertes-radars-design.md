@@ -146,6 +146,11 @@ françaises 261105 :
 | Rattaché à un chemin ou une voie de service, avec une vraie route à moins de 30 m | 115 | jamais annoncé sur la vraie route |
 
 L'app refait donc ce rattachement elle-même, sans attendre de nouvelles cartes.
+Quand plusieurs routes sont presque aussi proches (5 m d'écart au plus), le radar
+va sur la plus importante : une autoroute plutôt que le chemin qui la longe, une
+route plutôt que sa bretelle. Une bretelle ne remplace jamais une route. Comparé
+aux routes de la liste officielle de 2018, pour les 445 radars où le choix se
+pose, le rattachement est juste pour 432 au lieu de 401, sans en dégrader aucun.
 Un radar posé sur un point de la route garde le rattachement de la carte.
 
 ## Sans itinéraire
