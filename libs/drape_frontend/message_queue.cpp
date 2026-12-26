@@ -4,8 +4,6 @@
 
 namespace df
 {
-MessageQueue::MessageQueue() : m_isWaiting(false) {}
-
 MessageQueue::~MessageQueue()
 {
   CancelWaitImpl();
@@ -17,9 +15,9 @@ drape_ptr<Message> MessageQueue::PopMessage(bool waitForMessage)
   std::unique_lock<std::mutex> lock(m_mutex);
   if (waitForMessage && m_messages.empty() && m_lowPriorityMessages.empty())
   {
-    m_isWaiting = true;
+    m_isWaiting = !m_isWaitCanceled;
     m_condition.wait(lock, [this]() { return !m_isWaiting; });
-    m_isWaiting = false;
+    m_isWaitCanceled = false;
   }
 
   drape_ptr<Message> msg;
@@ -143,6 +141,9 @@ size_t MessageQueue::GetSize() const
 void MessageQueue::CancelWait()
 {
   std::lock_guard<std::mutex> lock(m_mutex);
+  // A renderer that is told to stop may not wait yet: without this it would sleep until the next message,
+  // and the thread that stops it would hang.
+  m_isWaitCanceled = true;
   CancelWaitImpl();
 }
 
