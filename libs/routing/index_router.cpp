@@ -41,6 +41,7 @@
 
 #include "platform/country_file.hpp"
 #include "platform/local_country_file.hpp"
+#include "platform/measurement_utils.hpp"
 #include "platform/settings.hpp"
 
 #include "geometry/distance_on_sphere.hpp"
@@ -64,9 +65,11 @@
 #include "defines.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <deque>
 #include <iterator>
 #include <map>
+#include <utility>
 
 namespace routing
 {
@@ -75,6 +78,8 @@ using namespace std;
 namespace
 {
 size_t constexpr kMaxRoadCandidates = 10;
+// A point is attached to the roads within this distance, and to farther ones only if there are none.
+double constexpr kFirstSearchDistanceM = 40.0;
 uint32_t constexpr kVisitPeriodForLeaps = 10;
 uint32_t constexpr kVisitPeriod = 40;
 
@@ -181,6 +186,22 @@ bool IsTheSameSegments(m2::PointD const & seg1From, m2::PointD const & seg1To, m
   return (seg1From == seg2From && seg1To == seg2To) || (seg1From == seg2To && seg1To == seg2From);
 }
 
+// Returns true if the segment |fenceFrom|, |fenceTo| separates |point| from its projection to the segment |from|, |to|.
+bool IsFence(m2::PointD const & point, m2::PointD const & projection, m2::PointD const & from, m2::PointD const & to,
+             m2::PointD const & fenceFrom, m2::PointD const & fenceTo)
+{
+  if (IsTheSameSegments(fenceFrom, fenceTo, from, to))
+    return false;
+
+  // If two segment are connected with its ends it's also considered as an
+  // intersection according to m2::SegmentsIntersect(). On the other hand
+  // it's possible that |projection| is an end point of the segment and the segment
+  // is connected with other edges. To prevent fencing off such edges with their
+  // neighboring edges the condition !m2::IsPointOnSegment() is added.
+  return m2::SegmentsIntersect(point, projection, fenceFrom, fenceTo) &&
+         !m2::IsPointOnSegment(projection, fenceFrom, fenceTo);
+}
+
 bool IsDeadEnd(Segment const & segment, bool isOutgoing, bool useRoutingOptions, WorldGraph & worldGraph,
                set<Segment> & visitedSegments)
 {
@@ -206,6 +227,343 @@ bool IsDeadEndCached(Segment const & segment, bool isOutgoing, bool useRoutingOp
 
   return false;
 }
+
+// A point and its projection to a road. |m_fraction| is the position of the projection along |m_segment|, from 0 at the
+// back to 1 at the front.
+struct RoadPlace
+{
+  RoadPlace(Segment const & segment, m2::PointD const & back, m2::PointD const & front, m2::PointD const & point)
+    : m_segment(segment)
+    , m_back(back)
+    , m_front(front)
+    , m_point(point)
+    , m_projection(m2::ParametrizedSegment<m2::PointD>(back, front).ClosestPointTo(point))
+  {
+    double const length = back.Length(front);
+    m_fraction = length == 0.0 ? 0.0 : min(1.0, back.Length(m_projection) / length);
+  }
+
+  double GetSquaredDistance() const { return m_point.SquaredLength(m_projection); }
+
+  bool IsFencedOffBy(m2::PointD const & fenceFrom, m2::PointD const & fenceTo) const
+  {
+    return IsFence(m_point, m_projection, m_back, m_front, fenceFrom, fenceTo);
+  }
+
+  Segment m_segment;
+  m2::PointD m_back;
+  m2::PointD m_front;
+  double m_fraction;
+  m2::PointD m_point;
+  m2::PointD m_projection;
+};
+
+// Collects the roads around each stop among the segments which are added one by one.
+class RoadsAroundStops
+{
+public:
+  explicit RoadsAroundStops(vector<m2::PointD> const & stops) : m_places(stops.size())
+  {
+    for (size_t i = 0; i < stops.size(); ++i)
+    {
+      auto const rect = mercator::RectByCenterXYAndSizeInMeters(stops[i], FeaturesRoadGraph::kClosestEdgesRadiusM);
+      m_stops.push_back({stops[i], rect, i});
+      m_nearRects.push_back(mercator::RectByCenterXYAndSizeInMeters(stops[i], kFirstSearchDistanceM));
+      m_maxHalfWidth = max(m_maxHalfWidth, rect.SizeX() / 2.0);
+    }
+    sort(m_stops.begin(), m_stops.end(), [](Stop const & l, Stop const & r) { return l.m_point.x < r.m_point.x; });
+  }
+
+  void Add(Segment const & segment, m2::PointD const & back, m2::PointD const & front)
+  {
+    m2::RectD const segmentRect(back, front);
+    double const minX = segmentRect.minX() - m_maxHalfWidth;
+    double const maxX = segmentRect.maxX() + m_maxHalfWidth;
+    for (auto it = lower_bound(m_stops.begin(), m_stops.end(), minX,
+                               [](Stop const & stop, double x) { return stop.m_point.x < x; });
+         it != m_stops.end() && it->m_point.x <= maxX; ++it)
+    {
+      if (!it->m_rect.IsIntersect(segmentRect))
+        continue;
+      RoadPlace const place(segment, back, front, it->m_point);
+      if (it->m_rect.IsPointInside(place.m_projection))
+        m_places[it->m_index].push_back(place);
+    }
+  }
+
+  /// \returns places where the stop is attached to the roads, the nearest one first. They are chosen like the ones of
+  /// the end of a route, see IndexRouter::PointsOnEdgesSnapping.
+  vector<RoadPlace> Attach(size_t stopIndex)
+  {
+    // A road counts for two candidates there, one per direction.
+    size_t constexpr kMaxRoads = kMaxRoadCandidates / 2;
+    using RoadId = pair<NumMwmId, uint32_t>;
+    auto const getRoadId = [](RoadPlace const & place)
+    { return RoadId(place.m_segment.GetMwmId(), place.m_segment.GetFeatureId()); };
+
+    auto & places = m_places[stopIndex];
+    set<RoadId> nearRoads;
+    for (auto const & place : places)
+      if (IsNear(stopIndex, place))
+        nearRoads.insert(getRoadId(place));
+    if (!nearRoads.empty())
+      base::EraseIf(places, [&](RoadPlace const & place) { return nearRoads.count(getRoadId(place)) == 0; });
+
+    sort(places.begin(), places.end(),
+         [](RoadPlace const & l, RoadPlace const & r) { return l.GetSquaredDistance() < r.GetSquaredDistance(); });
+
+    vector<RoadPlace> attached;
+    set<RoadId> seenRoads;
+    for (auto it = places.cbegin(); it != places.cend() && attached.size() < kMaxRoads; ++it)
+    {
+      if (!seenRoads.insert(getRoadId(*it)).second)
+        continue;
+
+      // Only a nearer road can be in between.
+      bool const isFencedOff = any_of(places.cbegin(), it, [&it](RoadPlace const & fence)
+      { return it->IsFencedOffBy(fence.m_back, fence.m_front); });
+      if (!isFencedOff)
+        attached.push_back(*it);
+    }
+    return attached;
+  }
+
+  bool HasNearRoad(size_t stopIndex) const
+  {
+    return base::AnyOf(m_places[stopIndex], [&](RoadPlace const & place) { return IsNear(stopIndex, place); });
+  }
+
+private:
+  bool IsNear(size_t stopIndex, RoadPlace const & place) const
+  {
+    // SegmentCrossesRect() is false for a segment which is inside.
+    auto const & rect = m_nearRects[stopIndex];
+    return rect.IsPointInside(place.m_back) || rect.IsPointInside(place.m_front) ||
+           SegmentCrossesRect(m2::Segment2D(place.m_back, place.m_front), rect);
+  }
+
+  struct Stop
+  {
+    m2::PointD m_point;
+    m2::RectD m_rect;
+    size_t m_index;
+  };
+
+  vector<Stop> m_stops;
+  double m_maxHalfWidth = 0.0;
+  vector<m2::RectD> m_nearRects;
+  vector<vector<RoadPlace>> m_places;
+};
+
+struct WalkCost
+{
+  WalkCost operator+(WalkCost const & rhs) const { return {m_weight + rhs.m_weight, m_seconds + rhs.m_seconds}; }
+  WalkCost operator-(WalkCost const & rhs) const { return {m_weight - rhs.m_weight, m_seconds - rhs.m_seconds}; }
+
+  RouteWeight m_weight;
+  double m_seconds = 0.0;
+};
+
+// Pedestrian graph around one point, for a wave which starts at the point or, against the walking direction, ends
+// there.
+class WalkGraph final : public AStarGraph<Segment, SegmentEdge, RouteWeight>
+{
+public:
+  WalkGraph(FakeEnding const & ending, vector<m2::PointD> const & stops, bool fromPoint, double maxSec,
+            WorldGraph & graph)
+    : m_starter(fromPoint ? ending : FakeEnding(), fromPoint ? FakeEnding() : ending, 0 /* fakeNumerationStart */,
+                false /* strictForward */, graph)
+    , m_point(ending.m_originJunction.GetLatLon())
+    , m_fromPoint(fromPoint)
+    , m_maxSec(maxSec)
+    , m_roadsAroundStops(stops)
+  {
+    auto const point = mercator::FromLatLon(m_point);
+    for (auto const & projection : ending.m_projections)
+    {
+      auto const back = mercator::FromLatLon(projection.m_segmentBack.GetLatLon());
+      auto const front = mercator::FromLatLon(projection.m_segmentFront.GetLatLon());
+      m_pointPlaces.emplace_back(projection.m_segment, back, front, point);
+      // The wave does not come back to them when they are a dead end.
+      m_roadsAroundStops.Add(projection.m_segment, back, front);
+    }
+  }
+
+  // AStarGraph overrides:
+  // @{
+  Weight HeuristicCostEstimate(Vertex const &, Vertex const &) override { return GetAStarWeightZero<Weight>(); }
+
+  void GetOutgoingEdgesList(astar::VertexData<Vertex, Weight> const & vertexData, EdgeListT & edges) override
+  {
+    // The preferred way to a stop can be longer than |m_maxSec|. If the wave stopped there, another way to the stop,
+    // shorter but not the one of the route, would be found instead. So it goes on, as long as it can come back to a
+    // place within reach.
+    bool const isWithinLimit = m_costs.at(vertexData.m_vertex).m_seconds <= m_maxSec;
+    if (!isWithinLimit && !IsWithinReach(vertexData.m_vertex))
+    {
+      edges.clear();
+      return;
+    }
+
+    if (m_fromPoint)
+      m_starter.GetOutgoingEdgesList(vertexData, edges);
+    else
+      m_starter.GetIngoingEdgesList(vertexData, edges);
+
+    if (isWithinLimit)
+      for (auto const & edge : edges)
+        m_maxUsefulWeight = max(m_maxUsefulWeight, vertexData.m_realDistance + edge.GetWeight());
+  }
+
+  void GetIngoingEdgesList(astar::VertexData<Vertex, Weight> const &, EdgeListT &) override { UNREACHABLE(); }
+
+  void SetAStarParents(bool forward, Parents & parents) override
+  {
+    m_starter.SetAStarParents(forward == m_fromPoint, parents);
+  }
+
+  void DropAStarParents() override { m_starter.DropAStarParents(); }
+  Weight GetAStarWeightEpsilon() override { return m_starter.GetAStarWeightEpsilon(); }
+  // @}
+
+  /// \returns false if the wave was cancelled.
+  bool PropagateWave(base::Cancellable const & cancellable)
+  {
+    using Algorithm = AStarAlgorithm<Vertex, Edge, Weight>;
+
+    auto const start = m_fromPoint ? m_starter.GetStartSegment() : m_starter.GetFinishSegment();
+    Algorithm::Context context(*this);
+    bool cancelled = false;
+    Algorithm().PropagateWave(*this, start, [&](Vertex const & vertex)
+    {
+      if (m_costs.size() % kVisitPeriod == 0 && cancellable.IsCancelled())
+      {
+        cancelled = true;
+        return false;
+      }
+
+      // All that is left is over the time limit.
+      if (context.GetDistance(vertex) > m_maxUsefulWeight)
+        return false;
+
+      double seconds = 0.0;
+      if (vertex != start)
+      {
+        auto const & previous = context.GetParent(vertex);
+        seconds = m_costs.at(previous).m_seconds +
+                  (m_fromPoint ? m_starter.CalculateETA(previous, vertex) : m_starter.CalculateETA(vertex, previous));
+      }
+      if (vertex.IsRealSegment() && !IsReached(vertex))
+        m_roadsAroundStops.Add(vertex, mercator::FromLatLon(m_starter.GetPoint(vertex, false /* front */)),
+                               mercator::FromLatLon(m_starter.GetPoint(vertex, true /* front */)));
+      m_costs.emplace(vertex, WalkCost{context.GetDistance(vertex), seconds});
+      return true;
+    }, context);
+    return !cancelled;
+  }
+
+  bool IsReached(Segment const & segment) const
+  {
+    return m_costs.count(segment) != 0 || m_costs.count(segment.GetReversed()) != 0 ||
+           base::AnyOf(m_pointPlaces, [&segment](RoadPlace const & place)
+    { return place.m_segment == segment || place.m_segment == segment.GetReversed(); });
+  }
+
+  /// \returns places on the reached roads where the stop is attached, the nearest one first.
+  vector<RoadPlace> AttachStop(size_t stopIndex) { return m_roadsAroundStops.Attach(stopIndex); }
+
+  /// \returns true if a reached road is where the router looks for the end of a route first.
+  bool HasNearRoad(size_t stopIndex) const { return m_roadsAroundStops.HasNearRoad(stopIndex); }
+
+  /// \param stopPlaces not empty, from AttachStop().
+  /// \returns seconds of the walk between the point and the stop, by the way which the pedestrian route would take.
+  double GetWalkTime(vector<RoadPlace> const & stopPlaces) const
+  {
+    WalkCost best = GetWalkCost(stopPlaces.front());
+    for (size_t i = 1; i < stopPlaces.size(); ++i)
+    {
+      auto const cost = GetWalkCost(stopPlaces[i]);
+      if (cost.m_weight < best.m_weight)
+        best = cost;
+    }
+    return best.m_seconds;
+  }
+
+private:
+  // Whether one can be at |vertex| in |m_maxSec| if a straight road leads there.
+  bool IsWithinReach(Vertex const & vertex) const
+  {
+    // The speed for the ETA on all the roads of pedestrian_model.cpp but ferries, which are faster, steps and ladders.
+    double constexpr kWalkingSpeedKMpH = 5.0;
+    return ms::DistanceOnEarth(m_point, m_starter.GetPoint(vertex, true /* front */)) <=
+           m_maxSec * measurement_utils::KmphToMps(kWalkingSpeedKMpH);
+  }
+
+  WalkCost GetWalkCost(RoadPlace const & stop) const
+  {
+    optional<WalkCost> best;
+    auto const update = [&best](WalkCost const & cost)
+    {
+      if (!best || cost.m_weight < best->m_weight)
+        best = cost;
+    };
+
+    // |m_costs| of a segment is the cost at its front.
+    for (bool const sameDirection : {true, false})
+    {
+      Segment const segment = sameDirection ? stop.m_segment : stop.m_segment.GetReversed();
+      auto const it = m_costs.find(segment);
+      if (it == m_costs.end())
+        continue;
+      auto const stopToFront = GetRoadCost(segment, sameDirection ? 1.0 - stop.m_fraction : stop.m_fraction);
+      update(m_fromPoint ? it->second - stopToFront : it->second + stopToFront);
+    }
+
+    // The wave leaves the segments of the point by their ends: it does not see the direct way to a stop on them.
+    for (auto const & place : m_pointPlaces)
+    {
+      double fraction = place.m_fraction;
+      if (place.m_segment == stop.m_segment.GetReversed())
+        fraction = 1.0 - fraction;
+      else if (place.m_segment != stop.m_segment)
+        continue;
+
+      bool const sameDirection = (fraction <= stop.m_fraction) == m_fromPoint;
+      Segment const segment = sameDirection ? stop.m_segment : stop.m_segment.GetReversed();
+      update(GetOffroadCost(place) + GetRoadCost(segment, fabs(stop.m_fraction - fraction)));
+    }
+
+    CHECK(best, ());
+    return *best + GetOffroadCost(stop);
+  }
+
+  WalkCost GetRoadCost(Segment const & segment, double part) const
+  {
+    return {part * m_starter.CalcSegmentWeight(segment, EdgeEstimator::Purpose::Weight),
+            part * m_starter.CalcSegmentWeight(segment, EdgeEstimator::Purpose::ETA).GetWeight()};
+  }
+
+  WalkCost GetOffroadCost(RoadPlace const & place) const
+  {
+    auto const from = mercator::ToLatLon(place.m_point);
+    auto const to = mercator::ToLatLon(place.m_projection);
+    auto const & graph = m_starter.GetGraph();
+    return {graph.CalcOffroadWeight(from, to, EdgeEstimator::Purpose::Weight),
+            graph.CalcOffroadWeight(from, to, EdgeEstimator::Purpose::ETA).GetWeight()};
+  }
+
+  IndexGraphStarter m_starter;
+  ms::LatLon const m_point;
+  bool const m_fromPoint;
+  double const m_maxSec;
+  // No vertex within the time limit has a greater weight.
+  Weight m_maxUsefulWeight = GetAStarWeightZero<Weight>();
+  vector<RoadPlace> m_pointPlaces;
+  RoadsAroundStops m_roadsAroundStops;
+
+  // Cost of the way of the least weight between the point and the front of each reached segment.
+  ska::bytell_hash_map<Segment, WalkCost> m_costs;
+};
 }  // namespace
 
 // IndexRouter::BestEdgeComparator ----------------------------------------------------------------
@@ -297,6 +655,8 @@ unique_ptr<WorldGraph> IndexRouter::MakeSingleMwmWorldGraph()
 
 void IndexRouter::ClearState()
 {
+  // It refers to the handles of |m_dataSource|.
+  m_walkWorldGraph.reset();
   m_roadGraph.ClearState();
   m_directionsEngine->Clear();
   m_dataSource.FreeHandles();
@@ -377,6 +737,111 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
     LOG(LERROR, ("Can't find path from", mercator::ToLatLon(startPoint), "to", mercator::ToLatLon(finalPoint), ":\n ",
                  e.what()));
     return RouterResultCode::InternalError;
+  }
+}
+
+WorldGraph & IndexRouter::GetWalkWorldGraph()
+{
+  auto const routingOptions = GetRoutingOptions();
+  if (!m_walkWorldGraph || m_walkRoutingOptions.GetOptions() != routingOptions.GetOptions())
+  {
+    m_walkWorldGraph = MakeWorldGraph();
+    m_walkRoutingOptions = routingOptions;
+  }
+  return *m_walkWorldGraph;
+}
+
+vector<optional<uint32_t>> IndexRouter::CalculateWalkTimes(m2::PointD const & point, vector<m2::PointD> const & stops,
+                                                           uint32_t maxSec, WalkDirection direction,
+                                                           base::Cancellable const & cancellable)
+{
+  // Looking for roads on the map takes much longer than the rest for a stop, so it is only done where it matters.
+  double constexpr kSurelyNearestRoadM = 10.0;
+
+  vector<optional<uint32_t>> const nothing(stops.size());
+  if (cancellable.IsCancelled())
+    return nothing;
+
+  try
+  {
+    WorldGraph & graph = GetWalkWorldGraph();
+    bool const fromPoint = direction == WalkDirection::FromPoint;
+
+    auto const pointSegments = PointsOnEdgesSnapping(*this, graph).FindBestSegmentsAndIslands(point, fromPoint);
+    if (pointSegments.empty())
+      return nothing;
+
+    WalkGraph walkGraph(MakeFakeEnding(pointSegments, point, graph), stops, fromPoint, maxSec, graph);
+    if (!walkGraph.PropagateWave(cancellable))
+      return nothing;
+
+    set<Segment> deadEnds;
+    // The router knows the roads which the wave did not reach: it does not go across them to attach a stop to a farther
+    // road, and it does not look for farther roads if it can use one of them.
+    auto const eraseWrongPlaces = [&](size_t stopIndex, vector<RoadPlace> & places)
+    {
+      auto const & stop = stops[stopIndex];
+      auto const rect = mercator::RectByCenterXYAndSizeInMeters(stop, kFirstSearchDistanceM);
+      auto const roads = m_roadGraph.FindRoads(rect, [this](FeatureID const & fid)
+      { return m_numMwmIds->ContainsFile(fid.m_mwmId.GetInfo()->GetLocalFile().GetCountryFile()); });
+      bool const hasNearRoad = walkGraph.HasNearRoad(stopIndex);
+
+      for (auto const & road : roads)
+      {
+        auto const & junctions = road.m_roadInfo.m_junctions;
+        auto const nearest = m2::CalcMinSquaredDistance(junctions.begin(), junctions.end(), stop).second;
+        Segment const segment = ConvertEdgeToSegment(
+            *m_numMwmIds, Edge::MakeReal(road.m_featureId, true /* forward */, nearest, junctions[0], junctions[1]));
+        if (walkGraph.IsReached(segment))
+          continue;
+
+        auto const isWrong = [&](RoadPlace const & place)
+        {
+          if (!hasNearRoad)
+            return true;
+          for (size_t i = 1; i < junctions.size(); ++i)
+            if (place.IsFencedOffBy(junctions[i - 1].GetPoint(), junctions[i].GetPoint()))
+              return true;
+          return false;
+        };
+        // Islands do not count: some footways are not connected to the other roads.
+        if (base::AnyOf(places, isWrong) &&
+            !IsDeadEndCached(segment, !fromPoint /* isOutgoing */, true /* useRoutingOptions */, graph, deadEnds))
+        {
+          base::EraseIf(places, isWrong);
+        }
+      }
+    };
+
+    vector<optional<uint32_t>> times(stops.size());
+    for (size_t i = 0; i < stops.size(); ++i)
+    {
+      if (cancellable.IsCancelled())
+        return nothing;
+
+      auto places = walkGraph.AttachStop(i);
+      if (places.empty() || walkGraph.GetWalkTime(places) > maxSec)
+        continue;
+
+      if (mercator::DistanceOnEarth(stops[i], places.front().m_projection) > kSurelyNearestRoadM)
+      {
+        eraseWrongPlaces(i, places);
+        if (places.empty())
+          continue;
+      }
+
+      double const seconds = walkGraph.GetWalkTime(places);
+      if (seconds <= maxSec)
+        times[i] = static_cast<uint32_t>(ceil(seconds));
+    }
+    return times;
+  }
+  catch (RootException const & e)
+  {
+    ClearState();
+    // No coordinates here: the places the user goes to must not get into the log.
+    LOG(LERROR, ("Can't calculate walking times:", e.what()));
+    return nothing;
   }
 }
 
@@ -1144,6 +1609,27 @@ int IndexRouter::PointsOnEdgesSnapping::Snap(m2::PointD const & start, m2::Point
   return 0;
 }
 
+vector<Segment> IndexRouter::PointsOnEdgesSnapping::FindBestSegmentsAndIslands(m2::PointD const & checkpoint,
+                                                                               bool isOutgoing)
+{
+  vector<Segment> segments;
+  bool dummy = false;
+  if (FindBestSegments(checkpoint, {} /* direction */, isOutgoing, segments, dummy) && m_deadEnds[0].empty() &&
+      m_deadEnds[1].empty())
+  {
+    return segments;
+  }
+
+  // Now the islands are taken as well, like in Snap().
+  FillDeadEndsCache(checkpoint);
+  vector<Segment> withIslands;
+  if (FindBestSegments(checkpoint, {} /* direction */, isOutgoing, withIslands, dummy))
+    for (auto const & segment : withIslands)
+      if (!base::IsExist(segments, segment))
+        segments.push_back(segment);
+  return segments;
+}
+
 void IndexRouter::PointsOnEdgesSnapping::FillDeadEndsCache(m2::PointD const & point)
 {
   auto const rect = mercator::RectByCenterXYAndSizeInMeters(point, kFirstSearchDistanceM);
@@ -1198,21 +1684,8 @@ bool IndexRouter::PointsOnEdgesSnapping::IsFencedOff(m2::PointD const & point, E
     auto const & featureGeom = fence.m_roadInfo.m_junctions;
     for (size_t i = 1; i < featureGeom.size(); ++i)
     {
-      auto const & fencePointFrom = featureGeom[i - 1];
-      auto const & fencePointTo = featureGeom[i];
-      if (IsTheSameSegments(fencePointFrom.GetPoint(), fencePointTo.GetPoint(), edge.GetStartPoint(),
-                            edge.GetEndPoint()))
-      {
-        continue;
-      }
-
-      // If two segment are connected with its ends it's also considered as an
-      // intersection according to m2::SegmentsIntersect(). On the other hand
-      // it's possible that |projPoint| is an end point of |edge| and |edge|
-      // is connected with other edges. To prevent fencing off such edges with their
-      // neighboring edges the condition !m2::IsPointOnSegment() is added.
-      if (m2::SegmentsIntersect(point, projPoint, fencePointFrom.GetPoint(), fencePointTo.GetPoint()) &&
-          !m2::IsPointOnSegment(projPoint, fencePointFrom.GetPoint(), fencePointTo.GetPoint()))
+      if (IsFence(point, projPoint, edge.GetStartPoint(), edge.GetEndPoint(), featureGeom[i - 1].GetPoint(),
+                  featureGeom[i].GetPoint()))
       {
         return true;
       }

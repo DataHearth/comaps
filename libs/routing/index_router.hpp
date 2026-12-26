@@ -18,7 +18,11 @@
 #include "geometry/point2d.hpp"
 #include "geometry/tree4d.hpp"
 
+#include "base/cancellable.hpp"
+
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -103,6 +107,22 @@ public:
   bool FindClosestProjectionToRoad(m2::PointD const & point, m2::PointD const & direction, double radius,
                                    EdgeProj & proj) override;
 
+  enum class WalkDirection : uint8_t
+  {
+    FromPoint,
+    ToPoint
+  };
+
+  /// \returns walking seconds between |point| and each of |stops|, in the same order; nullopt when it takes more than
+  /// |maxSec|, when no loaded map covers the stop or when it has no road within
+  /// FeaturesRoadGraph::kClosestEdgesRadiusM. One wave for all the stops.
+  /// \note Leaves the last route and the guides as they are. Keeps the loaded graph for the next calls: use
+  /// ClearState() to free it, and when the set of maps has changed.
+  std::vector<std::optional<uint32_t>> CalculateWalkTimes(m2::PointD const & point,
+                                                          std::vector<m2::PointD> const & stops, uint32_t maxSec,
+                                                          WalkDirection direction,
+                                                          base::Cancellable const & cancellable);
+
   bool GetBestOutgoingEdges(m2::PointD const & checkpoint, WorldGraph & graph, std::vector<Edge> & edges);
 
   VehicleType GetVehicleType() const { return m_vehicleType; }
@@ -159,8 +179,6 @@ private:
     std::set<Segment> m_deadEnds[2];
     std::vector<Segment> m_startSegments;
 
-    static uint32_t constexpr kFirstSearchDistanceM = 40;
-
   public:
     PointsOnEdgesSnapping(IndexRouter & router, WorldGraph & graph) : m_router(router), m_graph(graph) {}
 
@@ -169,6 +187,10 @@ private:
              FakeEnding & startEnding, FakeEnding & finishEnding, bool & startIsCodirectional);
 
     void SetNextStartSegment(Segment const & seg) { m_startSegments = {seg}; }
+
+    /// \returns segments from FindBestSegments() plus the ones which a route between |checkpoint| and a point on the
+    /// same island of the road graph would use, empty if there are none.
+    std::vector<Segment> FindBestSegmentsAndIslands(m2::PointD const & checkpoint, bool isOutgoing);
 
   private:
     void FillDeadEndsCache(m2::PointD const & point);
@@ -250,6 +272,8 @@ private:
   bool AreMwmsNear(IndexGraphStarter const & starter) const;
   bool DoesTransitSectionExist(NumMwmId numMwmId);
 
+  WorldGraph & GetWalkWorldGraph();
+
   RouterResultCode ConvertTransitResult(std::set<NumMwmId> const & mwmIds, RouterResultCode resultCode);
 
   /// \brief Fills |speedcamProhibitedMwms| with mwms which are crossed by |segments|
@@ -315,5 +339,9 @@ private:
   CountryParentNameGetterFn m_countryParentNameGetterFn;
 
   TimeGetterT m_currentTimeGetter;
+
+  // Loading the graph of a map takes longer than a wave in it, see CalculateWalkTimes().
+  std::unique_ptr<WorldGraph> m_walkWorldGraph;
+  RoutingOptions m_walkRoutingOptions;
 };
 }  // namespace routing
