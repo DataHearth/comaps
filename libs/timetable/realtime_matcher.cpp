@@ -455,8 +455,14 @@ NetworkRealtime::Match const & NetworkRealtime::MatchOf(Date serviceDate, Patter
 std::vector<BoardAlert> NetworkRealtime::Alerts(std::vector<StopIdx> const & stops, Modes modes,
                                                 std::vector<BoardTrip> const & shown, std::string_view lang) const
 {
+  return AlertsFor(stops, RoutesAt(m_tt, stops, modes), shown, lang);
+}
+
+std::vector<BoardAlert> NetworkRealtime::AlertsFor(std::vector<StopIdx> const & stops,
+                                                   std::vector<RouteIdx> const & routes,
+                                                   std::vector<BoardTrip> const & shown, std::string_view lang) const
+{
   std::vector<BoardAlert> alerts;
-  std::optional<std::vector<RouteIdx>> routes;
   for (auto const & feed : m_feeds)
   {
     for (RtAlert const & alert : feed->Feed().m_alerts)
@@ -468,12 +474,8 @@ std::vector<BoardAlert> NetworkRealtime::Alerts(std::vector<StopIdx> const & sto
       if (alert.m_selectors.empty())
         scope = BoardAlert::Scope::Network;
       for (RtSelector const & selector : alert.m_selectors)
-      {
-        if (!routes && (!selector.m_routeId.empty() || selector.m_routeType >= 0))
-          routes = RoutesAt(m_tt, stops, modes);
-        if (Holds(selector, stops, routes ? *routes : std::vector<RouteIdx>{}, shown))
+        if (Holds(selector, stops, routes, shown))
           scope = std::min(scope.value_or(BoardAlert::Scope::Network), ScopeOf(selector));
-      }
       if (!scope)
         continue;
 

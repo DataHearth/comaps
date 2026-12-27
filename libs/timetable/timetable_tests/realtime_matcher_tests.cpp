@@ -1160,17 +1160,22 @@ std::shared_ptr<RealtimeIndex const> AlertIndex(std::vector<RtAlert> alerts, std
   return std::make_shared<RealtimeIndex const>(RtFeed{kNow, std::move(trips), std::move(alerts)}, kNow);
 }
 
-// "title/Scope" for each alert of |stops|.
-std::vector<std::string> AlertsAt(Matcher const & m, std::vector<StopIdx> const & stops, Modes modes = kAllModes,
-                                  std::vector<BoardTrip> const & shown = {}, std::string_view lang = {})
+// "title/Scope" for each of |alerts|.
+std::vector<std::string> Describe(std::vector<BoardAlert> const & alerts)
 {
   std::vector<std::string> out;
-  for (BoardAlert const & alert : m.m_realtime.Alerts(stops, modes, shown, lang))
+  for (BoardAlert const & alert : alerts)
   {
     TEST(alert.m_networkId.empty(), ());
     out.push_back(alert.m_title + "/" + DebugPrint(alert.m_scope));
   }
   return out;
+}
+
+std::vector<std::string> AlertsAt(Matcher const & m, std::vector<StopIdx> const & stops, Modes modes = kAllModes,
+                                  std::vector<BoardTrip> const & shown = {}, std::string_view lang = {})
+{
+  return Describe(m.m_realtime.Alerts(stops, modes, shown, lang));
 }
 
 using Strings = std::vector<std::string>;
@@ -1380,5 +1385,34 @@ UNIT_TEST(Alerts_ModesFilterLines)
                                    Alert("metro 1", {RouteSelector("M1")})})});
   TEST_EQUAL(AlertsAt(m, {kA}, ModeBit(Mode::Metro)), Strings{"metro 1/Line"}, ());
   TEST_EQUAL(AlertsAt(m, {kA}), (Strings{"bus 14/Line", "buses/Line", "metro 1/Line"}), ());
+}
+
+UNIT_TEST(AlertsFor_LinesAndStopsOfAJourney)
+{
+  auto b = EmptyNetwork();
+  auto const metro = b.AddRoute({"M1", "1", "Metro 1", 0xFFFFFF, 0, 1});
+  AddTrip(b, "T1", kT1Start, {kA, kB, kC});
+  AddTrip(b, "M", kT1Start, {kA, kC, kD}, metro);
+  auto const tt = b.Build();
+  auto metroAtA = RouteSelector("M1");
+  metroAtA.m_stopId = "A";
+  Matcher const m(
+      tt, {AlertIndex({Alert("14", {RouteSelector("R14")}), Alert("metro 1", {RouteSelector("M1")}),
+                       Alert("buses", {RouteTypeSelector(3)}), Alert("metros", {RouteTypeSelector(1)}),
+                       Alert("metro 1 at A", {metroAtA}), Alert("A", {StopSelector("A")}),
+                       Alert("B", {StopSelector("B")}), Alert("C", {StopSelector("C")}),
+                       Alert("network", {RtSelector{}}), Alert("C or 14", {StopSelector("C"), RouteSelector("R14")}),
+                       Alert("T1", {TripSelector("T1")}), Alert("M", {TripSelector("M")})})});
+
+  auto const alertsFor = [&](std::vector<RouteIdx> const & routes, std::vector<BoardTrip> const & shown)
+  { return Describe(m.m_realtime.AlertsFor({kA, kC}, routes, shown, {})); };
+  // From A to C on line 14.
+  TEST_EQUAL(alertsFor({0}, {Shown(tt, "T1")}),
+             (Strings{"14/Line", "buses/Line", "A/Stop", "C/Stop", "network/Network", "C or 14/Stop", "T1/Line"}), ());
+  TEST_EQUAL(alertsFor({metro}, {Shown(tt, "M")}),
+             (Strings{"metro 1/Line", "metros/Line", "metro 1 at A/Stop", "A/Stop", "C/Stop", "network/Network",
+                      "C or 14/Stop", "M/Line"}),
+             ());
+  TEST_EQUAL(alertsFor({}, {}), (Strings{"A/Stop", "C/Stop", "network/Network", "C or 14/Stop"}), ());
 }
 }  // namespace realtime_matcher_tests

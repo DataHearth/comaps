@@ -16,6 +16,8 @@ set(SRC
   import_report.cpp
   import_report.hpp
   journey.hpp
+  journey_check.cpp
+  journey_check.hpp
   journey_choice.cpp
   journey_choice.hpp
   journey_planner.cpp
@@ -62,6 +64,8 @@ set(SRC
   timetable_serdes.hpp
   transit_mode.cpp
   transit_mode.hpp
+  trip_times.cpp
+  trip_times.hpp
 )
 
 omim_add_library(${PROJECT_NAME} ${SRC})

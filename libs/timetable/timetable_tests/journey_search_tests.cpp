@@ -1,5 +1,6 @@
 #include "testing/testing.hpp"
 
+#include "timetable/journey_check.hpp"
 #include "timetable/journey_search.hpp"
 #include "timetable/timetable_tests_support/fake_realtime_lookup.hpp"
 #include "timetable/timetable_tests_support/journey_network.hpp"
@@ -10,6 +11,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <random>
 #include <string>
@@ -1164,5 +1166,60 @@ UNIT_TEST(JourneySearch_MatchesTheNaiveOne)
   TEST_GREATER(journeyCount, 300, ());
   TEST_GREATER(transferCount, 200, ());
   TEST_GREATER(lateNightCount, 10, ());
+}
+
+// RecheckJourney against the search: it gives the same times, and finds a journey broken only when it is.
+UNIT_TEST(JourneySearch_AgreesWithTheRecheck)
+{
+  std::map<JourneyBreak, size_t> counts;
+  for (uint32_t i = 0; i < 60; ++i)
+  {
+    RandomNetworks random(i);
+    bool const atNight = i % 2 == 1;
+    auto const tt = random.MakeTimetable(atNight ? std::vector{Sec(22, 30), Sec(0, 0)} : std::vector{Sec(7, 0)});
+    FakeRealtimeLookup realtime(tt);
+    random.Disturb(tt, realtime);
+    StopLinks const links({&tt});
+    std::vector<JourneySource> const scheduled{{"net", &tt}}, estimated{{"net", &tt, &realtime}};
+
+    Query query;
+    query.m_access = random.MakeWalks(1);
+    query.m_egress = random.MakeWalks(1);
+    query.m_fromUtc = JourneyUtc(kTuesday, atNight ? Sec(23, 0) : Sec(7, 0));
+    query.m_toUtc = query.m_fromUtc + 2 * 3600;
+
+    for (Journey const & found : Search(estimated, query))
+    {
+      Journey journey = found;
+      // Takes the estimates away, to have them set again.
+      TEST_NOT_EQUAL(RecheckJourney(journey, scheduled, links), JourneyBreak::Cancelled, (i));
+      TEST_EQUAL(RecheckJourney(journey, estimated, links), JourneyBreak::None, (i));
+      TEST_EQUAL(TimesOf(journey), TimesOf(found), (i));
+    }
+
+    for (Journey const & found : Search(scheduled, query))
+    {
+      Journey journey = found;
+      auto const journeyBreak = RecheckJourney(journey, estimated, links);
+      ++counts[journeyBreak];
+      if (journeyBreak == JourneyBreak::None)
+      {
+        // It can still be taken, so that the search finds it or a better one.
+        Query sameDeparture = query;
+        sameDeparture.m_fromUtc = journey.m_departureUtc;
+        sameDeparture.m_toUtc = journey.m_departureUtc + 1;
+        auto const isAsGood = [&journey](Journey const & other)
+        {
+          return other.m_arrivalUtc <= journey.m_arrivalUtc && other.m_rides.size() <= journey.m_rides.size() &&
+                 other.WalkMinutes() <= journey.WalkMinutes();
+        };
+        TEST(std::ranges::any_of(Search(estimated, sameDeparture), isAsGood), (i));
+      }
+      TEST_EQUAL(RecheckJourney(journey, scheduled, links), JourneyBreak::None, (i));
+      TEST_EQUAL(TimesOf(journey), TimesOf(found), (i));
+    }
+  }
+  for (auto const journeyBreak : {JourneyBreak::None, JourneyBreak::MissedConnection, JourneyBreak::Cancelled})
+    TEST_GREATER(counts[journeyBreak], 20, (journeyBreak));
 }
 }  // namespace journey_search_tests

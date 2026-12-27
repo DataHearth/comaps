@@ -1,12 +1,14 @@
 #pragma once
 
 #include "timetable/date.hpp"
+#include "timetable/journey.hpp"
 #include "timetable/timetable.hpp"
 #include "timetable/timetable_builder.hpp"
 
 #include <cstdint>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace timetable
 {
@@ -85,6 +87,19 @@ inline Timetable JourneyNetwork()
   AddLine1(b);
   AddLine2(b);
   return b.Build();
+}
+
+// All the times and marks of |journey|, to compare two of them.
+inline std::vector<int64_t> TimesOf(Journey const & journey)
+{
+  std::vector<int64_t> times{journey.m_departureUtc, journey.m_arrivalUtc};
+  for (JourneyRide const & r : journey.m_rides)
+  {
+    times.insert(times.end(),
+                 {r.m_departureUtc, r.m_arrivalUtc, r.m_scheduledDepartureUtc, r.m_scheduledArrivalUtc,
+                  r.m_realtimeDeparture, r.m_realtimeArrival, r.m_approximateDeparture, r.m_approximateArrival});
+  }
+  return times;
 }
 }  // namespace tests_support
 }  // namespace timetable

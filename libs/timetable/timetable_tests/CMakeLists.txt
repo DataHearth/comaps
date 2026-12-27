@@ -6,6 +6,7 @@ set(SRC
   departures_tests.cpp
   gtfs_importer_tests.cpp
   gtfs_rt_decoder_tests.cpp
+  journey_check_tests.cpp
   journey_choice_tests.cpp
   journey_planner_tests.cpp
   journey_search_tests.cpp

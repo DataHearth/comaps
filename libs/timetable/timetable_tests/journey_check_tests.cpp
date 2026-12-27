@@ -1,0 +1,288 @@
+#include "testing/testing.hpp"
+
+#include "timetable/journey_check.hpp"
+#include "timetable/timetable_tests_support/fake_realtime_lookup.hpp"
+#include "timetable/timetable_tests_support/journey_network.hpp"
+
+#include "base/cancellable.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <limits>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace journey_check_tests
+{
+using namespace timetable;
+using namespace timetable::tests_support;
+
+Date constexpr kTuesday{2026, 12, 15};
+uint32_t constexpr kAccessSec = 120, kEgressSec = 180;
+// What is left in TwoRides() of the five minutes between the trips, after the walk of 76 s and the margin.
+int32_t constexpr kSpareSec = 164;
+
+RtPassage constexpr kSkipped{true, 0, true};
+RtPassage constexpr kDeleted{true, 0, false, true};
+
+RtPassage LateBy(int32_t sec)
+{
+  return {true, sec, false, false, sec};
+}
+
+int64_t At(uint32_t hour, uint32_t minute, uint32_t second = 0)
+{
+  return JourneyUtc(kTuesday, Sec(hour, minute, second));
+}
+
+// A to B at 08:00, then C to D at 08:15.
+TimetableBuilder TwoRides()
+{
+  auto b = FourStops();
+  AddLine1(b);
+  AddRide(b, "2", 1, kStopC, kStopD, Sec(8, 15), Sec(8, 25));
+  return b;
+}
+
+// The only journey from |from| to |to| on a timetable, and what it takes to check it again.
+struct Chosen
+{
+  explicit Chosen(Timetable timetable, StopIdx from = kStopA, StopIdx to = kStopD)
+    : m_tt(std::move(timetable))
+    , m_links({&m_tt})
+    , m_realtime(m_tt)
+  {
+    base::Cancellable const cancellable;
+    JourneySearch search({{"net", &m_tt}}, m_links, JourneyOffset, cancellable);
+    auto const journeys = search.Run({{{0, from}, kAccessSec}}, {{{0, to}, kEgressSec}}, At(7, 0), At(9, 0));
+    TEST_EQUAL(journeys.size(), 1, ());
+    m_journey = journeys[0];
+  }
+
+  void Set(std::string const & tripId, std::vector<RtPassage> const & passages)
+  {
+    for (uint32_t pos = 0; pos < passages.size(); ++pos)
+      m_realtime.Set(kTuesday, tripId, pos, passages[pos]);
+  }
+
+  JourneyBreak Recheck() { return RecheckJourney(m_journey, {{"net", &m_tt, &m_realtime}}, m_links); }
+
+  Timetable const m_tt;
+  StopLinks const m_links;
+  FakeRealtimeLookup m_realtime;
+  Journey m_journey;
+};
+
+UNIT_TEST(JourneyCheck_DelayWithoutConsequence)
+{
+  Chosen chosen(TwoRides().Build());
+  JourneyRide const & first = chosen.m_journey.m_rides[0];
+  JourneyRide const & second = chosen.m_journey.m_rides[1];
+  auto const planned = TimesOf(chosen.m_journey);
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  TEST_EQUAL(TimesOf(chosen.m_journey), planned, ());
+
+  chosen.Set("1", {LateBy(120), LateBy(120)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  TEST_EQUAL(first.m_departureUtc, At(8, 2), ());
+  TEST_EQUAL(first.m_arrivalUtc, At(8, 12), ());
+  TEST_EQUAL(first.m_scheduledDepartureUtc, At(8, 0), ());
+  TEST_EQUAL(first.m_scheduledArrivalUtc, At(8, 10), ());
+  TEST(first.m_realtimeDeparture && first.m_realtimeArrival, ());
+  TEST_EQUAL(second.m_departureUtc, At(8, 15), ());
+  TEST(!second.m_realtimeDeparture && !second.m_realtimeArrival, ());
+  // Two minutes of walk and the margin before the first ride, three minutes of walk after the last one.
+  TEST_EQUAL(chosen.m_journey.m_departureUtc, At(7, 59), ());
+  TEST_EQUAL(chosen.m_journey.m_arrivalUtc, At(8, 28), ());
+
+  chosen.Set("2", {LateBy(0), LateBy(40)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  TEST_EQUAL(second.m_arrivalUtc, At(8, 25, 40), ());
+  TEST(second.m_realtimeDeparture && second.m_realtimeArrival, ());
+  TEST_EQUAL(chosen.m_journey.m_arrivalUtc, At(8, 28, 40), ());
+}
+
+UNIT_TEST(JourneyCheck_MissedConnection)
+{
+  Chosen chosen(TwoRides().Build());
+  // Only the arrival counts, not the departure from the same stop.
+  chosen.Set("1", {LateBy(0), {true, 0, false, false, 300}});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, ());
+  TEST_EQUAL(chosen.m_journey.m_rides[0].m_arrivalUtc, At(8, 15), ());
+
+  chosen.Set("1", {LateBy(0), LateBy(kSpareSec)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  chosen.Set("1", {LateBy(0), LateBy(kSpareSec + 1)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, ());
+
+  // The next ride waits, or is late too.
+  chosen.Set("2", {LateBy(1), LateBy(0)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  // It leaves early.
+  chosen.Set("1", {LateBy(0), LateBy(0)});
+  chosen.Set("2", {LateBy(-kSpareSec - 1), LateBy(0)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, ());
+}
+
+UNIT_TEST(JourneyCheck_Cancelled)
+{
+  Chosen chosen(TwoRides().Build());
+  auto const planned = TimesOf(chosen.m_journey);
+  using Passages = std::vector<RtPassage>;
+  for (std::string const id : {"1", "2"})
+  {
+    for (auto const & passages : {Passages{kSkipped, kSkipped}, Passages{kDeleted, kDeleted},
+                                  Passages{kSkipped, LateBy(60)}, Passages{LateBy(60), kSkipped}})
+    {
+      chosen.Set(id, {LateBy(60), LateBy(60)});
+      TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, (id));
+      TEST_NOT_EQUAL(TimesOf(chosen.m_journey), planned, (id));
+      chosen.Set(id, passages);
+      TEST_EQUAL(chosen.Recheck(), JourneyBreak::Cancelled, (id));
+      TEST_EQUAL(TimesOf(chosen.m_journey), planned, (id));
+    }
+    chosen.Set(id, {{}, {}});
+  }
+
+  // It wins over a missed connection, and the other ride is still refreshed.
+  chosen.Set("1", {LateBy(600), LateBy(600)});
+  chosen.Set("2", {kSkipped, kSkipped});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::Cancelled, ());
+  TEST_EQUAL(chosen.m_journey.m_rides[0].m_departureUtc, At(8, 10), ());
+  TEST_EQUAL(chosen.m_journey.m_departureUtc, At(8, 7), ());
+}
+
+UNIT_TEST(JourneyCheck_StopSkippedOnTheWay)
+{
+  auto b = FourStops();
+  b.AddTrip("1", "", 0, 0,
+            {{kStopA, Sec(8, 0), Sec(8, 0), false},
+             {kStopB, Sec(8, 10), Sec(8, 11), false},
+             {kStopD, Sec(8, 30), Sec(8, 30), false}});
+  auto const tt = b.Build();
+  {
+    Chosen chosen(tt);
+    chosen.Set("1", {LateBy(0), kSkipped, LateBy(-60)});
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+    TEST_EQUAL(chosen.m_journey.m_rides[0].m_arrivalUtc, At(8, 29), ());
+  }
+  {
+    // The feed says nothing about B, but the trip cannot be there before it leaves A.
+    Chosen chosen(tt, kStopA, kStopB);
+    chosen.Set("1", {LateBy(900)});
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+    TEST_EQUAL(chosen.m_journey.m_rides[0].m_arrivalUtc, At(8, 15), ());
+    TEST(chosen.m_journey.m_rides[0].m_realtimeArrival, ());
+  }
+}
+
+UNIT_TEST(JourneyCheck_RealtimeGone)
+{
+  Chosen chosen(TwoRides().Build());
+  auto const planned = TimesOf(chosen.m_journey);
+  FakeRealtimeLookup const empty(chosen.m_tt);
+  for (RealtimeLookup const * gone : std::vector<RealtimeLookup const *>{nullptr, &empty})
+  {
+    chosen.Set("1", {LateBy(300), LateBy(300)});
+    chosen.Set("2", {LateBy(0), LateBy(0)});
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, ());
+    TEST_NOT_EQUAL(TimesOf(chosen.m_journey), planned, ());
+    TEST_EQUAL(RecheckJourney(chosen.m_journey, {{"net", &chosen.m_tt, gone}}, chosen.m_links), JourneyBreak::None, ());
+    TEST_EQUAL(TimesOf(chosen.m_journey), planned, ());
+  }
+}
+
+// The latest arrival of the first ride of |chosen| that still leaves time to change, in seconds after the schedule.
+int32_t LongestDelay(Chosen & chosen)
+{
+  int32_t constexpr kMaxSec = 900;
+  for (int32_t sec = kMaxSec; sec >= -kMaxSec; --sec)
+  {
+    chosen.Set("1", {LateBy(-kMaxSec), LateBy(sec)});
+    if (chosen.Recheck() == JourneyBreak::None)
+      return sec;
+  }
+  return std::numeric_limits<int32_t>::min();
+}
+
+UNIT_TEST(JourneyCheck_ConnectionTime)
+{
+  {
+    Chosen chosen(TwoRides().Build());
+    TEST_EQUAL(LongestDelay(chosen), kSpareSec, ());
+    // The way by the streets, once it is known.
+    chosen.m_journey.m_walks[1].m_sec = 200;
+    TEST_EQUAL(LongestDelay(chosen), 40, ());
+  }
+  {
+    // The published time counts, whatever the walk is.
+    auto b = TwoRides();
+    b.AddTransfer(kStopB, kStopC, 180);
+    Chosen chosen(b.Build());
+    chosen.m_journey.m_walks[1].m_sec = 20;
+    TEST_EQUAL(LongestDelay(chosen), 120, ());
+    // It is for the way between the two stops only.
+    chosen.m_journey.m_walks[1].m_vias = {0};
+    TEST_EQUAL(LongestDelay(chosen), 220, ());
+  }
+  for (bool const isPublished : {false, true})
+  {
+    auto b = FourStops();
+    AddLine1(b);
+    AddRide(b, "2", 1, kStopB, kStopD, Sec(8, 15), Sec(8, 25));
+    if (isPublished)
+      b.AddTransfer(kStopB, kStopB, 200);
+    Chosen chosen(b.Build());
+    TEST_EQUAL(LongestDelay(chosen), isPublished ? 100 : 240, ());
+    chosen.m_journey.m_walks[1].m_vias = {0};
+    chosen.m_journey.m_walks[1].m_sec = 150;
+    TEST_EQUAL(LongestDelay(chosen), 90, ());
+  }
+}
+
+UNIT_TEST(JourneyCheck_ForbiddenSince)
+{
+  for (StopIdx const from : {kStopB, kStopC})
+  {
+    auto const network = [from](bool isForbidden)
+    {
+      auto b = FourStops();
+      AddLine1(b);
+      AddRide(b, "2", 1, from, kStopD, Sec(8, 15), Sec(8, 25));
+      if (isForbidden)
+        b.AddTransfer(kStopB, from, kForbiddenTransfer);
+      return b.Build();
+    };
+    Chosen chosen(network(false));
+    auto const forbidden = network(true);
+    TEST_EQUAL(RecheckJourney(chosen.m_journey, {{"net", &forbidden}}, StopLinks({&forbidden})),
+               JourneyBreak::MissedConnection, (from));
+  }
+}
+
+UNIT_TEST(JourneyCheck_AnotherTimetable)
+{
+  Chosen chosen(TwoRides().Build());
+  chosen.Set("1", {LateBy(60), LateBy(60)});
+  Journey const planned = chosen.m_journey;
+  using Change = std::function<void(JourneyRide &)>;
+  std::vector<Change> const changes{
+      [](JourneyRide & r) { r.m_network = 1; },
+      [](JourneyRide & r) { r.m_pattern = 2; },
+      [](JourneyRide & r) { r.m_tripInPattern = 1; },
+      [](JourneyRide & r) { r.m_alightPos = 2; },
+  };
+  for (size_t i = 0; i < changes.size(); ++i)
+  {
+    for (size_t ride = 0; ride < 2; ++ride)
+    {
+      chosen.m_journey = planned;
+      changes[i](chosen.m_journey.m_rides[ride]);
+      TEST_EQUAL(chosen.Recheck(), JourneyBreak::Cancelled, (i, ride));
+      TEST_EQUAL(TimesOf(chosen.m_journey), TimesOf(planned), (i, ride));
+    }
+  }
+}
+}  // namespace journey_check_tests

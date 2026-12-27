@@ -1,5 +1,6 @@
 #include "testing/testing.hpp"
 
+#include "timetable/journey_check.hpp"
 #include "timetable/journey_planner.hpp"
 #include "timetable/timetable_tests_support/fake_walk_router.hpp"
 #include "timetable/timetable_tests_support/journey_network.hpp"
@@ -103,8 +104,18 @@ struct World
 
     m_walk.m_walkTimesCalls.clear();
     m_walk.m_routeCalls.clear();
-    auto const result = PlanJourneys(request, networks, StopLinks(timetables), m_walk, m_offset, m_cancellable);
+    StopLinks const links(timetables);
+    auto const result = PlanJourneys(request, networks, links, m_walk, m_offset, m_cancellable);
     TestSound(result);
+    std::vector<JourneySource> sources;
+    for (auto const & network : networks)
+      sources.push_back(network.m_source);
+    for (Journey journey : result.m_journeys)
+    {
+      auto const times = TimesOf(journey);
+      TEST_EQUAL(RecheckJourney(journey, sources, links), JourneyBreak::None, ());
+      TEST_EQUAL(TimesOf(journey), times, ());
+    }
     return result;
   }
 

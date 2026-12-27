@@ -128,6 +128,9 @@ public:
   // the trips of |shown|, each with the most precise scope that holds. In feed order; m_networkId is left empty.
   std::vector<BoardAlert> Alerts(std::vector<StopIdx> const & stops, Modes modes, std::vector<BoardTrip> const & shown,
                                  std::string_view lang) const;
+  // The same for |routes| instead of the lines that call at |stops|.
+  std::vector<BoardAlert> AlertsFor(std::vector<StopIdx> const & stops, std::vector<RouteIdx> const & routes,
+                                    std::vector<BoardTrip> const & shown, std::string_view lang) const;
 
   // How many trips were looked for in the feeds, the cached answers left out.
   size_t MatchSearchesForTesting() const { return m_searches; }

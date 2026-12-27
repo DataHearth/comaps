@@ -1,6 +1,7 @@
 #include "timetable/journey_planner.hpp"
 
 #include "timetable/departures.hpp"
+#include "timetable/journey_check.hpp"
 #include "timetable/journey_choice.hpp"
 
 #include "geometry/distance_on_sphere.hpp"
@@ -63,14 +64,6 @@ void Append(JourneyWalk & walk, JourneyWalk const & next)
   walk.m_estimated = walk.m_estimated || next.m_estimated;
   walk.m_path.insert(walk.m_path.end(), next.m_path.begin(), next.m_path.end());
   walk.m_vias.insert(walk.m_vias.end(), next.m_vias.begin(), next.m_vias.end());
-}
-
-void UpdateEnds(Journey & journey)
-{
-  if (journey.m_rides.empty())
-    return;
-  journey.m_departureUtc = journey.m_rides.front().m_departureUtc - kBoardingMarginSec - journey.m_walks.front().m_sec;
-  journey.m_arrivalUtc = journey.m_rides.back().m_arrivalUtc + journey.m_walks.back().m_sec;
 }
 
 Journey Join(Journey first, Journey const & second)
@@ -558,35 +551,10 @@ private:
     return *std::ranges::lower_bound(m_links.From(from), to, {}, &StopLink::m_to);
   }
 
-  // From getting off ride |i| - 1 to being able to board ride |i|. nullopt: the operator forbids it.
-  std::optional<uint32_t> ConnectionSec(Journey const & journey, size_t i) const
-  {
-    JourneyWalk const & walk = journey.m_walks[i];
-    if (walk.m_vias.empty())
-    {
-      StopRef const from = AlightStop(journey.m_rides[i - 1]), to = BoardStop(journey.m_rides[i]);
-      if (from == to)
-        return m_links.SameStopSec(from);
-      StopLink const & link = LinkBetween(from, to);
-      if (link.m_isPublished)
-        return link.m_connectionSec;
-    }
-    return walk.m_sec + kBoardingMarginSec;
-  }
-
-  // What is left between two rides once ready to board. Negative: the connection is missed.
-  std::optional<int64_t> SpareSec(Journey const & journey, size_t i) const
-  {
-    auto const connectionSec = ConnectionSec(journey, i);
-    if (!connectionSec)
-      return {};
-    return journey.m_rides[i].m_departureUtc - journey.m_rides[i - 1].m_arrivalUtc - *connectionSec;
-  }
-
   bool HasLongWait(Journey const & journey) const
   {
     for (size_t i = 1; i < journey.m_rides.size(); ++i)
-      if (SpareSec(journey, i).value_or(0) > kLongWaitSec)
+      if (SpareSec(journey, i, m_sources, m_links).value_or(0) > kLongWaitSec)
         return true;
     return false;
   }
@@ -594,7 +562,7 @@ private:
   bool IsPossible(Journey const & journey) const
   {
     for (size_t i = 1; i < journey.m_rides.size(); ++i)
-      if (SpareSec(journey, i).value_or(-1) < 0)
+      if (SpareSec(journey, i, m_sources, m_links).value_or(-1) < 0)
         return false;
     return IsArriveBy() ? journey.m_arrivalUtc <= m_time.m_utc : journey.m_departureUtc >= m_time.m_utc;
   }
