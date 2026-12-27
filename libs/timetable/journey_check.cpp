@@ -16,7 +16,7 @@ bool IsIn(std::vector<JourneySource> const & sources, JourneyRide const & ride)
     return false;
   Timetable const & tt = *sources[ride.m_network].m_timetable;
   return ride.m_pattern < tt.PatternCount() && ride.m_tripInPattern < tt.TripsOf(ride.m_pattern).size() &&
-         ride.m_alightPos < tt.Pattern(ride.m_pattern).size();
+         ride.m_boardPos < ride.m_alightPos && ride.m_alightPos < tt.Pattern(ride.m_pattern).size();
 }
 
 // False when |ride| cannot be taken any more.
@@ -27,19 +27,21 @@ bool Refresh(JourneyRide & ride, JourneySource const & source)
   TripTimes times;
   bool const isRunning =
       AddTripTimes(tt, source.m_realtime, ride.m_serviceDate, trip, ride.m_tripInPattern, times).has_value();
-  if (!isRunning || times.m_skipped[ride.m_boardPos] || times.m_skipped[ride.m_alightPos])
-  {
-    ride.m_departureUtc = ride.m_scheduledDepartureUtc;
-    ride.m_arrivalUtc = ride.m_scheduledArrivalUtc;
-    ride.m_realtimeDeparture = ride.m_realtimeArrival = false;
-    return false;
-  }
+  bool const canBoard = isRunning && !times.m_skipped[ride.m_boardPos];
+  bool const canAlight = isRunning && !times.m_skipped[ride.m_alightPos];
 
   int64_t const dayStartUtc = ride.m_scheduledDepartureUtc - tt.DepartureSec(trip, ride.m_boardPos);
-  ride.m_departureUtc = dayStartUtc + times.m_departures[ride.m_boardPos];
-  ride.m_arrivalUtc = dayStartUtc + times.m_arrivals[ride.m_alightPos];
+  ride.m_departureUtc = canBoard ? dayStartUtc + times.m_departures[ride.m_boardPos] : ride.m_scheduledDepartureUtc;
+  ride.m_arrivalUtc = canAlight ? dayStartUtc + times.m_arrivals[ride.m_alightPos] : ride.m_scheduledArrivalUtc;
   MarkEstimates(ride, source.m_realtime);
-  return true;
+  ride.m_realtimeDeparture = ride.m_realtimeDeparture && canBoard;
+  ride.m_realtimeArrival = ride.m_realtimeArrival && canAlight;
+  return canBoard && canAlight;
+}
+
+StopRef StopAt(JourneyRide const & ride, uint32_t pos, std::vector<JourneySource> const & sources)
+{
+  return {ride.m_network, sources[ride.m_network].m_timetable->Pattern(ride.m_pattern)[pos].m_stop};
 }
 
 // From getting off ride |i| - 1 to being able to board ride |i|. nullopt: the operator forbids it.
@@ -49,16 +51,11 @@ std::optional<uint32_t> ConnectionSec(Journey const & journey, size_t i, std::ve
   JourneyWalk const & walk = journey.m_walks[i];
   if (walk.m_vias.empty())
   {
-    auto const stopAt = [&](JourneyRide const & ride, uint32_t pos)
-    { return StopRef{ride.m_network, sources[ride.m_network].m_timetable->Pattern(ride.m_pattern)[pos].m_stop}; };
-    JourneyRide const & previous = journey.m_rides[i - 1];
-    JourneyRide const & next = journey.m_rides[i];
-    StopRef const from = stopAt(previous, previous.m_alightPos), to = stopAt(next, next.m_boardPos);
+    StopRef const from = AlightStop(journey.m_rides[i - 1], sources), to = BoardStop(journey.m_rides[i], sources);
     if (from == to)
       return links.SameStopSec(from);
-    auto const linksFrom = links.From(from);
-    auto const link = std::ranges::lower_bound(linksFrom, to, {}, &StopLink::m_to);
-    if (link == linksFrom.end() || link->m_to != to)
+    StopLink const * link = links.Between(from, to);
+    if (!link)
       return {};
     if (link->m_isPublished)
       return link->m_connectionSec;
@@ -95,6 +92,16 @@ JourneyBreak RecheckJourney(Journey & journey, std::vector<JourneySource> const 
     if (SpareSec(journey, i, sources, links).value_or(-1) < 0)
       return JourneyBreak::MissedConnection;
   return JourneyBreak::None;
+}
+
+StopRef BoardStop(JourneyRide const & ride, std::vector<JourneySource> const & sources)
+{
+  return StopAt(ride, ride.m_boardPos, sources);
+}
+
+StopRef AlightStop(JourneyRide const & ride, std::vector<JourneySource> const & sources)
+{
+  return StopAt(ride, ride.m_alightPos, sources);
 }
 
 std::optional<int64_t> SpareSec(Journey const & journey, size_t i, std::vector<JourneySource> const & sources,

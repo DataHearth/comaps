@@ -22,10 +22,14 @@ enum class JourneyBreak : uint8_t
 std::string DebugPrint(JourneyBreak journeyBreak);
 
 // Refreshes the times and marks of |journey|, and says whether it still holds. Cancelled wins over MissedConnection.
-// The times are those that JourneySearch would give with the same |sources|. A ride that does not run, or not from or
-// to its stops, goes back to its scheduled times. |links| is built on the timetables of |sources|, in the same order.
-// A journey that names a trip or a stop they do not have is Cancelled and left as it is.
+// The times are those that JourneySearch would give with the same |sources|. Where a ride does not call any more, its
+// departure or its arrival goes back to the scheduled time, and both do when it does not run at all. |links| is built
+// on the timetables of |sources|, in the same order. A journey that names a trip or a stop they do not have is
+// Cancelled and left as it is.
 JourneyBreak RecheckJourney(Journey & journey, std::vector<JourneySource> const & sources, StopLinks const & links);
+
+StopRef BoardStop(JourneyRide const & ride, std::vector<JourneySource> const & sources);
+StopRef AlightStop(JourneyRide const & ride, std::vector<JourneySource> const & sources);
 
 // What is left between the rides |i| - 1 and |i| once ready to board. Negative: the connection is missed. nullopt: the
 // operator forbids it.

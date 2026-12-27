@@ -31,6 +31,29 @@ UNIT_TEST(StopLinks_EstimatesTheWalk)
   TEST(links.From({0, kStopA}).empty(), ());
 }
 
+UNIT_TEST(StopLinks_Between)
+{
+  auto first = FourStops();
+  AddLine1(first);
+  AddLine2(first);
+  auto second = FourStops();
+  AddLine2(second);
+  auto const tt1 = first.Build(), tt2 = second.Build();
+  StopLinks const links({&tt1, &tt2});
+
+  StopRef const from{0, kStopB};
+  TEST_EQUAL(links.From(from).size(), 2, ());
+  for (StopRef const to : {StopRef{0, kStopC}, StopRef{1, kStopC}})
+  {
+    auto const * link = links.Between(from, to);
+    TEST(link && link->m_to == to, (to.m_network));
+  }
+  // Out of reach before, between and after those, and the stop itself.
+  for (StopRef const to : {StopRef{0, kStopA}, StopRef{0, kStopB}, StopRef{0, kStopD}, StopRef{1, kStopD}})
+    TEST(!links.Between(from, to), (to.m_network, to.m_stop));
+  TEST(!links.Between({0, kStopA}, from), ());
+}
+
 UNIT_TEST(StopLinks_TenMinutesAtMost)
 {
   // 641 m as the crow flies take ten minutes.

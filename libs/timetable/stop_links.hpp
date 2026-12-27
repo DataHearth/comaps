@@ -46,6 +46,8 @@ public:
 
   // The other stops within reach, without |stop| itself. Sorted by m_to.
   std::span<StopLink const> From(StopRef stop) const;
+  // nullptr when |to| is not one of From(from).
+  StopLink const * Between(StopRef from, StopRef to) const;
   // From getting off to being able to board at the same stop. nullopt: the operator forbids it.
   std::optional<uint32_t> SameStopSec(StopRef stop) const;
   // Of all links.

@@ -133,8 +133,7 @@ UNIT_TEST(JourneyCheck_Cancelled)
   using Passages = std::vector<RtPassage>;
   for (std::string const id : {"1", "2"})
   {
-    for (auto const & passages : {Passages{kSkipped, kSkipped}, Passages{kDeleted, kDeleted},
-                                  Passages{kSkipped, LateBy(60)}, Passages{LateBy(60), kSkipped}})
+    for (auto const & passages : {Passages{kSkipped, kSkipped}, Passages{kDeleted, kDeleted}})
     {
       chosen.Set(id, {LateBy(60), LateBy(60)});
       TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, (id));
@@ -152,6 +151,37 @@ UNIT_TEST(JourneyCheck_Cancelled)
   TEST_EQUAL(chosen.Recheck(), JourneyBreak::Cancelled, ());
   TEST_EQUAL(chosen.m_journey.m_rides[0].m_departureUtc, At(8, 10), ());
   TEST_EQUAL(chosen.m_journey.m_departureUtc, At(8, 7), ());
+}
+
+// The trip runs late, but no longer calls at one of the two stops.
+UNIT_TEST(JourneyCheck_OneEndSkipped)
+{
+  for (size_t const i : {0, 1})
+  {
+    Chosen chosen(TwoRides().Build());
+    JourneyRide const & ride = chosen.m_journey.m_rides[i];
+    std::string const id = i == 0 ? "1" : "2";
+
+    chosen.Set(id, {LateBy(60), LateBy(90)});
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, (i));
+    chosen.Set(id, {kSkipped, LateBy(90)});
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::Cancelled, (i));
+    TEST_EQUAL(ride.m_departureUtc, ride.m_scheduledDepartureUtc, (i));
+    TEST_EQUAL(ride.m_arrivalUtc, ride.m_scheduledArrivalUtc + 90, (i));
+    TEST(!ride.m_realtimeDeparture && ride.m_realtimeArrival, (i));
+
+    chosen.Set(id, {LateBy(60), kSkipped});
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::Cancelled, (i));
+    TEST_EQUAL(ride.m_departureUtc, ride.m_scheduledDepartureUtc + 60, (i));
+    TEST_EQUAL(ride.m_arrivalUtc, ride.m_scheduledArrivalUtc, (i));
+    TEST(ride.m_realtimeDeparture && !ride.m_realtimeArrival, (i));
+
+    // The feed says nothing about the other end.
+    chosen.Set(id, {{}, kSkipped});
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::Cancelled, (i));
+    TEST_EQUAL(ride.m_departureUtc, ride.m_scheduledDepartureUtc, (i));
+    TEST(!ride.m_realtimeDeparture && !ride.m_realtimeArrival, (i));
+  }
 }
 
 UNIT_TEST(JourneyCheck_StopSkippedOnTheWay)
@@ -269,10 +299,9 @@ UNIT_TEST(JourneyCheck_AnotherTimetable)
   Journey const planned = chosen.m_journey;
   using Change = std::function<void(JourneyRide &)>;
   std::vector<Change> const changes{
-      [](JourneyRide & r) { r.m_network = 1; },
-      [](JourneyRide & r) { r.m_pattern = 2; },
-      [](JourneyRide & r) { r.m_tripInPattern = 1; },
-      [](JourneyRide & r) { r.m_alightPos = 2; },
+      [](JourneyRide & r) { r.m_network = 1; },       [](JourneyRide & r) { r.m_pattern = 2; },
+      [](JourneyRide & r) { r.m_tripInPattern = 1; }, [](JourneyRide & r) { r.m_alightPos = 2; },
+      [](JourneyRide & r) { r.m_boardPos = 1; },      [](JourneyRide & r) { std::swap(r.m_boardPos, r.m_alightPos); },
   };
   for (size_t i = 0; i < changes.size(); ++i)
   {

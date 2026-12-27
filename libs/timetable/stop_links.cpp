@@ -129,6 +129,13 @@ std::span<StopLink const> StopLinks::From(StopRef stop) const
   return std::span(m_links).subspan(m_linkBegin[i], m_linkBegin[i + 1] - m_linkBegin[i]);
 }
 
+StopLink const * StopLinks::Between(StopRef from, StopRef to) const
+{
+  auto const links = From(from);
+  auto const it = std::ranges::lower_bound(links, to, {}, &StopLink::m_to);
+  return it != links.end() && it->m_to == to ? &*it : nullptr;
+}
+
 std::optional<uint32_t> StopLinks::SameStopSec(StopRef stop) const
 {
   uint32_t const sec = m_sameStopSec[IndexOf(stop)];

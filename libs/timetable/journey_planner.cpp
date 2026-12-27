@@ -569,21 +569,9 @@ private:
     return whole;
   }
 
-  StopRef BoardStop(JourneyRide const & ride) const { return StopAt(ride, ride.m_boardPos); }
-  StopRef AlightStop(JourneyRide const & ride) const { return StopAt(ride, ride.m_alightPos); }
-  StopRef StopAt(JourneyRide const & ride, uint32_t pos) const
-  {
-    return {ride.m_network, m_sources[ride.m_network].m_timetable->Pattern(ride.m_pattern)[pos].m_stop};
-  }
   ms::LatLon const & PositionOf(StopRef stop) const
   {
     return m_networks[stop.m_network].m_source.m_timetable->StopPos(stop.m_stop);
-  }
-
-  // Of two stops between which the search has found a transfer.
-  StopLink const & LinkBetween(StopRef from, StopRef to) const
-  {
-    return *std::ranges::lower_bound(m_links.From(from), to, {}, &StopLink::m_to);
   }
 
   bool HasLongWait(Journey const & journey) const
@@ -620,7 +608,8 @@ private:
     auto const & vias = journey.m_walks[i].m_vias;
     bool const isFirst = i == 0, isLast = i == journey.m_rides.size();
     if (!isFirst && !isLast && vias.empty())
-      return VerifiedTransfer(AlightStop(journey.m_rides[i - 1]), BoardStop(journey.m_rides[i]), isWithinLimits);
+      return VerifiedTransfer(AlightStop(journey.m_rides[i - 1], m_sources), BoardStop(journey.m_rides[i], m_sources),
+                              isWithinLimits);
 
     // In m_points. Intermediate point 0 is the second one.
     size_t const lastPoint = m_points.size() - 1;
@@ -628,11 +617,11 @@ private:
     size_t const to = isLast ? lastPoint : (vias.empty() ? 0 : vias.back() + 1);
     auto walk = NoWalk();
     if (!isFirst)
-      Append(walk, VerifiedEnd(m_egress[from - 1], AlightStop(journey.m_rides[i - 1]), isWithinLimits));
+      Append(walk, VerifiedEnd(m_egress[from - 1], AlightStop(journey.m_rides[i - 1], m_sources), isWithinLimits));
     for (size_t leg = from; leg < to; ++leg)
       Append(walk, *m_legsOnFoot[leg]);
     if (!isLast)
-      Append(walk, VerifiedEnd(m_access[to], BoardStop(journey.m_rides[i]), isWithinLimits));
+      Append(walk, VerifiedEnd(m_access[to], BoardStop(journey.m_rides[i], m_sources), isWithinLimits));
     walk.m_vias = vias;
     return walk;
   }
@@ -641,7 +630,8 @@ private:
   {
     if (from == to)
       return NoWalk();
-    StopLink const & link = LinkBetween(from, to);
+    // The search has found the transfer among the links.
+    StopLink const & link = *m_links.Between(from, to);
     auto walk = RealWalk(PositionOf(from), PositionOf(to), link.m_walkSec);
     if (link.m_isPublished)
     {
