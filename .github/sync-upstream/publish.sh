@@ -46,5 +46,10 @@ else
 fi
 
 # What this token pushes starts no workflow by itself, except when asked for by name.
-gh workflow run linux-check.yaml --ref "$SYNC_BRANCH"
-gh workflow run android-check.yaml --ref "$SYNC_BRANCH"
+# Each one then replaces its pending status with its result.
+start_check() {
+  gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$merge" --raw-field state=pending --raw-field context="$1"
+  gh workflow run "$2" --ref "$SYNC_BRANCH"
+}
+start_check "Linux Check" linux-check.yaml
+start_check "Android Check" android-check.yaml

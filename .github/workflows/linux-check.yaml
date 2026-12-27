@@ -81,3 +81,21 @@ jobs:
           # Same list as .forgejo/workflows/linux-check.yaml, which gives the reasons.
           EXCLUDE: "generator_integration_tests|opening_hours_integration_tests|opening_hours_supported_features_tests|routing_benchmarks|routing_integration_tests|routing_quality_tests|search_quality_tests|storage_integration_tests|shaders_tests|world_feed_integration_tests|routing_consistency|search_integration_tests|style_tests|platform_tests|osm_auth_tests|storage_tests"
         run: ./tools/unix/run_tests.sh -b ../omim-build-debug -e "$EXCLUDE" -s full
+
+  # GitHub does not show on the pull request a run that sync-upstream.yaml starts, but it shows the commit's statuses.
+  report:
+    name: Report to the pull request
+    needs: linux-check
+    if: ${{ always() && startsWith(github.ref_name, 'sync/') }}
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Set the status of the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.linux-check.result == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            --raw-field state="$STATE" --raw-field context="$GITHUB_WORKFLOW" \
+            --raw-field target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
