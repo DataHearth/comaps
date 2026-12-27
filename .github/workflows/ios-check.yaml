@@ -67,11 +67,17 @@ jobs:
         shell: bash
         run: ./configure.sh
 
+      # Clang refuses the modules of the cache when a new image has touched the files of Xcode.
+      - name: Get the version of the runner image
+        id: image
+        shell: bash
+        run: echo "version=$ImageVersion" >> "$GITHUB_OUTPUT"
+
       - name: Configure Xcode cache
         uses: irgaly/xcode-cache@v1
         with:
-          key: xcode-cache-deriveddata-${{ github.workflow }}-${{ matrix.buildType }}-${{ github.sha }}
-          restore-keys: xcode-cache-deriveddata-${{ github.workflow }}-${{ matrix.buildType }}
+          key: xcode-cache-deriveddata-${{ github.workflow }}-${{ matrix.buildType }}-${{ steps.image.outputs.version }}-${{ github.sha }}
+          restore-keys: xcode-cache-deriveddata-${{ github.workflow }}-${{ matrix.buildType }}-${{ steps.image.outputs.version }}-
 
       - name: Build and Run Tests (Debug)
         if: matrix.buildType == 'Debug'
