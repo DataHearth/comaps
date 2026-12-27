@@ -3,13 +3,11 @@ package app.organicmaps.widget.placepage.sections;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
-import android.text.TextUtils;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.StrikethroughSpan;
@@ -22,7 +20,6 @@ import androidx.annotation.ColorInt;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.StringRes;
-import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
@@ -36,8 +33,8 @@ import app.organicmaps.sdk.transit.TransitNetworks;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.settings.SettingsActivity;
 import app.organicmaps.settings.TransitNetworksAdapter;
-import app.organicmaps.util.ThemeUtils;
 import app.organicmaps.util.UiUtils;
+import app.organicmaps.widget.TransitStyle;
 import app.organicmaps.widget.placepage.PlacePageViewModel;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textview.MaterialTextView;
@@ -57,10 +54,7 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
   private static final long REFRESHING_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(15);
   private static final long SPIN_DURATION_MS = 900;
   private static final int SPIN_LEVELS = 10000;
-  private static final float ROUTE_CORNER_RADIUS_DP = 4;
-  private static final float ROUTE_COLUMN_MAX_DP = 96;
   private static final int ALERTS_FOLDED = 3;
-  private static final String REALTIME_MARK = "\u25CF ";
 
   static final int UPDATE_IDLE = 0;
   static final int UPDATE_WORKING = 1;
@@ -228,15 +222,14 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
     // The "no more today" message already says that every row is tomorrow's.
     final String tomorrow =
         board.status == StopBoard.STATUS_NO_MORE_TODAY ? "" : getString(R.string.transit_departures_tomorrow);
-    final int realtimeColor = ThemeUtils.getColor(requireContext(), androidx.appcompat.R.attr.colorPrimary);
+    final int realtimeColor = TransitStyle.realtimeColor(requireContext());
     final List<MaterialTextView> routes = new ArrayList<>(board.rows.length);
     for (StopBoard.Row row : board.rows)
     {
       final View item = inflater.inflate(R.layout.item_transit_departure_row, mRows, false);
       final MaterialTextView route = item.findViewById(R.id.transit_route);
-      route.setText(row.shortName().isEmpty() ? row.longName() : row.shortName());
-      route.setTextColor(routeTextColor(row.color(), row.textColor()));
-      route.setBackground(routeBackground(row.color()));
+      TransitStyle.showRoute(route, row.shortName().isEmpty() ? row.longName() : row.shortName(), row.color(),
+                             row.textColor());
       routes.add(route);
       final MaterialTextView headsign = item.findViewById(R.id.transit_headsign);
       headsign.setText(row.headsign());
@@ -315,7 +308,7 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
   // squeezing the headsigns.
   private void alignRouteColumn(@NonNull List<MaterialTextView> routes)
   {
-    final int maxWidth = Math.round(ROUTE_COLUMN_MAX_DP * getResources().getDisplayMetrics().density);
+    final int maxWidth = TransitStyle.maxRouteWidth(getResources());
     int width = 0;
     for (MaterialTextView route : routes)
     {
@@ -335,7 +328,8 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
     {
       if (piece.realtime())
       {
-        text.append(REALTIME_MARK, new ForegroundColorSpan(realtimeColor), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.append(TransitStyle.REALTIME_MARK + " ", new ForegroundColorSpan(realtimeColor),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         break;
       }
     }
@@ -449,24 +443,5 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
     final java.text.DateFormat format = DateFormat.getMediumDateFormat(requireContext());
     format.setTimeZone(TimeZone.getTimeZone("UTC"));
     return format.format(TimeUnit.DAYS.toMillis(days));
-  }
-
-  @NonNull
-  private GradientDrawable routeBackground(@ColorInt int color)
-  {
-    final GradientDrawable background = new GradientDrawable();
-    background.setColor(color);
-    background.setCornerRadius(ROUTE_CORNER_RADIUS_DP * getResources().getDisplayMetrics().density);
-    return background;
-  }
-
-  @ColorInt
-  private static int routeTextColor(@ColorInt int color, @ColorInt int textColor)
-  {
-    if (color != textColor)
-      return textColor;
-    return ColorUtils.calculateContrast(Color.WHITE, color) >= ColorUtils.calculateContrast(Color.BLACK, color)
-      ? Color.WHITE
-      : Color.BLACK;
   }
 }

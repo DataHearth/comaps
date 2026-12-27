@@ -9,7 +9,7 @@ import java.util.concurrent.TimeUnit;
 
 /// Departures of a place page transit row: "2 min (+1)", "9 min", "14:05"; "Tomorrow 06:12". The row shows the first
 /// as the next departure and the others after it.
-final class DepartureTimesFormatter
+public final class DepartureTimesFormatter
 {
   private static final long MINUTES_UNTIL_SEC = TimeUnit.HOURS.toSeconds(1);
   private static final char MINUS = '\u2212';
@@ -71,8 +71,9 @@ final class DepartureTimesFormatter
     return !nextDay && shownTimeUtc(departure) - nowUtcSec < MINUTES_UNTIL_SEC;
   }
 
+  /// " (+2)" or " (−2)" minutes from the schedule; nothing under half a minute.
   @NonNull
-  private static String deviation(long deviationSec)
+  public static String deviation(long deviationSec)
   {
     final long minutes = Math.round(deviationSec / 60.0);
     if (minutes == 0)

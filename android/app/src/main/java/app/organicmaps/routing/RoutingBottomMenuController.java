@@ -80,6 +80,8 @@ final class RoutingBottomMenuController implements View.OnClickListener
   @NonNull
   private final View mActionFrame;
   @NonNull
+  private final JourneysPanelController mJourneys;
+  @NonNull
   private final MaterialTextView mActionMessage;
   @NonNull
   private final View mActionButton;
@@ -93,7 +95,8 @@ final class RoutingBottomMenuController implements View.OnClickListener
 
   @NonNull
   static RoutingBottomMenuController newInstance(@NonNull Activity activity, @NonNull View frame,
-                                                 @NonNull RoutingBottomMenuListener listener)
+                                                 @NonNull RoutingBottomMenuListener listener,
+                                                 @NonNull Runnable onJourneysTurn)
   {
     View altitudeChartFrame = getViewById(activity, frame, R.id.altitude_chart_panel);
     View timeElevationLine = getViewById(activity, frame, R.id.time_elevation_line);
@@ -106,10 +109,12 @@ final class RoutingBottomMenuController implements View.OnClickListener
     MaterialTextView altitudeDifference = (MaterialTextView) getViewById(activity, frame, R.id.altitude_difference);
     MaterialTextView arrival = (MaterialTextView) getViewById(activity, frame, R.id.arrival);
     View actionFrame = getViewById(activity, frame, R.id.routing_action_frame);
+    JourneysPanelController journeys =
+        new JourneysPanelController(getViewById(activity, frame, R.id.journeys_panel), onJourneysTurn);
 
     return new RoutingBottomMenuController(activity, altitudeChartFrame, timeElevationLine, transitFrame, error, start,
                                            altitudeChart, time, altitudeDifference, timeVehicle, arrival, actionFrame,
-                                           listener);
+                                           journeys, listener);
   }
 
   @NonNull
@@ -125,7 +130,8 @@ final class RoutingBottomMenuController implements View.OnClickListener
                                       @NonNull ShapeableImageView altitudeChart, @NonNull MaterialTextView time,
                                       @NonNull MaterialTextView altitudeDifference,
                                       @NonNull MaterialTextView timeVehicle, @Nullable MaterialTextView arrival,
-                                      @NonNull View actionFrame, @Nullable RoutingBottomMenuListener listener)
+                                      @NonNull View actionFrame, @NonNull JourneysPanelController journeys,
+                                      @Nullable RoutingBottomMenuListener listener)
   {
     mContext = context;
     mAltitudeChartFrame = altitudeChartFrame;
@@ -139,6 +145,7 @@ final class RoutingBottomMenuController implements View.OnClickListener
     mTimeVehicle = timeVehicle;
     mArrival = arrival;
     mActionFrame = actionFrame;
+    mJourneys = journeys;
     mActionMessage = actionFrame.findViewById(R.id.tv__message);
     mActionButton = actionFrame.findViewById(R.id.btn__my_position_use);
     mActionButton.setOnClickListener(this);
@@ -161,6 +168,31 @@ final class RoutingBottomMenuController implements View.OnClickListener
 
     MaterialButton saveButton = altitudeChartFrame.findViewById(R.id.btn__save);
     saveButton.setOnClickListener(this);
+  }
+
+  void onStart()
+  {
+    mJourneys.onStart();
+  }
+
+  void onStop()
+  {
+    mJourneys.onStop();
+  }
+
+  /// False when there are none to show, nor a word on them.
+  boolean showJourneys()
+  {
+    if (!mJourneys.refresh())
+      return false;
+    UiUtils.hide(mError, mAltitudeChartFrame, mActionFrame, mTransitFrame);
+    showStartButton(false);
+    return true;
+  }
+
+  void showNoJourney()
+  {
+    showError(mContext.getString(R.string.transit_journey_none));
   }
 
   void showAltitudeChartAndRoutingDetails()

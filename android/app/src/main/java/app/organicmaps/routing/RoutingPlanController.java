@@ -103,7 +103,8 @@ public class RoutingPlanController extends ToolbarController
     mProgressRuler = progressFrame.findViewById(R.id.progress_ruler);
     //    mProgressTaxi = (WheelProgressView) progressFrame.findViewById(R.id.progress_taxi);
 
-    mRoutingBottomMenuController = RoutingBottomMenuController.newInstance(requireActivity(), mFrame, listener);
+    mRoutingBottomMenuController =
+        RoutingBottomMenuController.newInstance(requireActivity(), mFrame, listener, this::onJourneysTurn);
 
     mRoutingOptionsBanner = mFrame.findViewById(R.id.routing_options_banner);
     View btn = mFrame.findViewById(R.id.routing_options_btn);
@@ -182,6 +183,16 @@ public class RoutingPlanController extends ToolbarController
     RoutingController.get().cancel();
   }
 
+  public void onStart()
+  {
+    mRoutingBottomMenuController.onStart();
+  }
+
+  public void onStop()
+  {
+    mRoutingBottomMenuController.onStop();
+  }
+
   boolean checkFrameHeight()
   {
     if (mFrameHeight > 0)
@@ -191,6 +202,13 @@ public class RoutingPlanController extends ToolbarController
     return (mFrameHeight > 0);
   }
 
+  private void onJourneysTurn()
+  {
+    // In another mode a route is about to be built.
+    if (isTransitType())
+      updateProgressLabels();
+  }
+
   private void updateProgressLabels()
   {
     if (mIsPreviewingTurn)
@@ -198,6 +216,9 @@ public class RoutingPlanController extends ToolbarController
       mRoutingBottomMenuController.hideAltitudeChartAndRoutingDetails();
       return;
     }
+
+    if (mRoutingBottomMenuController.showJourneys())
+      return;
 
     RoutingController.BuildState buildState = RoutingController.get().getBuildState();
 
@@ -212,7 +233,12 @@ public class RoutingPlanController extends ToolbarController
     if (isTransitType())
     {
       TransitRouteInfo info = RoutingController.get().getCachedTransitInfo();
-      if (info != null)
+      if (info == null)
+        return;
+      // The timetables that gave the journeys are gone, and there is no route without them, or not yet.
+      if (info.getTransitSteps().isEmpty())
+        mRoutingBottomMenuController.showNoJourney();
+      else
         mRoutingBottomMenuController.showTransitInfo(info);
       return;
     }

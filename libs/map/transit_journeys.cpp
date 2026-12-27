@@ -263,7 +263,7 @@ void TransitJourneys::SetTime(std::optional<JourneyTime> time)
 void TransitJourneys::ShowNext()
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
-  if (!m_answered || m_result.m_journeys.empty())
+  if (!m_view.m_hasNext)
     return;
   auto const arrivalOf = [](Shown const & shown) { return shown.m_journey.m_arrivalUtc; };
   auto const departureOf = [](Shown const & shown) { return shown.m_journey.m_departureUtc; };
@@ -509,6 +509,7 @@ void TransitJourneys::Publish()
     view.m_found = m_result.m_status;
     view.m_journeys = m_result.m_journeys;
     view.m_walkOnly = m_result.m_walkOnly;
+    view.m_hasNext = !m_result.m_journeys.empty();
     view.m_expired = m_result.m_expired;
     view.m_networks = m_answered->m_networks;
     if (view.m_found == Status::MissingMaps)

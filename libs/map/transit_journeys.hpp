@@ -79,6 +79,8 @@ public:
     std::vector<Shown> m_journeys;
     size_t m_selected = 0;
     std::optional<timetable::WalkRouter::Path> m_walkOnly;
+    // Whether ShowNext() has something to start from. Not told by m_journeys, which may hold the selected one alone.
+    bool m_hasNext = false;
     std::vector<timetable::ExpiredNetwork> m_expired;
     // When m_found says so.
     std::vector<std::string> m_missingMaps;

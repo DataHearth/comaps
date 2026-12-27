@@ -2,6 +2,7 @@
 
 #include "app/organicmaps/sdk/Framework.hpp"
 #include "app/organicmaps/sdk/core/jni_helper.hpp"
+#include "app/organicmaps/sdk/transit/JavaTransitText.hpp"
 #include "app/organicmaps/sdk/transit/JavaUtcOffset.hpp"
 
 #include "map/transit_networks_manager.hpp"
@@ -41,11 +42,8 @@ jobject ToJavaRow(JNIEnv * env, timetable::BoardRow const & row)
   jni::TScopedLocalRef const headsign(env, jni::ToJavaString(env, row.m_headsign));
   jni::TScopedLocalObjectArrayRef const departures(
       env, jni::ToJavaArray(env, departureClazz, row.m_departures, ToJavaDeparture));
-  // Route colors are RGB; Android colors carry an alpha byte.
-  constexpr uint32_t kOpaque = 0xFF000000;
-  return env->NewObject(clazz, ctor, networkId.get(), shortName.get(), longName.get(),
-                        static_cast<jint>(kOpaque | row.m_route.m_color),
-                        static_cast<jint>(kOpaque | row.m_route.m_textColor), headsign.get(), departures.get(),
+  return env->NewObject(clazz, ctor, networkId.get(), shortName.get(), longName.get(), ToJavaColor(row.m_route.m_color),
+                        ToJavaColor(row.m_route.m_textColor), headsign.get(), departures.get(),
                         static_cast<jboolean>(row.m_nextDay));
 }
 

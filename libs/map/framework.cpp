@@ -107,7 +107,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <ctime>
 #include <functional>
 
 using namespace location;
@@ -144,7 +143,6 @@ std::string_view constexpr kFontScaleFactor = "FontScaleFactor";
 std::string_view constexpr kPreferredGraphicsAPI = "PreferredGraphicsAPI";
 std::string_view constexpr kShowDebugInfo = "DebugInfo";
 std::string_view constexpr kScreenViewport = "ScreenClipRect";
-std::string_view constexpr kTransitJourneysPreview = "TransitJourneysPreview";
 
 // Old (pre-modes) settings keys, kept for backward-compatible fallback reads.
 std::string_view constexpr kOldTrafficEnabledKey = "TrafficEnabled";
@@ -199,14 +197,6 @@ void RunLaterOnGui(uint32_t delaySec, std::function<void()> task)
 {
   GetPlatform().RunDelayedTask(Platform::Thread::Background, std::chrono::seconds(delaySec),
                                [task = std::move(task)] { GetPlatform().RunTask(Platform::Thread::Gui, task); });
-}
-
-int32_t DeviceUtcOffset(std::string const & /* timezone */, int64_t utcSec)
-{
-  time_t const time = utcSec;
-  std::tm local;
-  localtime_r(&time, &local);
-  return static_cast<int32_t>(local.tm_gmtoff);
 }
 
 TransitRealtime::Env TransitRealtimeEnv()
@@ -411,8 +401,6 @@ Framework::Framework(FrameworkParams const & params, bool loadMaps)
                      m_routingManager.RoutingSession())
   , m_transitNetworks(GetPlatform().WritableDir() + "timetables/", ReadTransitNetworkDirectory(), m_transitFetcher,
                       [this] { return LocalMapNames(m_storage); }, m_transitRealtimeFetcher, TransitRealtimeEnv())
-  , m_utcOffset(&DeviceUtcOffset)
-  , m_transitJourneys(m_transitNetworks, TransitJourneysEnv())
   , m_lastReportedCountry(kInvalidCountryId)
   , m_popularityLoader(m_featuresFetcher.GetDataSource(), POPULARITY_RANKS_FILE_TAG)
   , m_reviewsLoader(std::make_unique<reviews::Loader>(m_featuresFetcher.GetDataSource()))
@@ -470,11 +458,6 @@ Framework::Framework(FrameworkParams const & params, bool loadMaps)
   m_searchMarks.SetBookmarkManager(m_bmManager.get());
 
   m_routingManager.SetTransitManager(&m_transitManager);
-
-  // Hidden, as long as the user interface does not show the journeys.
-  bool areJourneysEnabled = false;
-  if (settings::Get(kTransitJourneysPreview, areJourneysEnabled) && areJourneysEnabled)
-    m_routingManager.SetTransitJourneys(&m_transitJourneys);
 
   // Init storage with needed callback.
   m_storage.Init(bind(&Framework::OnCountryFileDownloaded, this, _1, _2),
@@ -3780,18 +3763,19 @@ void Framework::InitRouting()
   LOG(LDEBUG, ("Routing initialized"));
 }
 
-TransitJourneys::Env Framework::TransitJourneysEnv()
+void Framework::EnableTransitJourneys(timetable::UtcOffsetFn offset)
 {
   TransitJourneys::Env env;
   env.m_nowUtc = &NowUtc;
   env.m_runLater = &RunLaterOnGui;
-  env.m_offset = [this](std::string const & timezone, int64_t utcSec) { return m_utcOffset(timezone, utcSec); };
+  env.m_offset = std::move(offset);
   env.m_makeWalkRouter = [this]
   { return std::make_unique<PedestrianWalkRouter>(m_routingManager.MakeIndexRouter(VehicleType::Pedestrian)); };
   env.m_mapAt = [this](ms::LatLon const & place)
   { return GetCountryInfoGetter().GetRegionCountryId(mercator::FromLatLon(place)); };
   env.m_hasMap = [this](std::string const & map) { return m_routingManager.HasMap(map); };
-  return env;
+  m_transitJourneys = std::make_unique<TransitJourneys>(m_transitNetworks, std::move(env));
+  m_routingManager.SetTransitJourneys(m_transitJourneys.get());
 }
 
 void Framework::SetPlacePageLocation(place_page::Info & info)

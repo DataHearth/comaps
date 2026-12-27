@@ -134,7 +134,7 @@ Framework::Framework(std::function<void()> && afterMapsLoaded) : m_work({} /* pa
   m_work.GetTransitManager().SetStateListener(bind(&Framework::TransitSchemeStateChanged, this, _1));
   m_work.GetIsolinesManager().SetStateListener(bind(&Framework::IsolinesSchemeStateChanged, this, _1));
   m_work.GetPowerManager().Subscribe(this);
-  m_work.SetUtcOffset(JavaUtcOffset());
+  m_work.EnableTransitJourneys(JavaUtcOffset());
 }
 
 void Framework::OnLocationError(int errorCode)

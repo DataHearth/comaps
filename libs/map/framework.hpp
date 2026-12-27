@@ -251,9 +251,8 @@ protected:
   timetable::HttpFetcher m_transitFetcher;
   timetable::HttpRealtimeFetcher m_transitRealtimeFetcher;
   TransitNetworksManager m_transitNetworks;
-  timetable::UtcOffsetFn m_utcOffset;
   // Declared after all that its searches use, on their own thread, until it is destroyed.
-  TransitJourneys m_transitJourneys;
+  std::unique_ptr<TransitJourneys> m_transitJourneys;
 
   /// This function will be called by m_storage when latest local files
   /// is downloaded.
@@ -406,10 +405,12 @@ public:
   storage::Storage & GetStorage() { return m_storage; }
   storage::Storage const & GetStorage() const { return m_storage; }
   TransitNetworksManager & GetTransitNetworks() { return m_transitNetworks; }
-  TransitJourneys & GetTransitJourneys() { return m_transitJourneys; }
-  // To be called before the first route; without it, every timezone is that of the device. |offset| is called from any
-  // thread.
-  void SetUtcOffset(timetable::UtcOffsetFn offset) { m_utcOffset = std::move(offset); }
+  // For an app that has screens to install networks and to show the journeys. The others keep the transit routes of
+  // OpenStreetMap: no search thread, and nothing to wait for before the route. To be called before the first route.
+  // |offset| is called from any thread.
+  void EnableTransitJourneys(timetable::UtcOffsetFn offset);
+  // nullptr unless enabled.
+  TransitJourneys * GetTransitJourneys() { return m_transitJourneys.get(); }
   search::DisplayedCategories const & GetDisplayedCategories();
   storage::CountryInfoReader const & GetCountryInfoGetter() { return *m_infoGetter; }
   StorageDownloadingPolicy & GetDownloadingPolicy() { return m_storageDownloadingPolicy; }
@@ -916,7 +917,6 @@ protected:
   /// RoutingManager::Delegate
   void OnRouteFollow(routing::RouterType type) override;
   void InitRouting();
-  TransitJourneys::Env TransitJourneysEnv();
 
 public:
   /// @returns false in case when coordinate is in the ocean or mwm is not downloaded.

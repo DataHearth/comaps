@@ -430,6 +430,7 @@ UNIT_TEST(JourneyDrawing_BrokenData)
   for (size_t i = 0; i < wrong.size(); ++i)
   {
     journey.m_rides = {wrong[i]};
+    TEST(!FindRide(wrong[i], networks), (i));
     auto const drawing = BuildJourneyDrawing(journey, networks);
     // The walks are still there.
     TEST_EQUAL(drawing.m_subroutes.size(), 1, (i));

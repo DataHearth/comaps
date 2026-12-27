@@ -547,7 +547,8 @@ void RoutingManager::OnJourneysChanged()
   }
 
   // The journeys are refreshed every minute: only another kind of answer is told.
-  auto const result = ResultOf(view.m_status);
+  // Next to a journey that the user selected, the maps of the others may be missing.
+  auto const result = ResultOf(view.m_found == TransitJourneys::Status::MissingMaps ? view.m_found : view.m_status);
   bool const isNewKind = !request.m_isAnswered || request.m_result != result;
   if (isNewKind)
   {

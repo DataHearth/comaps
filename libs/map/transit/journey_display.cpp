@@ -81,26 +81,16 @@ struct RideLine
 
 std::optional<RideLine> GetRideLine(timetable::JourneyRide const & ride, JourneyNetworks const & networks)
 {
-  if (ride.m_network >= networks.size() || !networks[ride.m_network].m_timetable)
+  auto const data = FindRide(ride, networks);
+  if (!data)
     return {};
-  auto const & tt = networks[ride.m_network].m_timetable->m_timetable;
-  if (ride.m_pattern >= tt.PatternCount() || ride.m_boardPos >= ride.m_alightPos ||
-      ride.m_alightPos >= tt.Pattern(ride.m_pattern).size())
-  {
-    return {};
-  }
-  auto const trips = tt.TripsOf(ride.m_pattern);
-  if (ride.m_tripInPattern >= trips.size() || trips[ride.m_tripInPattern].m_route >= tt.Routes().size())
-    return {};
-
-  auto const & route = tt.Routes()[trips[ride.m_tripInPattern].m_route];
   // The file may hold more than 24 bits.
-  uint32_t const rgb = route.m_color & 0xFFFFFF;
+  uint32_t const rgb = data->m_route.m_color & 0xFFFFFF;
   uint32_t const outlineRgb = GetOutlineRgb(rgb);
-  return RideLine{tt,
+  return RideLine{data->m_timetable,
                   ride,
-                  tt.Pattern(ride.m_pattern).subspan(ride.m_boardPos, ride.m_alightPos - ride.m_boardPos + 1),
-                  timetable::ModeOfRouteType(route.m_type),
+                  data->m_stops,
+                  timetable::ModeOfRouteType(data->m_route.m_type),
                   rgb,
                   df::GetRgbColorName(rgb),
                   df::GetRgbColorName(outlineRgb),
@@ -278,6 +268,24 @@ bool AreSame(df::Subroute const & a, df::Subroute const & b)
 bool JourneyDrawing::operator==(JourneyDrawing const & rhs) const
 {
   return m_marks == rhs.m_marks && std::ranges::equal(m_subroutes, rhs.m_subroutes, AreSame);
+}
+
+std::optional<JourneyRideData> FindRide(timetable::JourneyRide const & ride, JourneyNetworks const & networks)
+{
+  if (ride.m_network >= networks.size() || !networks[ride.m_network].m_timetable)
+    return {};
+  auto const & tt = networks[ride.m_network].m_timetable->m_timetable;
+  if (ride.m_pattern >= tt.PatternCount() || ride.m_boardPos >= ride.m_alightPos ||
+      ride.m_alightPos >= tt.Pattern(ride.m_pattern).size())
+  {
+    return {};
+  }
+  auto const trips = tt.TripsOf(ride.m_pattern);
+  if (ride.m_tripInPattern >= trips.size() || trips[ride.m_tripInPattern].m_route >= tt.Routes().size())
+    return {};
+  auto const & trip = trips[ride.m_tripInPattern];
+  return JourneyRideData{tt, tt.Routes()[trip.m_route], trip,
+                         tt.Pattern(ride.m_pattern).subspan(ride.m_boardPos, ride.m_alightPos - ride.m_boardPos + 1)};
 }
 
 JourneyDrawing BuildJourneyDrawing(timetable::Journey const & journey, JourneyNetworks const & networks)

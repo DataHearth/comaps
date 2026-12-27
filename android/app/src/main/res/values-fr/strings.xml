@@ -1075,4 +1075,13 @@
         <item quantity="one">+ %d autre perturbation</item>
         <item quantity="other">+ %d autres perturbations</item>
     </plurals>
+    <string name="transit_journey_now">Partir maintenant</string>
+    <string name="transit_journey_departure">Départ : %s</string>
+    <string name="transit_journey_later">Plus tard</string>
+    <string name="transit_journey_earlier">Plus tôt</string>
+    <string name="transit_journey_walk_only">À pied : %s</string>
+    <string name="transit_journey_none">Aucun trajet trouvé</string>
+    <string name="transit_journey_none_before">Pas de trajet avant %s</string>
+    <string name="transit_journey_walk">marche %s</string>
+    <string name="transit_journey_spoken">De %1$s à %2$s, %3$s</string>
 </resources>

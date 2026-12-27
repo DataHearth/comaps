@@ -1094,6 +1094,51 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNext)
   TEST_EQUAL(m_streets.m_made, made, ());
 }
 
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_NothingNextToAWalk)
+{
+  // 25 minutes on foot, or a ride of ten minutes.
+  ms::LatLon constexpr kNearA(43.6187, 1.44);
+  auto files = TwoLines();
+  files["stops.txt"] = "stop_id,stop_name,stop_lat,stop_lon\nA,A,43.60,1.44\nB,B,43.6187,1.44\nC,C,43.70,1.44\n";
+  Publish(kTisseo, files);
+  Install(kTisseo);
+  TEST(!Get().m_hasNext, ());
+  m_journeys->Start({kA, kNearA});
+  TEST(!Get().m_hasNext, ("no answer yet"));
+  WaitForStatus(Status::Ready);
+  TEST(!Get().m_journeys.empty() && Get().m_walkOnly, ());
+  TEST(Get().m_hasNext, ());
+
+  // The selected journey is no reason for later ones, but those of the last answer are until the next one.
+  m_journeys->Select(0);
+  JourneyTime const afterTheLastDay{Kind::DepartAt, At(20, 0) + 78 * 86400};
+  m_journeys->SetTime(afterTheLastDay);
+  TEST_EQUAL(Get().m_status, Status::Searching, ());
+  TEST(Get().m_hasNext, ());
+  WaitForStatus(Status::Ready);
+  TEST_EQUAL(Get().m_found, Status::Ready, ());
+  TEST_EQUAL(Get().m_journeys.size(), 1, ());
+  TEST(Get().m_walkOnly, ());
+  TEST(!Get().m_hasNext, ());
+  m_journeys->ShowNext();
+  TEST_EQUAL(Get().m_time.m_utc, afterTheLastDay.m_utc, ());
+
+  // Two steps away.
+  WaitForSearch([this] { m_journeys->SetTime({}); });
+  TEST(Get().m_hasNext, ());
+  StartAndWait({kA, {43.602, 1.442}});
+  TEST_EQUAL(Get().m_found, Status::Ready, ());
+  TEST(Get().m_journeys.empty() && Get().m_walkOnly, ());
+  TEST(!Get().m_hasNext, ());
+  m_journeys->ShowNext();
+  TEST(Get().m_now, ());
+
+  StartAndWait({kC, kA}, Status::NoJourney);
+  TEST(!Get().m_hasNext, ());
+  m_journeys->Stop();
+  TEST(!Get().m_hasNext, ());
+}
+
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_Stop)
 {
   Install(kTisseo);
@@ -1444,6 +1489,31 @@ UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteNeedsMaps)
   Routing().BuildRoute();
   WaitForAnswers(3);
   TEST(m_answers[2] == Answer(Code::NeedMoreMaps, {"Tarn"}), (m_answers));
+}
+
+// It is still offered, but the user who asks for the route again wants the others.
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteNeedsMapsNextToASelectedJourney)
+{
+  m_maps.insert("Tarn");
+  Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
+  Build(kA, kNearC);
+  WaitForAnswers(1);
+  m_journeys->Select(1);
+  m_maps.erase("Tarn");
+  AdvanceAndSearch(At(7, 51));
+  TEST_EQUAL(Get().m_found, Status::MissingMaps, ());
+  TEST_EQUAL(m_answers.size(), 1, ("nobody asked"));
+
+  Routing().BuildRoute();
+  WaitForAnswers(2);
+  TEST(m_answers[1] == Answer(Code::NeedMoreMaps, {"Tarn"}), (m_answers));
+  TEST_EQUAL(Get().m_status, Status::Ready, ());
+  TEST(Routing().AreJourneysShown(), ());
+
+  // It is not told again by the refresh.
+  AdvanceAndSearch(At(7, 52));
+  TEST_EQUAL(m_answers.size(), 2, (m_answers));
 }
 
 // While the route without timetables is searched: whichever comes first, the user hears of one error.
@@ -1935,18 +2005,20 @@ UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_NotTriedWhenNotSet)
   TEST_EQUAL(Get().m_status, Status::Idle, ());
 }
 
-UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_HiddenSetting)
+// Not on every platform.
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_OnlyWhereEnabled)
 {
-  std::string_view constexpr kPreview = "TransitJourneysPreview";
-  for (bool const isOn : {false, true})
+  for (bool const isEnabled : {false, true})
   {
-    settings::Set(kPreview, isOn);
     Routing().SetTransitJourneys(nullptr);
     CreateFramework();
-    settings::Delete(kPreview);
+    TEST(!m_framework->GetTransitJourneys(), ());
+    if (isEnabled)
+      m_framework->EnableTransitJourneys([](std::string const &, int64_t) { return 0; });
+    TEST_EQUAL(m_framework->GetTransitJourneys() != nullptr, isEnabled, ());
     Build(kA, kC);
-    TEST_EQUAL(Routing().AreJourneysShown(), isOn, ());
-    TEST_EQUAL(Routing().IsRoutingActive(), !isOn, ());
+    TEST_EQUAL(Routing().AreJourneysShown(), isEnabled, ());
+    TEST_EQUAL(Routing().IsRoutingActive(), !isEnabled, ());
     m_answers.clear();
     WaitForAnswers(1);
     TEST(m_answers[0] == kWithoutTimetables, (m_answers));

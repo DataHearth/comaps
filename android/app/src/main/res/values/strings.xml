@@ -1146,4 +1146,18 @@
         <item quantity="one">+ %d more disruption</item>
         <item quantity="other">+ %d more disruptions</item>
     </plurals>
+    <string name="transit_journey_now">Leave now</string>
+    <!-- Above journeys that do not leave now, %s is a time, or a day and a time -->
+    <string name="transit_journey_departure">Departure: %s</string>
+    <string name="transit_journey_later">Later</string>
+    <string name="transit_journey_earlier">Earlier</string>
+    <!-- %s is a duration, for example "22 min" -->
+    <string name="transit_journey_walk_only">On foot: %s</string>
+    <string name="transit_journey_none">No journey found</string>
+    <!-- %s is a time, or a day and a time -->
+    <string name="transit_journey_none_before">No journey before %s</string>
+    <!-- Part of a journey, %s is a number of minutes: "walk 4" -->
+    <string name="transit_journey_walk">walk %s</string>
+    <!-- Read aloud by screen readers: departure, arrival, duration. The steps of the journey follow. -->
+    <string name="transit_journey_spoken">From %1$s to %2$s, %3$s</string>
 </resources>
