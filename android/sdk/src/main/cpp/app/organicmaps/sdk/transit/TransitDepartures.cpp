@@ -2,6 +2,7 @@
 
 #include "app/organicmaps/sdk/Framework.hpp"
 #include "app/organicmaps/sdk/core/jni_helper.hpp"
+#include "app/organicmaps/sdk/transit/JavaUtcOffset.hpp"
 
 #include "map/transit_networks_manager.hpp"
 
@@ -90,27 +91,6 @@ jobject ToJavaStopBoard(JNIEnv * env, TransitNetworksManager::Board const & boar
                         static_cast<jboolean>(board.m_suggestInstall), static_cast<jboolean>(board.m_manualRefresh),
                         static_cast<jlong>(board.m_realtimeAtUtc));
 }
-
-// The device's tz database: an id it does not know comes back as "GMT", for which the device default is used instead.
-timetable::UtcOffsetFn JavaUtcOffset(JNIEnv * env)
-{
-  return [env](std::string const & timezone, int64_t utcSec)
-  {
-    static jclass const clazz = jni::GetGlobalClassRef(env, "java/util/TimeZone");
-    static jmethodID const getTimeZone =
-        jni::GetStaticMethodID(env, clazz, "getTimeZone", "(Ljava/lang/String;)Ljava/util/TimeZone;");
-    static jmethodID const getDefault = jni::GetStaticMethodID(env, clazz, "getDefault", "()Ljava/util/TimeZone;");
-    static jmethodID const getId = env->GetMethodID(clazz, "getID", "()Ljava/lang/String;");
-    static jmethodID const getOffset = env->GetMethodID(clazz, "getOffset", "(J)I");
-
-    jni::TScopedLocalRef const id(env, jni::ToJavaString(env, timezone));
-    jni::TScopedLocalRef zone(env, env->CallStaticObjectMethod(clazz, getTimeZone, id.get()));
-    jni::TScopedLocalRef const zoneId(env, env->CallObjectMethod(zone.get(), getId));
-    if (jni::ToNativeString(env, static_cast<jstring>(zoneId.get())) != timezone)
-      zone.reset(env->CallStaticObjectMethod(clazz, getDefault));
-    return static_cast<int32_t>(env->CallIntMethod(zone.get(), getOffset, static_cast<jlong>(utcSec * 1000)) / 1000);
-  };
-}
 }  // namespace
 
 extern "C"
@@ -123,7 +103,7 @@ JNIEXPORT jobject JNICALL Java_app_organicmaps_sdk_transit_TransitDepartures_nat
   if (!stop)
     return nullptr;
   return ToJavaStopBoard(env, frm.GetTransitNetworks().GetBoard(*stop, static_cast<int64_t>(base::SecondsSinceEpoch()),
-                                                                JavaUtcOffset(env), languages::GetCurrentNorm()));
+                                                                JavaUtcOffset(), languages::GetCurrentNorm()));
 }
 
 JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitDepartures_nativeWatchSelection(JNIEnv *, jclass,

@@ -16,6 +16,7 @@
 #include "map/track_statistics.hpp"
 #include "map/traffic_manager.hpp"
 #include "map/transit/transit_reader.hpp"
+#include "map/transit_journeys.hpp"
 #include "map/transit_networks_manager.hpp"
 
 #include "drape_frontend/base_renderer.hpp"
@@ -48,6 +49,7 @@
 #include "storage/storage_defines.hpp"
 
 #include "timetable/http_fetcher.hpp"
+#include "timetable/local_time.hpp"
 #include "timetable/realtime_fetcher.hpp"
 
 #include "platform/location.hpp"
@@ -249,6 +251,9 @@ protected:
   timetable::HttpFetcher m_transitFetcher;
   timetable::HttpRealtimeFetcher m_transitRealtimeFetcher;
   TransitNetworksManager m_transitNetworks;
+  timetable::UtcOffsetFn m_utcOffset;
+  // Declared after all that its searches use, on their own thread, until it is destroyed.
+  TransitJourneys m_transitJourneys;
 
   /// This function will be called by m_storage when latest local files
   /// is downloaded.
@@ -401,6 +406,10 @@ public:
   storage::Storage & GetStorage() { return m_storage; }
   storage::Storage const & GetStorage() const { return m_storage; }
   TransitNetworksManager & GetTransitNetworks() { return m_transitNetworks; }
+  TransitJourneys & GetTransitJourneys() { return m_transitJourneys; }
+  // To be called before the first route; without it, every timezone is that of the device. |offset| is called from any
+  // thread.
+  void SetUtcOffset(timetable::UtcOffsetFn offset) { m_utcOffset = std::move(offset); }
   search::DisplayedCategories const & GetDisplayedCategories();
   storage::CountryInfoReader const & GetCountryInfoGetter() { return *m_infoGetter; }
   StorageDownloadingPolicy & GetDownloadingPolicy() { return m_storageDownloadingPolicy; }
@@ -907,6 +916,7 @@ protected:
   /// RoutingManager::Delegate
   void OnRouteFollow(routing::RouterType type) override;
   void InitRouting();
+  TransitJourneys::Env TransitJourneysEnv();
 
 public:
   /// @returns false in case when coordinate is in the ocean or mwm is not downloaded.

@@ -6,6 +6,7 @@
 #include "map/gps_track.hpp"
 #include "map/gps_track_filter.hpp"
 #include "map/gps_tracker.hpp"
+#include "map/pedestrian_walk_router.hpp"
 #include "map/place_page_info.hpp"
 #include "map/power_management/power_management_schemas.hpp"
 #include "map/track_mark.hpp"
@@ -15,6 +16,7 @@
 #include "ge0/url_generator.hpp"
 
 #include "platform/location.hpp"
+#include "routing/index_router.hpp"
 #include "routing/route.hpp"
 #include "routing/router.hpp"
 #include "routing/speed_camera_prohibition.hpp"
@@ -105,6 +107,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <functional>
 
 using namespace location;
@@ -141,6 +144,7 @@ std::string_view constexpr kFontScaleFactor = "FontScaleFactor";
 std::string_view constexpr kPreferredGraphicsAPI = "PreferredGraphicsAPI";
 std::string_view constexpr kShowDebugInfo = "DebugInfo";
 std::string_view constexpr kScreenViewport = "ScreenClipRect";
+std::string_view constexpr kTransitJourneysPreview = "TransitJourneysPreview";
 
 // Old (pre-modes) settings keys, kept for backward-compatible fallback reads.
 std::string_view constexpr kOldTrafficEnabledKey = "TrafficEnabled";
@@ -185,10 +189,30 @@ vector<string> LocalMapNames(Storage const & storage)
   return names;
 }
 
+int64_t NowUtc()
+{
+  return static_cast<int64_t>(base::SecondsSinceEpoch());
+}
+
+// Platform::RunDelayedTask refuses the gui thread, so the wait is spent on another one.
+void RunLaterOnGui(uint32_t delaySec, std::function<void()> task)
+{
+  GetPlatform().RunDelayedTask(Platform::Thread::Background, std::chrono::seconds(delaySec),
+                               [task = std::move(task)] { GetPlatform().RunTask(Platform::Thread::Gui, task); });
+}
+
+int32_t DeviceUtcOffset(std::string const & /* timezone */, int64_t utcSec)
+{
+  time_t const time = utcSec;
+  std::tm local;
+  localtime_r(&time, &local);
+  return static_cast<int32_t>(local.tm_gmtoff);
+}
+
 TransitRealtime::Env TransitRealtimeEnv()
 {
   TransitRealtime::Env env;
-  env.m_nowUtc = [] { return static_cast<int64_t>(base::SecondsSinceEpoch()); };
+  env.m_nowUtc = &NowUtc;
   env.m_connection = []
   {
     switch (Platform::ConnectionStatus())
@@ -199,12 +223,7 @@ TransitRealtime::Env TransitRealtimeEnv()
     }
     UNREACHABLE();
   };
-  // Platform::RunDelayedTask refuses the gui thread, so the wait is spent on another one.
-  env.m_runLater = [](uint32_t delaySec, std::function<void()> task)
-  {
-    GetPlatform().RunDelayedTask(Platform::Thread::Background, std::chrono::seconds(delaySec),
-                                 [task = std::move(task)] { GetPlatform().RunTask(Platform::Thread::Gui, task); });
-  };
+  env.m_runLater = &RunLaterOnGui;
   return env;
 }
 
@@ -392,6 +411,8 @@ Framework::Framework(FrameworkParams const & params, bool loadMaps)
                      m_routingManager.RoutingSession())
   , m_transitNetworks(GetPlatform().WritableDir() + "timetables/", ReadTransitNetworkDirectory(), m_transitFetcher,
                       [this] { return LocalMapNames(m_storage); }, m_transitRealtimeFetcher, TransitRealtimeEnv())
+  , m_utcOffset(&DeviceUtcOffset)
+  , m_transitJourneys(m_transitNetworks, TransitJourneysEnv())
   , m_lastReportedCountry(kInvalidCountryId)
   , m_popularityLoader(m_featuresFetcher.GetDataSource(), POPULARITY_RANKS_FILE_TAG)
   , m_reviewsLoader(std::make_unique<reviews::Loader>(m_featuresFetcher.GetDataSource()))
@@ -449,6 +470,11 @@ Framework::Framework(FrameworkParams const & params, bool loadMaps)
   m_searchMarks.SetBookmarkManager(m_bmManager.get());
 
   m_routingManager.SetTransitManager(&m_transitManager);
+
+  // Hidden, as long as the user interface does not show the journeys.
+  bool areJourneysEnabled = false;
+  if (settings::Get(kTransitJourneysPreview, areJourneysEnabled) && areJourneysEnabled)
+    m_routingManager.SetTransitJourneys(&m_transitJourneys);
 
   // Init storage with needed callback.
   m_storage.Init(bind(&Framework::OnCountryFileDownloaded, this, _1, _2),
@@ -736,7 +762,7 @@ void Framework::FillBookmarkInfo(Bookmark const & bmk, place_page::Info & info) 
   info.SetBookmarkId(bmk.GetId());
   info.SetBookmarkCategoryId(bmk.GetGroupId());
   auto const description = GetPreferredBookmarkStr(info.GetBookmarkData().m_description);
-  auto const openingMode = m_routingManager.IsRoutingActive() || description.empty()
+  auto const openingMode = m_routingManager.IsRouteOrJourneysActive() || description.empty()
                              ? place_page::OpeningMode::Preview
                              : place_page::OpeningMode::PreviewPlus;
   info.SetOpeningMode(openingMode);
@@ -1075,7 +1101,7 @@ void Framework::PrepareToShutdown()
 
 void Framework::SaveViewport()
 {
-  if (m_routingManager.IsRoutingActive())
+  if (m_routingManager.IsRouteOrJourneysActive())
     return;
 
   m2::AnyRectD rect;
@@ -3744,6 +3770,20 @@ void Framework::InitRouting()
   LOG(LDEBUG, ("Routing initialized"));
 }
 
+TransitJourneys::Env Framework::TransitJourneysEnv()
+{
+  TransitJourneys::Env env;
+  env.m_nowUtc = &NowUtc;
+  env.m_runLater = &RunLaterOnGui;
+  env.m_offset = [this](std::string const & timezone, int64_t utcSec) { return m_utcOffset(timezone, utcSec); };
+  env.m_makeWalkRouter = [this]
+  { return std::make_unique<PedestrianWalkRouter>(m_routingManager.MakeIndexRouter(VehicleType::Pedestrian)); };
+  env.m_mapAt = [this](ms::LatLon const & place)
+  { return GetCountryInfoGetter().GetRegionCountryId(mercator::FromLatLon(place)); };
+  env.m_hasMap = [this](std::string const & map) { return m_routingManager.HasMap(map); };
+  return env;
+}
+
 void Framework::SetPlacePageLocation(place_page::Info & info)
 {
   ASSERT(m_infoGetter, ());
@@ -3780,8 +3820,8 @@ void Framework::FillDescriptions(FeatureType & ft, place_page::Info & info) cons
   if (!wikiDescription.empty())
   {
     info.SetWikiDescription(std::move(wikiDescription));
-    info.SetOpeningMode(m_routingManager.IsRoutingActive() ? place_page::OpeningMode::Preview
-                                                           : place_page::OpeningMode::PreviewPlus);
+    info.SetOpeningMode(m_routingManager.IsRouteOrJourneysActive() ? place_page::OpeningMode::Preview
+                                                                   : place_page::OpeningMode::PreviewPlus);
   }
 
   std::string_view const osmDescription = ft.GetMetadata(feature::Metadata::FMD_DESCRIPTION);

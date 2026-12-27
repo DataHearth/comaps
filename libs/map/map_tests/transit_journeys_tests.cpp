@@ -1,5 +1,8 @@
 #include "testing/testing.hpp"
 
+#include "map/framework.hpp"
+#include "map/routing_manager.hpp"
+#include "map/routing_mark.hpp"
 #include "map/transit_journeys.hpp"
 #include "map/transit_networks_manager.hpp"
 
@@ -11,9 +14,17 @@
 #include "timetable/timetable_tests_support/gtfs_feed.hpp"
 #include "timetable/timetable_tests_support/realtime_bytes.hpp"
 
+#include "routing/router.hpp"
+#include "routing/routing_callbacks.hpp"
+
+#include "storage/storage_defines.hpp"
+
 #include "platform/platform.hpp"
+#include "platform/settings.hpp"
 
 #include "geometry/latlon.hpp"
+#include "geometry/mercator.hpp"
+#include "geometry/point2d.hpp"
 
 #include "base/cancellable.hpp"
 #include "base/file_name_utils.hpp"
@@ -32,6 +43,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -73,7 +85,8 @@ ms::LatLon constexpr kA(43.60, 1.44);
 ms::LatLon constexpr kB(43.65, 1.44);
 ms::LatLon constexpr kC(43.70, 1.44);
 ms::LatLon constexpr kNowhere(42.00, 1.44);
-// On another map.
+// On another map, that starts right after C.
+double constexpr kTarnLat = 43.7005;
 ms::LatLon constexpr kNearC(43.701, 1.44);
 
 // All of 2027-01-12, one hour ahead of UTC.
@@ -157,6 +170,13 @@ struct Streets
     TEST(m_changed.wait_for(lock, std::chrono::seconds(30), [this] { return m_waiting > 0; }), ());
   }
 
+  // Until as many routers were made, and all are gone.
+  void WaitUntilFreed(int made)
+  {
+    std::unique_lock lock(m_mutex);
+    TEST(m_changed.wait_for(lock, std::chrono::seconds(30), [&] { return m_made == made && m_alive == 0; }), ());
+  }
+
   void Enter(base::Cancellable const & cancellable)
   {
     std::unique_lock lock(m_mutex);
@@ -191,6 +211,7 @@ public:
   {
     std::lock_guard lock(m_streets.m_mutex);
     --m_streets.m_alive;
+    m_streets.m_changed.notify_all();
   }
 
   std::vector<std::optional<uint32_t>> WalkTimes(ms::LatLon const & point, std::vector<ms::LatLon> const & stops,
@@ -247,7 +268,7 @@ protected:
     env.m_makeWalkRouter = [this] { return std::make_unique<HeldWalkRouter>(m_streets); };
     env.m_mapAt = [](ms::LatLon const & p) -> std::string
     {
-      return p.m_lat < 43.0 ? "" : p.m_lat > kC.m_lat ? "Tarn" : "HG";
+      return p.m_lat < 43.0 ? "" : p.m_lat > kTarnLat ? "Tarn" : "HG";
     };
     env.m_hasMap = [this](std::string const & map) { return m_maps.contains(map); };
     m_journeys = std::make_unique<TransitJourneys>(*m_manager, std::move(env));
@@ -395,7 +416,7 @@ protected:
   };
 
   std::string const m_dir;
-  Platform::ThreadRunner m_runner;
+  std::optional<Platform::ThreadRunner> m_runner{std::in_place};
   int64_t m_nowUtc = At(7, 50);
   std::vector<Task> m_tasks;
   uint64_t m_nextOrder = 0;
@@ -920,5 +941,291 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_TransfersAreWorkedOutOncePerSetOfT
            Get().m_networks[1].m_timetable != old[1].m_timetable;
   });
   TEST_EQUAL(m_journeys->LinksBuiltForTesting(), 3, ());
+}
+
+UNIT_TEST(TransitJourneys_ResultOf)
+{
+  using routing::RouterResultCode;
+  TEST(ResultOf(Status::Ready) == RouterResultCode::NoError, ());
+  TEST(ResultOf(Status::NoJourney) == RouterResultCode::NoError, ());
+  TEST(ResultOf(Status::MissingMaps) == RouterResultCode::NeedMoreMaps, ());
+  TEST(!ResultOf(Status::Idle), ());
+  TEST(!ResultOf(Status::Searching), ());
+  TEST(!ResultOf(Status::NoTimetable), ());
+}
+
+// The routing manager of a framework that has no map: the calculation without timetables always asks for the real one.
+class JourneysRoutingTest : public JourneysTest
+{
+public:
+  JourneysRoutingTest() : m_lastUsedRouter(routing::GetLastUsedRouter())
+  {
+    // The framework runs the threads of the platform itself.
+    m_runner.reset();
+    CreateFramework();
+    Routing().SetTransitJourneys(m_journeys.get());
+  }
+
+  ~JourneysRoutingTest()
+  {
+    Routing().SetTransitJourneys(nullptr);
+    Routing().SetLastUsedRouter(m_lastUsedRouter);
+  }
+
+protected:
+  using Code = routing::RouterResultCode;
+  using Answer = std::pair<Code, storage::CountriesSet>;
+
+  void CreateFramework()
+  {
+    m_framework.reset();
+    m_framework = std::make_unique<Framework>(FrameworkParams(false /* m_enableDiffs */));
+    Routing().SetRouteBuildingListener([this](Code code, storage::CountriesSet const & maps)
+    {
+      m_answers.push_back({code, maps});
+      if (m_isDone && m_isDone())
+        testing::StopEventLoop();
+    });
+    Routing().SetRouter(routing::RouterType::Transit);
+  }
+
+  RoutingManager & Routing() { return m_framework->GetRoutingManager(); }
+
+  void AddPoint(RouteMarkType type, ms::LatLon const & pos)
+  {
+    RouteMarkData point;
+    point.m_pointType = type;
+    point.m_position = mercator::FromLatLon(pos);
+    Routing().AddRoutePoint(std::move(point));
+  }
+
+  void Build(ms::LatLon const & from, ms::LatLon const & to)
+  {
+    AddPoint(RouteMarkType::Start, from);
+    AddPoint(RouteMarkType::Finish, to);
+    Routing().BuildRoute();
+  }
+
+  void WaitForAnswers(size_t count)
+  {
+    WaitUntil([this, count] { return m_answers.size() >= count; });
+    TEST_EQUAL(m_answers.size(), count, ());
+  }
+
+  // The answers that are late by now, if any.
+  void ReleaseLateAnswers()
+  {
+    m_streets.Hold(false);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    RunPendingGuiTasks();
+  }
+
+  Answer const kJourneys = {Code::NoError, {}};
+  Answer const kWithoutTimetables = {Code::NeedMoreMaps, {"France_Midi-Pyrenees_Haute-Garonne"}};
+
+  routing::RouterType const m_lastUsedRouter;
+  std::unique_ptr<Framework> m_framework;
+  std::vector<Answer> m_answers;
+};
+
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteAnsweredByJourneys)
+{
+  Install(kTisseo);
+  TEST(!Routing().AreJourneysShown(), ());
+  Build(kA, kC);
+  TEST(Routing().AreJourneysShown(), ("as soon as they are searched"));
+  TEST(Routing().CouldAddIntermediatePoint(), ());
+  WaitForAnswers(1);
+  TEST(m_answers[0] == kJourneys, ());
+  TEST_EQUAL(Get().m_status, Status::Ready, ());
+  TEST(Routing().AreJourneysShown(), ());
+  TEST(Routing().CouldAddIntermediatePoint(), ());
+  TEST(!Routing().IsRoutingActive(), ());
+
+  // Neither the refresh of every minute nor another time is another answer.
+  AdvanceAndSearch(At(7, 51));
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)}); });
+  TEST_EQUAL(m_answers.size(), 1, ());
+
+  Build(kC, kA);
+  WaitForAnswers(2);
+  TEST(m_answers[1] == kJourneys, ());
+  TEST_EQUAL(Get().m_status, Status::NoJourney, ());
+  TEST(Routing().AreJourneysShown(), ());
+
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  TEST(!Routing().AreJourneysShown(), ());
+  TEST(!Routing().CouldAddIntermediatePoint(), ());
+  TEST_EQUAL(Get().m_status, Status::Idle, ());
+}
+
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteWithoutTimetables)
+{
+  Build(kA, kC);
+  WaitForAnswers(1);
+  TEST(m_answers[0] == kWithoutTimetables, (m_answers));
+  TEST(!Routing().AreJourneysShown(), ());
+  TEST(Routing().IsRoutingActive(), ());
+  // Not calculated again by the refresh.
+  AdvanceAndSearch(At(7, 51));
+  ReleaseLateAnswers();
+  TEST_EQUAL(m_answers.size(), 1, ());
+
+  Install(kTisseo);
+  WaitForAnswers(2);
+  TEST(m_answers[1] == kJourneys, ("the network that was just installed is used"));
+  TEST(Routing().AreJourneysShown(), ());
+  TEST(!Routing().IsRoutingActive(), ());
+
+  Change([this] { m_manager->Remove(kTisseo); });
+  WaitForAnswers(3);
+  TEST(m_answers[2] == kWithoutTimetables, (m_answers));
+  TEST(!Routing().AreJourneysShown(), ());
+  TEST(Routing().IsRoutingActive(), ());
+}
+
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteNeedsMaps)
+{
+  Install(kTisseo);
+  Build(kA, kNearC);
+  WaitForAnswers(1);
+  TEST(m_answers[0] == Answer(Code::NeedMoreMaps, {"Tarn"}), (m_answers));
+  TEST(Routing().CouldAddIntermediatePoint(), ());
+
+  m_maps.insert("Tarn");
+  Advance(60);
+  WaitForAnswers(2);
+  TEST(m_answers[1] == kJourneys, (m_answers));
+}
+
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_LateAnswerOfAClosedRoute)
+{
+  Install(kTisseo);
+  m_streets.Hold(true);
+  Build(kA, kC);
+  m_streets.WaitUntilHeld();
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  ReleaseLateAnswers();
+  TEST(m_answers.empty(), (m_answers));
+  TEST(!Routing().AreJourneysShown(), ());
+
+  // The search is over, but the gui thread has not taken its answer yet.
+  Build(kA, kC);
+  m_streets.WaitUntilFreed(2);
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  ReleaseLateAnswers();
+  TEST(m_answers.empty(), (m_answers));
+
+  // A start that can no longer be placed.
+  m_streets.Hold(true);
+  Build(kA, kC);
+  m_streets.WaitUntilHeld();
+  RouteMarkData me;
+  me.m_pointType = RouteMarkType::Start;
+  me.m_isMyPosition = true;
+  Routing().AddRoutePoint(std::move(me));
+  Routing().BuildRoute();
+  ReleaseLateAnswers();
+  TEST(m_answers == std::vector<Answer>({{Code::NoCurrentPosition, {}}}), (m_answers));
+  TEST(!Routing().AreJourneysShown(), ());
+}
+
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_LateAnswerOfAnotherMode)
+{
+  Install(kTisseo);
+  m_streets.Hold(true);
+  Build(kA, kC);
+  m_streets.WaitUntilHeld();
+  Routing().SetRouter(routing::RouterType::Pedestrian);
+  TEST(!Routing().AreJourneysShown(), ());
+  Routing().BuildRoute();
+  WaitForAnswers(1);
+  ReleaseLateAnswers();
+  TEST(m_answers == std::vector<Answer>({kWithoutTimetables}), (m_answers));
+  TEST(Routing().IsRoutingActive(), ());
+  TEST(!Routing().AreJourneysShown(), ());
+  TEST_EQUAL(Get().m_status, Status::Idle, ());
+
+  // And the other way round.
+  Routing().SetRouter(routing::RouterType::Transit);
+  Routing().BuildRoute();
+  WaitForAnswers(2);
+  TEST(m_answers[1] == kJourneys, (m_answers));
+  TEST(!Routing().IsRoutingActive(), ());
+}
+
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_IntermediatePoints)
+{
+  Install(kTisseo);
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)});
+  Build(kA, kC);
+  WaitForAnswers(1);
+  TEST_EQUAL(Departures()[0], At(9, 10), ());
+
+  // Each one goes to its place on the way.
+  ms::LatLon constexpr kSouth(43.62, 1.44);
+  ms::LatLon constexpr kNorth(43.68, 1.44);
+  auto const areInOrder = [this](ms::LatLon const & first, ms::LatLon const & second)
+  {
+    auto const points = Routing().GetRoutePoints();
+    TEST_EQUAL(points.size(), 4, ());
+    return AlmostEqualAbs(points[1].m_position, mercator::FromLatLon(first), 1e-6) &&
+           AlmostEqualAbs(points[2].m_position, mercator::FromLatLon(second), 1e-6);
+  };
+  AddPoint(RouteMarkType::Intermediate, kSouth);
+  AddPoint(RouteMarkType::Intermediate, kNorth);
+  TEST(areInOrder(kSouth, kNorth), ());
+
+  Routing().RemoveIntermediateRoutePoints();
+  Build(kC, kA);
+  WaitForAnswers(2);
+  AddPoint(RouteMarkType::Intermediate, kSouth);
+  AddPoint(RouteMarkType::Intermediate, kNorth);
+  TEST(areInOrder(kNorth, kSouth), ());
+
+  Routing().RemoveIntermediateRoutePoints();
+  Build(kA, kC);
+  WaitForAnswers(3);
+  AddPoint(RouteMarkType::Intermediate, kB);
+  Routing().BuildRoute();
+  WaitForAnswers(4);
+  TEST_EQUAL(Get().m_status, Status::Ready, ());
+  TEST(!Get().m_now, ("another point does not change the time chosen"));
+  TEST_EQUAL(Get().m_time.m_utc, At(9, 0), ());
+
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  Build(kA, kC);
+  WaitForAnswers(5);
+  TEST(Get().m_now, ());
+}
+
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_NotTriedWhenNotSet)
+{
+  Install(kTisseo);
+  Routing().SetTransitJourneys(nullptr);
+  Build(kA, kC);
+  TEST(Routing().IsRoutingActive(), ());
+  WaitForAnswers(1);
+  TEST(m_answers[0] == kWithoutTimetables, (m_answers));
+  TEST_EQUAL(Get().m_status, Status::Idle, ());
+}
+
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_HiddenSetting)
+{
+  std::string_view constexpr kPreview = "TransitJourneysPreview";
+  for (bool const isOn : {false, true})
+  {
+    settings::Set(kPreview, isOn);
+    Routing().SetTransitJourneys(nullptr);
+    CreateFramework();
+    settings::Delete(kPreview);
+    Build(kA, kC);
+    TEST_EQUAL(Routing().AreJourneysShown(), isOn, ());
+    TEST_EQUAL(Routing().IsRoutingActive(), !isOn, ());
+    m_answers.clear();
+    WaitForAnswers(1);
+    TEST(m_answers[0] == kWithoutTimetables, (m_answers));
+  }
 }
 }  // namespace transit_journeys_tests

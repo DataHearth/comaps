@@ -11,6 +11,8 @@
 #include "timetable/stop_board.hpp"
 #include "timetable/stop_links.hpp"
 
+#include "routing/routing_callbacks.hpp"
+
 #include "geometry/latlon.hpp"
 
 #include "base/cancellable.hpp"
@@ -107,6 +109,8 @@ public:
   View const & Get() const;
   // Called on the gui thread after every change of Get().
   void SetListener(std::function<void()> listener);
+  // The same, for RoutingManager, which is told first: SetListener belongs to the user interface.
+  void SetRoutingListener(std::function<void()> listener);
 
   // How many times the transfers on foot were worked out. Only when no search is running.
   size_t LinksBuiltForTesting() const { return m_searcher.LinksBuilt(); }
@@ -191,7 +195,7 @@ private:
 
   TransitNetworksManager & m_networks;
   Env const m_env;
-  std::function<void()> m_listener;
+  std::function<void()> m_listener, m_routingListener;
 
   std::vector<ms::LatLon> m_points;
   // nullopt: leave now.
@@ -223,5 +227,8 @@ private:
   // Last member, so that it is joined before anything a running search uses goes away.
   base::DelayedThreadPool m_thread;
 };
+
+// What a request of route answers. nullopt: the journeys have no answer, or not yet.
+std::optional<routing::RouterResultCode> ResultOf(TransitJourneys::Status status);
 
 std::string DebugPrint(TransitJourneys::Status status);

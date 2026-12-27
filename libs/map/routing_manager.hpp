@@ -69,6 +69,7 @@ RouterType GetLastUsedRouter();
 }  // namespace routing
 
 class DataSource;
+class TransitJourneys;
 
 namespace power_management
 {
@@ -145,6 +146,9 @@ public:
 
   void SetBookmarkManager(BookmarkManager * bmManager);
   void SetTransitManager(TransitReadManager * transitManager);
+  // Tried first in transit mode, from the next BuildRoute(). nullptr: not tried. It must not change or go away while
+  // the manager is used.
+  void SetTransitJourneys(TransitJourneys * journeys);
 
   routing::RoutingSession const & RoutingSession() const { return m_routingSession; }
   routing::RoutingSession & RoutingSession() { return m_routingSession; }
@@ -158,6 +162,11 @@ public:
   bool IsOnRoute() const { return m_routingSession.IsOnRoute(); }
   bool IsRoutingFollowing() const { return m_routingSession.IsFollowing(); }
   bool IsRouteValid() const { return m_routingSession.IsRouteValid(); }
+  // Whether the last BuildRoute() was answered, or is about to be, by journeys with timetables: the routing session has
+  // no route then, and IsRoutingActive() is false.
+  bool AreJourneysShown() const;
+  // For what is the same with a route and with journeys.
+  bool IsRouteOrJourneysActive() const { return IsRoutingActive() || AreJourneysShown(); }
   void BuildRoute(uint32_t timeoutSec = routing::RouterDelegate::kNoTimeout);
   void SetUserCurrentPosition(m2::PointD const & position);
   void ResetRoutingSession()
@@ -355,6 +364,8 @@ public:
   // On the maps of the device, for a use of its own. Callable from any thread after Init(); the router must be used on
   // a single one, and not after the manager is destroyed.
   std::unique_ptr<routing::IndexRouter> MakeIndexRouter(routing::VehicleType type);
+  // Whether the map of the region is on the device. Callable from any thread.
+  bool HasMap(std::string const & countryId) const;
 
   m2::PointD GetJunctionPointForUpcomingTurn(uint32_t segmentIndex) const;
   double GetDirectionForUpcomingTurn(uint32_t segmentIndex) const;
@@ -363,6 +374,12 @@ public:
 
 private:
   void SetRouterImpl(routing::RouterType type);
+
+  // By the routing session, without timetables.
+  void BuildSessionRoute(std::vector<m2::PointD> points, uint32_t timeoutSec);
+  void RemoveSessionRoute();
+  void OnJourneysChanged();
+  void StopJourneys();
 
   /// \returns true if the route has warnings.
   bool InsertRoute(routing::Route const & route);
@@ -454,6 +471,18 @@ private:
   std::shared_ptr<m4::Tree<routing::NumMwmId>> m_numMwmTree;
 
   TransitReadManager * m_transitReadManager = nullptr;
+
+  // A BuildRoute() given to the journeys, until the route is closed or its mode changed.
+  struct JourneysRequest
+  {
+    std::vector<m2::PointD> m_points;
+    uint32_t m_timeoutSec;
+    bool m_isAnswered = false;
+    // Once answered. nullopt: they have no timetable for it, and the session has the route.
+    std::optional<routing::RouterResultCode> m_result;
+  };
+  TransitJourneys * m_transitJourneys = nullptr;
+  std::optional<JourneysRequest> m_journeysRequest;
 
   DECLARE_THREAD_CHECKER(m_threadChecker);
 };

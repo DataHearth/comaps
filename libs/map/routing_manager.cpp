@@ -6,6 +6,7 @@
 #include "map/chart_generator.hpp"
 #include "map/routing_mark.hpp"
 #include "map/transit/transit_reader.hpp"
+#include "map/transit_journeys.hpp"
 #include "map/user_mark.hpp"
 
 #include "routing/absent_regions_finder.hpp"
@@ -515,6 +516,57 @@ void RoutingManager::SetTransitManager(TransitReadManager * transitManager)
   m_transitReadManager = transitManager;
 }
 
+void RoutingManager::SetTransitJourneys(TransitJourneys * journeys)
+{
+  if (m_transitJourneys)
+    m_transitJourneys->SetRoutingListener({});
+  m_transitJourneys = journeys;
+  if (m_transitJourneys)
+    m_transitJourneys->SetRoutingListener([this] { OnJourneysChanged(); });
+}
+
+bool RoutingManager::AreJourneysShown() const
+{
+  return m_journeysRequest && (!m_journeysRequest->m_isAnswered || m_journeysRequest->m_result);
+}
+
+void RoutingManager::OnJourneysChanged()
+{
+  auto const & view = m_transitJourneys->Get();
+  if (!m_journeysRequest || view.m_status == TransitJourneys::Status::Idle ||
+      view.m_status == TransitJourneys::Status::Searching)
+  {
+    return;
+  }
+
+  // The journeys are refreshed every minute: only another kind of answer is told.
+  auto & request = *m_journeysRequest;
+  auto const result = ResultOf(view.m_status);
+  if (request.m_isAnswered && request.m_result == result)
+    return;
+  bool const hadSessionRoute = request.m_isAnswered && !request.m_result;
+  request.m_isAnswered = true;
+  request.m_result = result;
+
+  if (!result)
+  {
+    BuildSessionRoute(request.m_points, request.m_timeoutSec);
+    return;
+  }
+
+  if (hadSessionRoute)
+    RemoveSessionRoute();
+  HidePreviewSegments();
+  CallRouteBuilded(*result, storage::CountriesSet(view.m_missingMaps.begin(), view.m_missingMaps.end()));
+}
+
+void RoutingManager::StopJourneys()
+{
+  m_journeysRequest.reset();
+  if (m_transitJourneys)
+    m_transitJourneys->Stop();
+}
+
 void RoutingManager::OnBuildRouteReady(Route const & route, RouterResultCode code)
 {
   // @TODO(bykoianko) Remove |code| from callback signature.
@@ -626,6 +678,22 @@ std::unique_ptr<IndexRouter> RoutingManager::MakeIndexRouter(VehicleType type)
                                   m_routingSession, m_callbacks.m_dataSourceGetter());
 }
 
+bool RoutingManager::HasMap(string const & countryId) const
+{
+  auto const & dataSource = m_callbacks.m_dataSourceGetter();
+  MwmSet::MwmId mwmId = dataSource.GetMwmIdByCountryFile(platform::CountryFile(countryId));
+  if (!mwmId.IsAlive())
+  {
+    /// @todo Temporary hack, works only for splitted regions.
+    /// Should delegate "old" (outdated) countries check to the Framework.
+    platform::CountryFile parent(m_callbacks.m_countryParentNameGetterFn(countryId));
+    if (!parent.IsEmpty())
+      mwmId = dataSource.GetMwmIdByCountryFile(parent);
+  }
+
+  return mwmId.IsAlive();
+}
+
 void RoutingManager::SetRouterImpl(RouterType type)
 {
   VehicleType const vehicleType = GetVehicleType(type);
@@ -644,20 +712,7 @@ void RoutingManager::SetRouterImpl(RouterType type)
     auto const countryFileGetter = [this](m2::PointD const & p)
     { return m_callbacks.m_countryInfoGetter().GetRegionCountryId(p); };
 
-    auto const localFileChecker = [this, &dataSource](string const & countryFile)
-    {
-      MwmSet::MwmId mwmId = dataSource.GetMwmIdByCountryFile(platform::CountryFile(countryFile));
-      if (!mwmId.IsAlive())
-      {
-        /// @todo Temporary hack, works only for splitted regions.
-        /// Should delegate "old" (outdated) countries check to the Framework.
-        platform::CountryFile parent(m_callbacks.m_countryParentNameGetterFn(countryFile));
-        if (!parent.IsEmpty())
-          mwmId = dataSource.GetMwmIdByCountryFile(parent);
-      }
-
-      return mwmId.IsAlive();
-    };
+    auto const localFileChecker = [this](string const & countryFile) { return HasMap(countryFile); };
 
     router = MakeIndexRouter(vehicleType);
     absentFinder = make_unique<AbsentRegionsFinder>(countryFileGetter, localFileChecker, m_numMwmIDs, dataSource);
@@ -1018,6 +1073,8 @@ void RoutingManager::FollowRoute()
   if (!m_routingSession.EnableFollowMode())
     return;
 
+  // They must not replace the route that is followed, once a network is installed.
+  StopJourneys();
   ClearPreviewedTurn();
 
   m_transitReadManager->BlockTransitSchemeMode(true /* isBlocked */);
@@ -1033,6 +1090,18 @@ void RoutingManager::FollowRoute()
 
 void RoutingManager::CloseRouting(bool removeRoutePoints)
 {
+  StopJourneys();
+  RemoveSessionRoute();
+
+  if (removeRoutePoints)
+  {
+    m_bmManager->GetEditSession().ClearGroup(UserMark::Type::ROUTING);
+    CancelRecommendation(Recommendation::RebuildAfterPointsLoading);
+  }
+}
+
+void RoutingManager::RemoveSessionRoute()
+{
   // Hide preview.
   HidePreviewSegments();
 
@@ -1040,12 +1109,6 @@ void RoutingManager::CloseRouting(bool removeRoutePoints)
     m_routingSession.EmitCloseRoutingEvent();
   m_routingSession.Reset();
   RemoveRoute(true /* deactivateFollowing */);
-
-  if (removeRoutePoints)
-  {
-    m_bmManager->GetEditSession().ClearGroup(UserMark::Type::ROUTING);
-    CancelRecommendation(Recommendation::RebuildAfterPointsLoading);
-  }
 }
 
 void RoutingManager::SetLastUsedRouter(RouterType type)
@@ -1085,7 +1148,7 @@ size_t RoutingManager::GetRoutePointsCount() const
 
 bool RoutingManager::CouldAddIntermediatePoint() const
 {
-  if (!IsRoutingActive())
+  if (!IsRouteOrJourneysActive())
     return false;
 
   return m_bmManager->GetUserMarkIds(UserMark::Type::ROUTING).size() <
@@ -1247,7 +1310,10 @@ void RoutingManager::ReorderIntermediatePoints()
   if (addedPoint == nullptr)
     return;
 
-  CheckpointPredictor predictor(m_routingSession.GetStartPoint(), m_routingSession.GetEndPoint());
+  // The session does not know the ends of the journeys.
+  auto const start = AreJourneysShown() ? m_journeysRequest->m_points.front() : m_routingSession.GetStartPoint();
+  auto const finish = AreJourneysShown() ? m_journeysRequest->m_points.back() : m_routingSession.GetEndPoint();
+  CheckpointPredictor predictor(start, finish);
 
   size_t const insertIndex = predictor.PredictPosition(prevPositions, addedPosition);
   addedPoint->SetIntermediateIndex(insertIndex);
@@ -1284,6 +1350,7 @@ void RoutingManager::BuildRoute(uint32_t timeoutSec)
     auto const & myPosition = m_bmManager->MyPositionMark();
     if (!myPosition.HasPosition())
     {
+      StopJourneys();
       CallRouteBuilded(RouterResultCode::NoCurrentPosition, storage::CountriesSet());
       return;
     }
@@ -1301,8 +1368,9 @@ void RoutingManager::BuildRoute(uint32_t timeoutSec)
     }
   }
 
-  if (IsRoutingActive())
-    CloseRouting(false /* remove route points */);
+  // Not CloseRouting(): the journeys keep the time that the user chose.
+  if (IsRouteOrJourneysActive())
+    RemoveSessionRoute();
 
   ShowPreviewSegments(routePoints);
 
@@ -1315,14 +1383,29 @@ void RoutingManager::BuildRoute(uint32_t timeoutSec)
   // m_drapeEngine.SafeCall(&df::DrapeEngine::SetModelViewRect, rect, true /* applyRotation */,
   //                        -1 /* zoom */, true /* isAnim */, true /* useVisibleViewport */);
 
-  m_routingSession.ClearPositionAccumulator();
-  m_routingSession.SetUserCurrentPosition(routePoints.front().m_position);
-
   vector<m2::PointD> points;
   points.reserve(routePoints.size());
   for (auto const & point : routePoints)
     points.push_back(point.m_position);
 
+  if (m_transitJourneys && m_currentRouterType == RouterType::Transit)
+  {
+    vector<ms::LatLon> places;
+    places.reserve(points.size());
+    for (auto const & point : points)
+      places.push_back(mercator::ToLatLon(point));
+    m_journeysRequest = {.m_points = std::move(points), .m_timeoutSec = timeoutSec, .m_result = {}};
+    m_transitJourneys->Start(std::move(places));
+    return;
+  }
+
+  BuildSessionRoute(std::move(points), timeoutSec);
+}
+
+void RoutingManager::BuildSessionRoute(vector<m2::PointD> points, uint32_t timeoutSec)
+{
+  m_routingSession.ClearPositionAccumulator();
+  m_routingSession.SetUserCurrentPosition(points.front());
   m_routingSession.BuildRoute(Checkpoints(std::move(points)), timeoutSec);
 }
 
@@ -1577,6 +1660,8 @@ void RoutingManager::SetRouter(RouterType type)
 
   if (m_currentRouterType == type)
     return;
+
+  StopJourneys();
 
   // Hide preview.
   HidePreviewSegments();

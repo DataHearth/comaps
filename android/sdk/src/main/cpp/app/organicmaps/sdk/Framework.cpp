@@ -11,6 +11,7 @@
 #include "app/organicmaps/sdk/routing/RouteStepInfo.hpp"
 #include "app/organicmaps/sdk/routing/RoutingInfo.hpp"
 #include "app/organicmaps/sdk/routing/TransitRouteInfo.hpp"
+#include "app/organicmaps/sdk/transit/JavaUtcOffset.hpp"
 #include "app/organicmaps/sdk/util/Distance.hpp"
 #include "app/organicmaps/sdk/util/FeatureIdBuilder.hpp"
 #include "app/organicmaps/sdk/util/NetworkPolicy.hpp"
@@ -133,6 +134,7 @@ Framework::Framework(std::function<void()> && afterMapsLoaded) : m_work({} /* pa
   m_work.GetTransitManager().SetStateListener(bind(&Framework::TransitSchemeStateChanged, this, _1));
   m_work.GetIsolinesManager().SetStateListener(bind(&Framework::IsolinesSchemeStateChanged, this, _1));
   m_work.GetPowerManager().Subscribe(this);
+  m_work.SetUtcOffset(JavaUtcOffset());
 }
 
 void Framework::OnLocationError(int errorCode)
@@ -1314,7 +1316,7 @@ JNIEXPORT void JNICALL Java_app_organicmaps_sdk_Framework_nativeChangeWritableDi
 
 JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeIsRoutingActive(JNIEnv * env, jclass)
 {
-  return frm()->GetRoutingManager().IsRoutingActive();
+  return frm()->GetRoutingManager().IsRouteOrJourneysActive();
 }
 
 JNIEXPORT jboolean JNICALL Java_app_organicmaps_sdk_Framework_nativeIsRouteBuilding(JNIEnv * env, jclass)

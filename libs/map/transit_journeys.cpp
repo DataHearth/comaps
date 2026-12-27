@@ -285,6 +285,12 @@ void TransitJourneys::SetListener(std::function<void()> listener)
   m_listener = std::move(listener);
 }
 
+void TransitJourneys::SetRoutingListener(std::function<void()> listener)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  m_routingListener = std::move(listener);
+}
+
 void TransitJourneys::Ask()
 {
   m_isAsked = true;
@@ -524,9 +530,26 @@ void TransitJourneys::Follow()
 
 void TransitJourneys::Notify() const
 {
-  // A copy, since the listener may replace itself.
+  // Copies, since a listener may replace itself.
+  if (auto const listener = m_routingListener)
+    listener();
   if (auto const listener = m_listener)
     listener();
+}
+
+std::optional<routing::RouterResultCode> ResultOf(TransitJourneys::Status status)
+{
+  using Status = TransitJourneys::Status;
+  switch (status)
+  {
+  case Status::Idle:
+  case Status::Searching:
+  case Status::NoTimetable: return {};
+  case Status::Ready:
+  case Status::NoJourney: return routing::RouterResultCode::NoError;
+  case Status::MissingMaps: return routing::RouterResultCode::NeedMoreMaps;
+  }
+  UNREACHABLE();
 }
 
 std::string DebugPrint(TransitJourneys::Status status)
