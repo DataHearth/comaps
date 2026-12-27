@@ -48,6 +48,9 @@ struct Ride
   uint32_t m_network = 0;
 };
 
+// Neither line 1 nor line 2.
+Ride const kOtherLine{"1-CD", 0, 1, 1 /* network */};
+
 JourneyRide MakeRide(Ride const & ride)
 {
   Timetable const & tt = Network();
@@ -166,7 +169,7 @@ UNIT_TEST(JourneyChoice_KeepsTheFirstOfEqualOnes)
 UNIT_TEST(JourneyChoice_EarliestArrivalIsAlwaysThere)
 {
   auto const chosen = Choose({MakeJourney(Sec(8, 1), Sec(8, 25), {{"1"}}), MakeJourney(Sec(8, 2), Sec(8, 26), {{"2"}}),
-                              MakeJourney(Sec(8, 3), Sec(8, 27), {{"1-CD"}}),
+                              MakeJourney(Sec(8, 3), Sec(8, 27), {kOtherLine}),
                               MakeJourney(Sec(8, 0), Sec(8, 24), {{"1"}, {"2-CD"}, {"2"}}, 1800)});
   TEST_EQUAL(Departures(chosen), Times({Sec(8, 0), Sec(8, 1), Sec(8, 2)}), ());
 }
@@ -174,7 +177,7 @@ UNIT_TEST(JourneyChoice_EarliestArrivalIsAlwaysThere)
 UNIT_TEST(JourneyChoice_LatestDepartureIsAlwaysThere)
 {
   auto const chosen = Choose({MakeJourney(Sec(8, 1), Sec(8, 25), {{"1"}}), MakeJourney(Sec(8, 2), Sec(8, 26), {{"2"}}),
-                              MakeJourney(Sec(8, 3), Sec(8, 27), {{"1-CD"}}),
+                              MakeJourney(Sec(8, 3), Sec(8, 27), {kOtherLine}),
                               MakeJourney(Sec(8, 4), Sec(8, 28), {{"1"}, {"2-CD"}, {"2"}}, 1800)},
                              Kind::ArriveBy);
   TEST_EQUAL(Departures(chosen), Times({Sec(8, 2), Sec(8, 3), Sec(8, 4)}), ());
@@ -218,9 +221,9 @@ void TestPenalty(std::vector<Ride> const & rides, uint32_t walkSec, uint32_t pen
 
 UNIT_TEST(JourneyChoice_Penalties)
 {
-  TestPenalty({{"1-CD"}}, 600, 0);
-  TestPenalty({{"1-CD"}}, 601, 60);
-  TestPenalty({{"1-CD"}}, 14 * 60, 240);
+  TestPenalty({kOtherLine}, 600, 0);
+  TestPenalty({kOtherLine}, 601, 60);
+  TestPenalty({kOtherLine}, 14 * 60, 240);
   TestPenalty({{"1"}, {"1-CD"}}, 0, 300);
   TestPenalty({{"1"}, {"1-CD"}, {"2"}}, 14 * 60, 840);
 }
@@ -274,23 +277,93 @@ UNIT_TEST(JourneyChoice_FurtherDeparturesFillThePlacesLeft)
 
 UNIT_TEST(JourneyChoice_WhatMakesAProposal)
 {
-  // Whether a journey with |rides| is another proposal than one with |base|.
+  // Whether a journey with |rides| is another proposal than one with |base|, or gives way to a third one.
   auto const isOther = [](std::vector<Ride> const & base, std::vector<Ride> const & rides)
   {
-    auto const chosen = Choose({MakeJourney(Sec(8, 0), Sec(8, 10), base), MakeJourney(Sec(8, 5), Sec(8, 15), base),
-                                MakeJourney(Sec(8, 10), Sec(8, 20), rides)},
+    auto const chosen = Choose({MakeJourney(Sec(8, 0), Sec(8, 10), base), MakeJourney(Sec(8, 5), Sec(8, 15), rides),
+                                MakeJourney(Sec(8, 40), Sec(8, 50), {{"2"}, {"1"}, {"2"}})},
                                Kind::DepartAt, 2);
     TEST_EQUAL(chosen.size(), 2, ());
-    return Departures(chosen)[1] == Sec(8, 10);
+    return Departures(chosen)[1] == Sec(8, 5);
   };
   TEST(!isOther({{"1"}}, {{"1-later"}}), ());
   TEST(!isOther({{"1"}}, {{"1-long"}}), ("Another pattern of the line"));
   TEST(isOther({{"1"}}, {{"2"}}), ("Another line on the same pattern"));
   TEST(isOther({{"1"}}, {{"1", 0, 1, 1}}), ("Another network"));
-  TEST(isOther({{"1-long", 0, 2}}, {{"1-long", 1, 2}}), ("Another stop to board"));
-  TEST(isOther({{"1-long", 0, 1}}, {{"1-long", 0, 2}}), ("Another stop to alight"));
+  TEST(!isOther({{"1-long", 0, 2}}, {{"1-long", 1, 2}}), ("Another stop to board"));
+  TEST(!isOther({{"1-long", 0, 1}}, {{"1-long", 0, 2}}), ("Another stop to alight"));
+  TEST(isOther({{"1"}}, {{"1"}, {"1-CD"}}), ("One more ride"));
   TEST(!isOther({{"1"}, {"2-CD"}}, {{"1-later"}, {"2-CD"}}), ());
   TEST(isOther({{"1"}, {"1-CD"}}, {{"1"}, {"2-CD"}}), ("Another second line"));
+}
+
+// One trip, from and to three stops of its line. The best mark first.
+std::vector<Journey> const & OneTripThreeTimes()
+{
+  static std::vector const journeys{MakeJourney(Sec(8, 0), Sec(8, 20), {{"1-long", 0, 1}}, 600),
+                                    MakeJourney(Sec(7, 59), Sec(8, 21), {{"1-long", 0, 2}}, 300),
+                                    MakeJourney(Sec(8, 2), Sec(8, 22), {{"1-long", 1, 2}}, 600)};
+  return journeys;
+}
+
+std::vector<Journey> WithOneTripThreeTimes(std::vector<Journey> others)
+{
+  others.insert(others.end(), OneTripThreeTimes().begin(), OneTripThreeTimes().end());
+  return others;
+}
+
+UNIT_TEST(JourneyChoice_NeighbouringStopsAreOneProposal)
+{
+  auto const candidates = WithOneTripThreeTimes(
+      {MakeJourney(Sec(8, 20), Sec(8, 40), {{"2"}}), MakeJourney(Sec(8, 25), Sec(8, 45), {{"1-CD"}, {"2-CD"}})});
+  TEST_EQUAL(Departures(Choose(candidates)), Times({Sec(8, 0), Sec(8, 20), Sec(8, 25)}), ());
+}
+
+UNIT_TEST(JourneyChoice_OtherTripsBeforeNeighbouringStops)
+{
+  TEST_EQUAL(Departures(Choose(WithOneTripThreeTimes({MakeJourney(Sec(8, 25), Sec(8, 45), {{"1"}}),
+                                                      MakeJourney(Sec(8, 30), Sec(8, 50), {{"1-later"}}),
+                                                      MakeJourney(Sec(8, 40), Sec(9, 0), {{"1-later"}})}))),
+             Times({Sec(8, 0), Sec(8, 25), Sec(8, 30)}), ());
+  // "1-later" from two stops: the second time is no other trip any more.
+  TEST_EQUAL(Departures(Choose(WithOneTripThreeTimes({MakeJourney(Sec(8, 25), Sec(8, 45), {{"1-later"}}),
+                                                      MakeJourney(Sec(8, 26), Sec(8, 46), {{"1-later"}}),
+                                                      MakeJourney(Sec(8, 40), Sec(9, 0), {{"1"}})}))),
+             Times({Sec(8, 0), Sec(8, 25), Sec(8, 40)}), ());
+  TEST_EQUAL(Departures(Choose(WithOneTripThreeTimes({MakeJourney(Sec(8, 25), Sec(8, 45), {{"1"}})}))),
+             Times({Sec(7, 59), Sec(8, 0), Sec(8, 25)}), ("The neighbouring stop with the best mark"));
+}
+
+UNIT_TEST(JourneyChoice_NeighbouringStopsOfTheOnlyTrip)
+{
+  TEST_EQUAL(Departures(Choose(OneTripThreeTimes())), Times({Sec(7, 59), Sec(8, 0), Sec(8, 2)}), ());
+}
+
+UNIT_TEST(JourneyChoice_WhatMakesOtherTrips)
+{
+  // Whether a journey with |rides| comes before one on the trips of |base|, which has a better mark.
+  auto const isOther = [](std::vector<JourneyRide> const & base, std::vector<JourneyRide> const & rides)
+  {
+    auto const make = [](uint32_t minute, std::vector<JourneyRide> const & rides)
+    {
+      auto journey = MakeJourney(Sec(8, minute), Sec(8, minute + 10), {});
+      journey.m_rides = rides;
+      journey.m_walks.resize(rides.size() + 1);
+      return journey;
+    };
+    auto const chosen = Choose({make(0, base), make(5, base), make(10, rides)}, Kind::DepartAt, 2);
+    TEST_EQUAL(chosen.size(), 2, ());
+    return Departures(chosen)[1] == Sec(8, 10);
+  };
+  auto const first = MakeRide({"1"}), second = MakeRide({"2-CD"});
+  auto tomorrow = first;
+  tomorrow.m_serviceDate = Date{2026, 12, 16};
+  TEST(isOther({first}, {MakeRide({"1-later"})}), ());
+  TEST(isOther({first}, {MakeRide({"1-long"})}), ("The first of another pattern"));
+  TEST(isOther({first}, {tomorrow}), ());
+  TEST(isOther({first, second}, {tomorrow, second}), ("One of the two is enough"));
+  TEST(isOther({second, first}, {second, tomorrow}), ("One of the two is enough"));
+  TEST(!isOther({MakeRide({"1-long", 0, 1})}, {MakeRide({"1-long", 1, 2})}), ());
 }
 
 UNIT_TEST(JourneyChoice_SortedByDepartureThenArrival)

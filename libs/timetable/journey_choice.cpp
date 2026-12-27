@@ -16,9 +16,6 @@ int64_t constexpr kTransferPenaltySec = 300;
 int64_t constexpr kFreeWalkMinutes = 10;
 int64_t constexpr kWalkMinutePenaltySec = 60;
 
-// Network, route, stop to board and stop to alight of each ride.
-using Proposal = std::vector<std::tuple<uint32_t, RouteIdx, StopIdx, StopIdx>>;
-
 struct JourneyOption
 {
   size_t m_index;
@@ -61,18 +58,22 @@ std::vector<JourneyOption> NonDominated(std::vector<Journey> const & journeys)
   return kept;
 }
 
-Proposal ProposalOf(Journey const & journey, std::vector<JourneySource> const & sources)
+bool TakeSameLines(Journey const & a, Journey const & b, std::vector<JourneySource> const & sources)
 {
-  Proposal proposal;
-  for (JourneyRide const & ride : journey.m_rides)
+  auto const lineOf = [&sources](JourneyRide const & ride)
   {
-    Timetable const & tt = *sources[ride.m_network].m_timetable;
-    auto const pattern = tt.Pattern(ride.m_pattern);
     // Trips of several routes may share a pattern.
-    RouteIdx const route = tt.TripsOf(ride.m_pattern)[ride.m_tripInPattern].m_route;
-    proposal.emplace_back(ride.m_network, route, pattern[ride.m_boardPos].m_stop, pattern[ride.m_alightPos].m_stop);
-  }
-  return proposal;
+    Timetable const & tt = *sources[ride.m_network].m_timetable;
+    return std::pair(ride.m_network, tt.TripsOf(ride.m_pattern)[ride.m_tripInPattern].m_route);
+  };
+  return std::ranges::equal(a.m_rides, b.m_rides, {}, lineOf, lineOf);
+}
+
+bool TakeSameTrips(Journey const & a, Journey const & b)
+{
+  auto const tripOf = [](JourneyRide const & ride)
+  { return std::tuple(ride.m_network, ride.m_serviceDate, ride.m_pattern, ride.m_tripInPattern); };
+  return std::ranges::equal(a.m_rides, b.m_rides, {}, tripOf, tripOf);
 }
 }  // namespace
 
@@ -89,23 +90,22 @@ std::vector<Journey> ChooseJourneys(std::vector<Journey> candidates, JourneyTime
   auto const first = std::ranges::min_element(ranked, {}, [kind](JourneyOption const & o) { return o.TimeKey(kind); });
   std::rotate(ranked.begin(), first, first + 1);
 
-  std::vector<JourneyOption> chosen, furtherDepartures;
-  std::vector<Proposal> proposals;
-  for (JourneyOption const & option : ranked)
+  std::vector<JourneyOption> chosen;
+  // Moves options from |ranked|, the best first, unless |isLike| holds with one that is already chosen.
+  auto const chooseUnless = [&](auto && isLike)
   {
-    if (chosen.size() == count)
-      break;
-    auto proposal = ProposalOf(candidates[option.m_index], sources);
-    if (std::ranges::find(proposals, proposal) != proposals.end())
+    std::vector<JourneyOption> left;
+    for (JourneyOption const & option : ranked)
     {
-      furtherDepartures.push_back(option);
-      continue;
+      bool const isTaken = chosen.size() < count && std::ranges::none_of(chosen, [&](JourneyOption const & other)
+      { return isLike(candidates[option.m_index], candidates[other.m_index]); });
+      (isTaken ? chosen : left).push_back(option);
     }
-    proposals.push_back(std::move(proposal));
-    chosen.push_back(option);
-  }
-  auto const missing = std::min(count - chosen.size(), furtherDepartures.size());
-  chosen.insert(chosen.end(), furtherDepartures.begin(), furtherDepartures.begin() + missing);
+    ranked = std::move(left);
+  };
+  chooseUnless([&sources](Journey const & a, Journey const & b) { return TakeSameLines(a, b, sources); });
+  chooseUnless(TakeSameTrips);
+  chooseUnless([](Journey const &, Journey const &) { return false; });
 
   std::ranges::sort(chosen, {}, [](JourneyOption const & o)
   { return std::tuple(o.m_departureUtc, o.m_arrivalUtc, o.m_rides, o.m_walkMinutes); });

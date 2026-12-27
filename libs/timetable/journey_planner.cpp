@@ -32,16 +32,9 @@ uint32_t constexpr kMaxRepeats = 3;
 int64_t constexpr kReachSec = 24 * 3600;
 // One after the other, kReachSec in all.
 std::array<int64_t, 3> constexpr kWindowsSec = {2 * 3600, 6 * 3600, 16 * 3600};
-// A journey that waits longer at a stop is a last resort. Otherwise, late in the evening, three journeys that wait all
-// night would do, and nobody would see the first departure of the morning.
+// A journey that waits longer at a stop is a last resort, unless it beats all the others on time. Otherwise, late in
+// the evening, three journeys that wait all night would do, and nobody would see the first departure of the morning.
 int64_t constexpr kLongWaitSec = 2 * 3600;
-
-// Leaves out a network without shifting the indices of the others.
-class NoTrips : public RealtimeLookup
-{
-public:
-  RtPassage Find(Date, PatternIdx, uint32_t, uint32_t) const override { return {.m_deleted = true}; }
-};
 
 // Without the detours of streets.
 uint32_t CrowFliesSec(ms::LatLon const & from, ms::LatLon const & to)
@@ -87,9 +80,12 @@ public:
     , m_walk(walk)
     , m_cancellable(cancellable)
     , m_isExpired(ExpiredFlags(networks, request.m_time.m_utc, offset))
-    , m_sources(Sources(networks, m_isExpired, m_noTrips))
+    , m_sources(Sources(networks))
     , m_search(m_sources, links, offset, cancellable)
   {
+    int64_t const earliestUtc = IsArriveBy() ? m_time.m_utc - kReachSec : m_time.m_utc;
+    for (uint32_t i = 0; i < networks.size(); ++i)
+      m_isUsable.push_back(!m_isExpired[i] || m_search.RunsAfter(i, earliestUtc));
     for (size_t leg = 0; leg < LegCount(); ++leg)
     {
       m_access.push_back({m_points[leg], WalkRouter::Direction::FromPoint});
@@ -109,11 +105,20 @@ public:
     for (uint32_t repeat = 0;; ++repeat)
     {
       if (!FindStops())
+      {
+        // What holds without a stop near one of the ends starts or ends with a walk to an intermediate point.
+        if (result.m_journeys.empty())
+          result.m_walkOnly.reset();
+        else
+          result.m_status = PlanResult::Status::Ok;
         return result;
-      auto candidates = FindCandidates();
-      auto offered = OfferTheBest(candidates, {});
+      }
       std::optional<WalkRouter::Path> walkOnly;
-      if (m_crowFliesSec < kShortWalkOnlySec || (!offered.empty() && WalkBeatsAll(m_crowFliesSec, offered)))
+      if (m_crowFliesSec < kShortWalkOnlySec)
+        walkOnly = RouteAllTheWay();
+      auto candidates = FindCandidates(walkOnly);
+      auto offered = OfferTheBest(candidates, walkOnly);
+      if (!walkOnly && !offered.empty() && WalkBeatsAll(m_crowFliesSec, offered))
       {
         walkOnly = RouteAllTheWay();
         offered = OfferTheBest(candidates, walkOnly);
@@ -126,6 +131,9 @@ public:
           verified.push_back(std::move(journey));
       size_t const verifiedCount = verified.size();
       result.m_journeys = Offer(std::move(verified), walkOnly);
+      if (walkOnly && walkOnly->m_sec >= kShortWalkOnlySec && !WalkBeatsAll(walkOnly->m_sec, result.m_journeys))
+        walkOnly.reset();
+      result.m_walkOnly = std::move(walkOnly);
       if (m_cancellable.IsCancelled())
         return result;
       // With its real walks, a journey may turn out to be worse than another one.
@@ -133,8 +141,6 @@ public:
       if (repeat < kMaxRepeats && (m_mustRepeat || canReplace))
         continue;
 
-      if (walkOnly && (walkOnly->m_sec < kShortWalkOnlySec || WalkBeatsAll(walkOnly->m_sec, result.m_journeys)))
-        result.m_walkOnly = std::move(walkOnly);
       result.m_status =
           result.m_journeys.empty() && !result.m_walkOnly ? PlanResult::Status::NoJourney : PlanResult::Status::Ok;
       return result;
@@ -170,16 +176,11 @@ private:
     return flags;
   }
 
-  static std::vector<JourneySource> Sources(std::vector<PlanNetwork> const & networks,
-                                            std::vector<bool> const & isExpired, NoTrips const & noTrips)
+  static std::vector<JourneySource> Sources(std::vector<PlanNetwork> const & networks)
   {
     std::vector<JourneySource> sources;
-    for (size_t i = 0; i < networks.size(); ++i)
-    {
-      sources.push_back(networks[i].m_source);
-      if (isExpired[i])
-        sources.back().m_realtime = &noTrips;
-    }
+    for (PlanNetwork const & network : networks)
+      sources.push_back(network.m_source);
     return sources;
   }
 
@@ -199,7 +200,7 @@ private:
   bool HasStopsNear(ms::LatLon const & point) const
   {
     for (size_t i = 0; i < m_networks.size(); ++i)
-      if (!m_isExpired[i] && !StopsNear(m_networks[i], point, kFarWalkSec).empty())
+      if (m_isUsable[i] && !StopsNear(m_networks[i], point, kFarWalkSec).empty())
         return true;
     return false;
   }
@@ -238,16 +239,24 @@ private:
     return true;
   }
 
+  // The last trips of a network that has expired do not hide a stop further away of one that goes on. For their own
+  // stops the first limit is enough.
+  bool HasLastingStop(NearStops const & near) const
+  {
+    return std::ranges::any_of(near.m_walks, [this](StopWalk const & w) { return !m_isExpired[w.m_stop.m_network]; });
+  }
+
   void FindStops(NearStops & near)
   {
-    while (near.m_walks.empty() && near.m_maxSec < kFarWalkSec && !m_cancellable.IsCancelled())
+    while (!HasLastingStop(near) && near.m_maxSec < kFarWalkSec && !m_cancellable.IsCancelled())
     {
+      bool const hasExpired = !near.m_walks.empty();
       near.m_maxSec = near.m_maxSec == 0 ? kNearWalkSec : kFarWalkSec;
       std::vector<StopRef> stops;
       std::vector<ms::LatLon> positions;
       for (uint32_t i = 0; i < m_networks.size(); ++i)
       {
-        if (m_isExpired[i])
+        if (!m_isUsable[i] || (m_isExpired[i] && hasExpired))
           continue;
         for (StopIdx const stop : StopsNear(m_networks[i], near.m_point, near.m_maxSec))
         {
@@ -283,7 +292,7 @@ private:
   }
 
   // Looks further and further from the time of the request, until there are enough journeys.
-  Candidates FindCandidates()
+  Candidates FindCandidates(std::optional<WalkRouter::Path> const & walkOnly)
   {
     Candidates candidates{{}, m_time.m_utc, m_time.m_utc};
     int64_t reachSec = 0;
@@ -298,9 +307,9 @@ private:
       // that leaves later may be missing.
       auto const chooseGood = [&]
       {
-        std::vector<Journey> good;
-        std::ranges::copy_if(candidates.m_journeys, std::back_inserter(good), [&](Journey const & journey)
-        { return !HasLongWait(journey) && (!IsArriveBy() || journey.m_departureUtc >= fromUtc); });
+        auto good = WorthTaking(candidates.m_journeys, walkOnly);
+        std::erase_if(good, [&](Journey const & journey)
+        { return HasLongWait(journey) || (IsArriveBy() && journey.m_departureUtc < fromUtc); });
         return Choose(std::move(good), kOfferedCount);
       };
       auto good = chooseGood();
@@ -437,11 +446,17 @@ private:
         longer.push_back(Connect(journey, *next));
   }
 
+  // The lowest is the best.
+  int64_t TimeKey(Journey const & journey) const
+  {
+    return IsArriveBy() ? -journey.m_departureUtc : journey.m_arrivalUtc;
+  }
+
   // So that a journey can only be worse than one before it.
   void SortBestFirst(std::vector<Journey> & journeys) const
   {
-    std::ranges::sort(journeys, {}, [this](Journey const & j)
-    { return std::tuple(IsArriveBy() ? -j.m_departureUtc : j.m_arrivalUtc, j.m_rides.size(), j.WalkMinutes()); });
+    std::ranges::sort(journeys, {},
+                      [this](Journey const & j) { return std::tuple(TimeKey(j), j.m_rides.size(), j.WalkMinutes()); });
   }
 
   // Those of |found|, the best first, that can follow |journey|, or precede it for ArriveBy.
@@ -484,21 +499,41 @@ private:
     return Choose(std::move(journeys), count);
   }
 
-  std::vector<Journey> Offer(std::vector<Journey> journeys, std::optional<WalkRouter::Path> const & walkOnly) const
+  // Those that nothing beats, not even the whole way on foot.
+  std::vector<Journey> WorthTaking(std::vector<Journey> journeys,
+                                   std::optional<WalkRouter::Path> const & walkOnly) const
   {
     if (walkOnly)
       std::erase_if(journeys, [&](Journey const & journey) { return IsWorseThanWalking(journey, walkOnly->m_sec); });
-    auto const isPatient = [this](Journey const & journey) { return !HasLongWait(journey); };
-    std::vector<Journey> withoutLongWait;
-    std::ranges::copy_if(journeys, std::back_inserter(withoutLongWait), isPatient);
-    auto offered = Choose(std::move(withoutLongWait), kOfferedCount);
+    return NonDominated(std::move(journeys));
+  }
+
+  std::vector<Journey> Offer(std::vector<Journey> journeys, std::optional<WalkRouter::Path> const & walkOnly) const
+  {
+    journeys = WorthTaking(std::move(journeys), walkOnly);
+    std::vector<Journey> shortWaits;
+    std::ranges::copy_if(journeys, std::back_inserter(shortWaits),
+                         [this](Journey const & journey) { return !HasLongWait(journey); });
+    auto const bestShortWait = Choose(std::move(shortWaits), 1);
+    auto const isGood = [&](Journey const & journey)
+    { return bestShortWait.empty() || TimeKey(journey) < TimeKey(bestShortWait[0]) || !HasLongWait(journey); };
+
+    std::vector<Journey> good;
+    std::ranges::copy_if(journeys, std::back_inserter(good), isGood);
+    auto offered = Choose(good, kOfferedCount);
+    // However many wait all night, there is a place for the first departure of the morning.
+    if (!bestShortWait.empty() && std::ranges::none_of(offered, [&](Journey const & journey)
+    { return TimeKey(journey) == TimeKey(bestShortWait[0]); }))
+    {
+      offered = Choose(std::move(good), kOfferedCount - 1);
+      offered.push_back(bestShortWait[0]);
+    }
     if (offered.size() < kOfferedCount)
     {
-      auto waiting = NonDominated(std::move(journeys));
-      std::erase_if(waiting, isPatient);
-      std::ranges::move(Choose(std::move(waiting), kOfferedCount - offered.size()), std::back_inserter(offered));
-      std::ranges::sort(offered, {}, [](Journey const & j) { return std::pair(j.m_departureUtc, j.m_arrivalUtc); });
+      std::erase_if(journeys, isGood);
+      std::ranges::move(Choose(std::move(journeys), kOfferedCount - offered.size()), std::back_inserter(offered));
     }
+    std::ranges::sort(offered, {}, [](Journey const & j) { return std::pair(j.m_departureUtc, j.m_arrivalUtc); });
     return offered;
   }
 
@@ -672,8 +707,9 @@ private:
   WalkRouter & m_walk;
   base::Cancellable const & m_cancellable;
 
-  NoTrips const m_noTrips;
+  // By network: over on the day of the request, and still with trips to use.
   std::vector<bool> const m_isExpired;
+  std::vector<bool> m_isUsable;
   std::vector<JourneySource> const m_sources;
   JourneySearch m_search;
 

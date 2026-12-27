@@ -48,6 +48,10 @@ public:
                            int64_t toUtc, std::optional<int64_t> arriveByUtc = {},
                            WalkOverrides const & overrides = {});
 
+  // Whether a trip of |network| arrives at |utc| or later, with a service day from the eve of |utc| on. Goes through
+  // all of these days when there is none: only for a network about to end.
+  bool RunsAfter(uint32_t network, int64_t utc);
+
 private:
   DISALLOW_COPY_AND_MOVE(JourneySearch);
 

@@ -74,7 +74,8 @@ struct PlanResult
   std::vector<Journey> m_journeys;
   // The whole way on foot, when it is short or faster than the journeys.
   std::optional<WalkRouter::Path> m_walkOnly;
-  // Networks with stops near the points, left out because they end before the day of the request.
+  // Networks with stops near the points that end before the day of the request. Only the trips of their last days are
+  // used, such as those after midnight.
   std::vector<ExpiredNetwork> m_expired;
 };
 

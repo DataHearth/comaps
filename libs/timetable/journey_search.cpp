@@ -875,6 +875,22 @@ std::vector<Journey> JourneySearch::Run(std::vector<StopWalk> const & access, st
       .Run();
 }
 
+bool JourneySearch::RunsAfter(uint32_t network, int64_t utc)
+{
+  Timetable const & tt = *m_sources[network].m_timetable;
+  for (int32_t date = ToLocal(utc, tt.Timezone(), m_offset).m_date.ToDays() - 1; Date::FromDays(date) <= tt.ValidTo();
+       ++date)
+  {
+    ServiceDay const * day =
+        GetServiceDay(network, date, ServiceTimeToUtc(Date::FromDays(date), 0, tt.Timezone(), m_offset));
+    if (!day)
+      return false;
+    if (day->m_startUtc + day->m_lastDeparture >= utc)
+      return true;
+  }
+  return false;
+}
+
 ServiceDay const * JourneySearch::GetServiceDay(uint32_t network, int32_t day, int64_t startUtc)
 {
   auto & cached = m_serviceDays[{network, day}];
