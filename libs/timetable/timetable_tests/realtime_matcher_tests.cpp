@@ -1214,6 +1214,85 @@ UNIT_TEST(Matcher_TripsWithTheSameEnding)
   TEST_EQUAL(m.At("ATOUMOD042:ServiceJourney:998:LOC", kB), "cancelled", ());
 }
 
+// Both run at the same minutes. The feed says nothing of the second one.
+UNIT_TEST(Matcher_SiriIdOfANamesake)
+{
+  auto b = EmptyNetwork();
+  for (std::string const & id : {kTrip997, kOther997, std::string("other")})
+    AddTrip(b, id, kT1Start, {kA, kB, kC, kD});
+  auto const tt = b.Build();
+  auto journey = Update(kTrip997, {Call("A", T1At(kA), 60), Call("B", T1At(kB), 60), Call("D", T1At(kD), 60)});
+  {
+    Matcher const m(tt, {journey});
+    TEST_EQUAL(m.At(kTrip997, kB), "+60", ());
+    TEST_EQUAL(m.At(kOther997, kB), "unknown", ());
+    TEST_EQUAL(m.At("other", kB), "unknown", ());
+  }
+  journey.m_cancelled = true;
+  {
+    Matcher const m(tt, {journey});
+    TEST_EQUAL(m.At(kTrip997, kB), "cancelled", ());
+    TEST_EQUAL(m.At(kOther997, kB), "unknown", ());
+    TEST_EQUAL(m.At("other", kB), "unknown", ());
+  }
+  // The ending alone does not say which of the two.
+  journey.m_tripId = "NET3:ServiceJourney:997:LOC";
+  {
+    Matcher const m(tt, {journey});
+    TEST_EQUAL(m.At(kTrip997, kB), "unknown", ());
+    TEST_EQUAL(m.At("other", kB), "unknown", ("the journey is one of them"));
+  }
+  // It does when a single trip has it.
+  journey.m_tripId = "NET3:ServiceJourney:other:LOC";
+  {
+    Matcher const m(tt, {journey});
+    TEST_EQUAL(m.At("other", kB), "cancelled", ());
+    TEST_EQUAL(m.At(kTrip997, kB), "unknown", ());
+    TEST_EQUAL(m.At(kOther997, kB), "unknown", ());
+  }
+  // An id that names no trip says nothing against its calls.
+  journey.m_tripId = "u1";
+  {
+    Matcher const m(tt, {journey});
+    TEST_EQUAL(m.At(kOther997, kB), "cancelled", ());
+    TEST_EQUAL(m.At("other", kB), "cancelled", ());
+  }
+}
+
+UNIT_TEST(Matcher_SiriIdOfAnotherTripDoesNotHideTheJourney)
+{
+  auto b = EmptyNetwork();
+  // Of a careless archive: a journey without id is not this trip.
+  for (std::string const & id : {"T14", "T15", ""})
+    AddTrip(b, id, kT1Start, {kA, kB});
+  auto const tt = b.Build();
+
+  auto named = Update("T15", {Call("A", T1At(kA), 60), Call("B", T1At(kB), 60)});
+  auto unnamed = Update("", {Call("A", T1At(kA), 120), Call("B", T1At(kB), 120)});
+  named.m_lineName = unnamed.m_lineName = "14";
+  for (auto const & trips : {std::vector{named, unnamed}, std::vector{unnamed, named}})
+  {
+    Matcher const m(tt, trips);
+    TEST_EQUAL(m.At("T14", kA), "+120", ());
+    TEST_EQUAL(m.At("T15", kA), "+60", ());
+  }
+  // Left alone, it is still not taken without a line nor a destination.
+  unnamed.m_lineName.clear();
+  TEST_EQUAL(Matcher(tt, {named, unnamed}).At("T14", kA), "unknown", ());
+}
+
+// The id is that of both, and SIRI does not give the start that tells them apart: the calls do.
+UNIT_TEST(Matcher_SiriIdGivenTwice)
+{
+  auto b = EmptyNetwork();
+  AddTrip(b, "T", kT1Start, {kA, kB});
+  AddTrip(b, "T", kT2Start, {kA, kB});
+  auto const tt = b.Build();
+  Matcher const m(tt, {Update("T", {Call("A", T1At(kA), 60), Call("B", T1At(kB), 60)})});
+  TEST_EQUAL(m.At("T", kA, kDay, 0 /* nth */), "+60", ());
+  TEST_EQUAL(m.At("T", kA, kDay, 1 /* nth */), "unknown", ());
+}
+
 UNIT_TEST(Matcher_FrequencyTripsWithTheSameEnding)
 {
   // The ids in every order. An id that several trips have is still one id.

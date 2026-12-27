@@ -32,11 +32,16 @@ std::vector<std::optional<uint32_t>> PedestrianWalkRouter::WalkTimes(ms::LatLon 
       cancellable);
 }
 
-std::optional<timetable::WalkRouter::Path> PedestrianWalkRouter::Route(ms::LatLon const & from, ms::LatLon const & to,
-                                                                       base::Cancellable const & cancellable)
+PedestrianWalkRouter::RouteAnswer PedestrianWalkRouter::Route(ms::LatLon const & from, ms::LatLon const & to,
+                                                              uint32_t maxSec, base::Cancellable const & cancellable)
 {
-  auto route = m_router->CalculateWalkRoute(mercator::FromLatLon(from), mercator::FromLatLon(to), cancellable);
-  if (!route)
-    return {};
-  return Path{route->m_sec, route->m_distanceM, std::move(route->m_points)};
+  auto route = m_router->CalculateWalkRoute(mercator::FromLatLon(from), mercator::FromLatLon(to), maxSec, cancellable);
+  switch (route.m_status)
+  {
+    using enum routing::IndexRouter::WalkRoute::Status;
+  case Found: return {RouteAnswer::Status::Found, {route.m_sec, route.m_distanceM, std::move(route.m_points)}};
+  case NoMap: return {RouteAnswer::Status::NoMap};
+  case NoWay: return {RouteAnswer::Status::NoWay};
+  }
+  UNREACHABLE();
 }

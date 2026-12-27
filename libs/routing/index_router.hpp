@@ -127,17 +127,30 @@ public:
 
   struct WalkRoute
   {
+    enum class Status : uint8_t
+    {
+      Found,
+      // One of the ends is on no loaded map, or the maps can't be read.
+      NoMap,
+      // Not within the time limit.
+      NoWay
+    };
+    Status m_status = Status::NoMap;
+    // The rest is only set when it is found.
     // Rounded up, like the times of CalculateWalkTimes().
     uint32_t m_sec = 0;
     double m_distanceM = 0.0;
     std::vector<ms::LatLon> m_points;
   };
 
-  /// \returns the route of CalculateRoute() without its directions; nullopt when there is none, when no loaded map
-  /// covers it or when it is cancelled.
-  /// \note Shares the graph and the notes of CalculateWalkTimes(). Never logs a position.
-  std::optional<WalkRoute> CalculateWalkRoute(m2::PointD const & from, m2::PointD const & to,
-                                              base::Cancellable const & cancellable);
+  /// \returns the route of CalculateRoute() without its directions, or a shorter one when that route goes too far away.
+  /// Without meaning when it is cancelled.
+  /// \note Unlike in CalculateRoute(), an end that an isolated area fences in, such as a stop on a pedestrian area
+  /// connected to nothing, is attached to the other roads around: there is then a way where CalculateRoute() has none.
+  /// \note Looks only at the roads that a walk of |maxSec| may take: without a way there, the whole map would be
+  /// searched. Shares the graph and the notes of CalculateWalkTimes(). Never logs a position.
+  WalkRoute CalculateWalkRoute(m2::PointD const & from, m2::PointD const & to, uint32_t maxSec,
+                               base::Cancellable const & cancellable);
 
   bool GetBestOutgoingEdges(m2::PointD const & checkpoint, WorldGraph & graph, std::vector<Edge> & edges);
 
@@ -194,9 +207,16 @@ private:
     // dead-end candidates if they belong to one graph's cluster (island).
     std::set<Segment> m_deadEnds[2];
     std::vector<Segment> m_startSegments;
+    // The islands near one end are fences near the other one, even those that it can't use: a point that stands on such
+    // an island has no road left. With this it is attached to the other roads instead.
+    bool const m_dropBlockingIslands;
 
   public:
-    PointsOnEdgesSnapping(IndexRouter & router, WorldGraph & graph) : m_router(router), m_graph(graph) {}
+    PointsOnEdgesSnapping(IndexRouter & router, WorldGraph & graph, bool dropBlockingIslands = false)
+      : m_router(router)
+      , m_graph(graph)
+      , m_dropBlockingIslands(dropBlockingIslands)
+    {}
 
     /// @return 0 - ok, 1 - start not found, 2 - finish not found.
     int Snap(m2::PointD const & start, m2::PointD const & finish, m2::PointD const & direction,
@@ -289,6 +309,7 @@ private:
   bool DoesTransitSectionExist(NumMwmId numMwmId);
 
   WorldGraph & GetWalkWorldGraph();
+  bool IsOnLoadedMap(m2::PointD const & point) const;
 
   RouterResultCode ConvertTransitResult(std::set<NumMwmId> const & mwmIds, RouterResultCode resultCode);
 

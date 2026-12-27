@@ -571,6 +571,52 @@ private:
   // Cost of the way of the least weight between the point and the front of each reached segment.
   ska::bytell_hash_map<Segment, WalkCost> m_costs;
 };
+
+// The joints between two points that a walk of |maxSec| may go through.
+class JointsWithinWalk final : public IndexGraphStarterJoints<IndexGraphStarter>
+{
+public:
+  JointsWithinWalk(IndexGraphStarter & starter, double maxSec)
+    : IndexGraphStarterJoints<IndexGraphStarter>(starter, starter.GetStartSegment(), starter.GetFinishSegment())
+    , m_starter(starter)
+    , m_from(starter.GetStartJunction().GetLatLon())
+    , m_to(starter.GetFinishJunction().GetLatLon())
+    , m_maxDistanceM(maxSec * measurement_utils::KmphToMps(kFastestWalkKMpH))
+  {}
+
+  // IndexGraphStarterJoints overrides:
+  // @{
+  void GetOutgoingEdgesList(astar::VertexData<Vertex, Weight> const & vertexData, EdgeListT & edges) override
+  {
+    IndexGraphStarterJoints::GetOutgoingEdgesList(vertexData, edges);
+    EraseTooFar(edges);
+  }
+
+  void GetIngoingEdgesList(astar::VertexData<Vertex, Weight> const & vertexData, EdgeListT & edges) override
+  {
+    IndexGraphStarterJoints::GetIngoingEdgesList(vertexData, edges);
+    EraseTooFar(edges);
+  }
+  // @}
+
+private:
+  // On a gentle slope, see GetPedestrianClimbPenalty(). A ferry is faster, but one that takes the walk out of its
+  // limits and back in time is not worth looking so far away each time that there is no way.
+  static double constexpr kFastestWalkKMpH = 6.0;
+
+  void EraseTooFar(EdgeListT & edges) const
+  {
+    base::EraseIf(edges, [this](Edge const & edge)
+    {
+      auto const & end = m_starter.GetPoint(GetSegmentFromJoint(edge.GetTarget(), false /* start */), true /* front */);
+      return ms::DistanceOnEarth(m_from, end) + ms::DistanceOnEarth(end, m_to) > m_maxDistanceM;
+    });
+  }
+
+  IndexGraphStarter & m_starter;
+  ms::LatLon const m_from, m_to;
+  double const m_maxDistanceM;
+};
 }  // namespace
 
 // IndexRouter::BestEdgeComparator ----------------------------------------------------------------
@@ -1141,20 +1187,34 @@ vector<Segment> ProcessJoints(vector<JointSegment> const & jointsPath,
   return path;
 }
 
-optional<IndexRouter::WalkRoute> IndexRouter::CalculateWalkRoute(m2::PointD const & from, m2::PointD const & to,
-                                                                 base::Cancellable const & cancellable)
+bool IndexRouter::IsOnLoadedMap(m2::PointD const & point) const
+{
+  auto const name = m_countryFileFn(point);
+  if (name.empty())
+    return false;
+  if (m_dataSource.IsLoaded(platform::CountryFile(name)))
+    return true;
+  // Old maps have the name of the parent. A region with several parents has none here.
+  platform::CountryFile const parent(m_countryParentNameGetterFn(name));
+  return !parent.IsEmpty() && m_dataSource.IsLoaded(parent);
+}
+
+IndexRouter::WalkRoute IndexRouter::CalculateWalkRoute(m2::PointD const & from, m2::PointD const & to, uint32_t maxSec,
+                                                       base::Cancellable const & cancellable)
 {
   if (cancellable.IsCancelled())
     return {};
 
   try
   {
+    WalkRoute const none{IsOnLoadedMap(from) && IsOnLoadedMap(to) ? WalkRoute::Status::NoWay
+                                                                  : WalkRoute::Status::NoMap};
     WorldGraph & graph = GetWalkWorldGraph();
     FakeEnding startEnding, finishEnding;
     bool startIsCodirectional = false;
-    PointsOnEdgesSnapping snapping(*this, graph);
+    PointsOnEdgesSnapping snapping(*this, graph, true /* dropBlockingIslands */);
     if (snapping.Snap(from, to, {} /* direction */, startEnding, finishEnding, startIsCodirectional) != 0)
-      return {};
+      return none;
 
     IndexGraphStarter starter(startEnding, finishEnding, 0 /* fakeNumerationStart */, startIsCodirectional, graph);
     vector<Segment> segments;
@@ -1163,23 +1223,24 @@ optional<IndexRouter::WalkRoute> IndexRouter::CalculateWalkRoute(m2::PointD cons
       graph.SetMode(WorldGraphMode::Joints);
       SCOPE_GUARD(restoreMode, [&] { graph.SetMode(mode); });
 
-      using JointsStarter = IndexGraphStarterJoints<IndexGraphStarter>;
+      using JointsStarter = JointsWithinWalk;
       using Algorithm = AStarAlgorithm<JointsStarter::Vertex, JointsStarter::Edge, JointsStarter::Weight>;
-      JointsStarter jointStarter(starter, starter.GetStartSegment(), starter.GetFinishSegment());
+      JointsStarter jointStarter(starter, maxSec);
       Algorithm::Params<astar::DefaultVisitor, AStarLengthChecker> params(
           jointStarter, jointStarter.GetStartJoint(), jointStarter.GetFinishJoint(), cancellable,
           astar::DefaultVisitor(), AStarLengthChecker(starter));
       RoutingResult<JointsStarter::Vertex, JointsStarter::Weight> result;
       if (Algorithm().FindPathBidirectional(params, result) != Algorithm::Result::OK)
-        return {};
+        return none;
       segments = ProcessJoints(result.m_path, jointStarter);
     }
 
-    WalkRoute route;
     double seconds = starter.CalculateETAWithoutPenalty(segments.front());
     for (size_t i = 1; i < segments.size(); ++i)
       seconds += starter.CalculateETA(segments[i - 1], segments[i]);
-    route.m_sec = static_cast<uint32_t>(ceil(seconds));
+    if (seconds > maxSec)
+      return none;
+    WalkRoute route{WalkRoute::Status::Found, static_cast<uint32_t>(ceil(seconds))};
 
     for (size_t i = 0; i <= segments.size(); ++i)
     {
@@ -1816,8 +1877,19 @@ bool IndexRouter::PointsOnEdgesSnapping::FindBestSegments(m2::PointD const & che
                                                           bool & bestSegmentIsAlmostCodirectional)
 {
   vector<Edge> bestEdges;
-  if (!FindBestEdges(checkpoint, direction, isOutgoing, kFirstSearchDistanceM /* closestEdgesRadiusM */, bestEdges,
-                     bestSegmentIsAlmostCodirectional))
+  auto const findNear = [&]
+  {
+    return FindBestEdges(checkpoint, direction, isOutgoing, kFirstSearchDistanceM /* closestEdgesRadiusM */, bestEdges,
+                         bestSegmentIsAlmostCodirectional);
+  };
+  bool found = findNear();
+  if (!found && m_dropBlockingIslands && !m_deadEnds[0].empty())
+  {
+    for (auto & deadEnds : m_deadEnds)
+      deadEnds.clear();
+    found = findNear();
+  }
+  if (!found)
   {
     if (!FindBestEdges(checkpoint, direction, isOutgoing, 500.0 /* closestEdgesRadiusM */, bestEdges,
                        bestSegmentIsAlmostCodirectional) &&

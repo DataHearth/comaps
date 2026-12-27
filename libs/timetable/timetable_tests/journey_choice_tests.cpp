@@ -366,6 +366,44 @@ UNIT_TEST(JourneyChoice_WhatMakesOtherTrips)
   TEST(!isOther({MakeRide({"1-long", 0, 1})}, {MakeRide({"1-long", 1, 2})}), ());
 }
 
+// The ones that arrive at a full minute and an odd second are the last resorts.
+std::vector<Journey> ChooseWithLastResorts(std::vector<Journey> candidates, size_t count = 3)
+{
+  std::vector<JourneySource> const sources{{"first", &Network()}, {"second", &Network()}};
+  return ChooseJourneys(std::move(candidates), Kind::DepartAt, sources, count,
+                        [](Journey const & journey) { return journey.m_arrivalUtc % 2 == 1; });
+}
+
+UNIT_TEST(JourneyChoice_LastResorts)
+{
+  std::vector<Ride> const line1{{"1"}}, line2{{"2"}}, lines11{{"1"}, {"1-CD"}}, lines12{{"1"}, {"2-CD"}};
+  // By how much each walks, so that none is better than another.
+  auto const good = [](uint32_t i, std::vector<Ride> const & rides)
+  { return MakeJourney(Sec(8, 0), Sec(9, i), rides, 600 - 60 * i); };
+  auto const last = [](uint32_t i, std::vector<Ride> const & rides)
+  { return MakeJourney(Sec(8, 0), Sec(9, i, 1), rides, 600 - 60 * i); };
+  auto const arrivals = [](std::vector<Journey> const & candidates, size_t count = 3)
+  { return Arrivals(ChooseWithLastResorts(candidates, count)); };
+
+  // The places left go to other lines first, those of the others included.
+  TEST_EQUAL(arrivals({good(0, line1), last(1, line1), last(2, line2), last(3, {kOtherLine})}),
+             Times({Sec(9, 0), Sec(9, 2, 1), Sec(9, 3, 1)}), ());
+  TEST_EQUAL(arrivals({good(0, line1), last(1, line1), last(2, line2), last(3, line2)}),
+             Times({Sec(9, 0), Sec(9, 1, 1), Sec(9, 2, 1)}), ("Then by rank"));
+  TEST_EQUAL(arrivals({good(0, line1), last(1, line2), good(2, line1), good(3, line1)}),
+             Times({Sec(9, 0), Sec(9, 2), Sec(9, 3)}), ("No place left"));
+
+  // Unless they arrive before all the others, one of which has a place all the same.
+  std::vector<Journey> const allNight{last(0, line1), last(1, line2), last(2, {kOtherLine}), good(3, line1),
+                                      good(4, line2)};
+  TEST_EQUAL(arrivals(allNight), Times({Sec(9, 0, 1), Sec(9, 1, 1), Sec(9, 3)}), ());
+  TEST_EQUAL(arrivals(allNight, 2), Times({Sec(9, 0, 1), Sec(9, 3)}), ());
+  TEST_EQUAL(arrivals(allNight, 1), Times({Sec(9, 0, 1)}), ("The one that arrives first is always there"));
+  TEST_EQUAL(arrivals({last(0, line1), last(1, line2), good(2, line2), good(3, {kOtherLine})}),
+             Times({Sec(9, 0, 1), Sec(9, 2), Sec(9, 3)}), ("The place left knows both"));
+  TEST_EQUAL(arrivals({last(0, line1), last(1, line2)}), Times({Sec(9, 0, 1), Sec(9, 1, 1)}), ("Nothing else"));
+}
+
 UNIT_TEST(JourneyChoice_SortedByDepartureThenArrival)
 {
   // The best one comes first in the input and last in the result.

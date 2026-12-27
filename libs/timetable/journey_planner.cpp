@@ -24,6 +24,8 @@ namespace
 // To the first stop and from the last one. The second limit is for a point without any stop within the first.
 uint32_t constexpr kNearWalkSec = 20 * 60;
 uint32_t constexpr kFarWalkSec = 40 * 60;
+// Longer, the whole way on foot is no answer, even at night when the first journey leaves in the morning.
+uint32_t constexpr kMaxWalkOnlySec = 2 * 3600;
 // The whole way on foot is always worth showing when it is shorter.
 uint32_t constexpr kShortWalkOnlySec = 30 * 60;
 
@@ -35,6 +37,8 @@ std::array<int64_t, 3> constexpr kWindowsSec = {2 * 3600, 6 * 3600, 16 * 3600};
 // A journey that waits longer at a stop is a last resort, unless it beats all the others on time. Otherwise, late in
 // the evening, three journeys that wait all night would do, and nobody would see the first departure of the morning.
 int64_t constexpr kLongWaitSec = 2 * 3600;
+// How long after its last trip a network that has ended still answers to ArriveBy.
+int64_t constexpr kEndedNetworkSec = 2 * 3600;
 
 // Without the detours of streets.
 uint32_t CrowFliesSec(ms::LatLon const & from, ms::LatLon const & to)
@@ -83,7 +87,7 @@ public:
     , m_sources(Sources(networks))
     , m_search(m_sources, links, offset, cancellable)
   {
-    int64_t const earliestUtc = IsArriveBy() ? m_time.m_utc - kReachSec : m_time.m_utc;
+    int64_t const earliestUtc = IsArriveBy() ? m_time.m_utc - kEndedNetworkSec : m_time.m_utc;
     for (uint32_t i = 0; i < networks.size(); ++i)
       m_isUsable.push_back(!m_isExpired[i] || m_search.RunsAfter(i, earliestUtc));
     for (size_t leg = 0; leg < LegCount(); ++leg)
@@ -119,7 +123,7 @@ public:
         walkOnly = RouteAllTheWay();
       auto candidates = FindCandidates(walkOnly);
       auto offered = OfferTheBest(candidates, walkOnly);
-      if (!walkOnly && !offered.empty() && WalkBeatsAll(m_crowFliesSec, offered))
+      if (!walkOnly && m_crowFliesSec <= kMaxWalkOnlySec && !offered.empty() && WalkBeatsAll(m_crowFliesSec, offered))
       {
         walkOnly = RouteAllTheWay();
         offered = OfferTheBest(candidates, walkOnly);
@@ -149,6 +153,8 @@ public:
   }
 
 private:
+  using RouteStatus = WalkRouter::RouteAnswer::Status;
+
   // Stops to walk to from a point, or from which to walk to it.
   struct NearStops
   {
@@ -156,6 +162,13 @@ private:
     WalkRouter::Direction m_direction;
     uint32_t m_maxSec = 0;
     std::vector<StopWalk> m_walks = {};
+  };
+
+  struct KnownRoute
+  {
+    WalkRouter::RouteAnswer m_answer;
+    // The limit that it was asked with.
+    uint32_t m_maxSec = 0;
   };
 
   struct Candidates
@@ -261,8 +274,11 @@ private:
           continue;
         for (StopIdx const stop : StopsNear(m_networks[i], near.m_point, near.m_maxSec))
         {
+          auto const & pos = PositionOf({i, stop});
+          if (IsRuledOut(near, pos))
+            continue;
           stops.push_back({i, stop});
-          positions.push_back(PositionOf(stops.back()));
+          positions.push_back(pos);
         }
       }
       if (stops.empty())
@@ -287,7 +303,7 @@ private:
       if (CrowFliesSec(from, to) > kFarWalkSec)
         continue;
       auto walk = RealWalk(from, to, EstimateWalkSec(ms::DistanceOnEarth(from, to)));
-      if (walk.m_sec <= kFarWalkSec)
+      if (walk && walk->m_sec <= kFarWalkSec)
         m_legsOnFoot[leg] = std::move(walk);
     }
   }
@@ -511,31 +527,8 @@ private:
 
   std::vector<Journey> Offer(std::vector<Journey> journeys, std::optional<WalkRouter::Path> const & walkOnly) const
   {
-    journeys = WorthTaking(std::move(journeys), walkOnly);
-    std::vector<Journey> shortWaits;
-    std::ranges::copy_if(journeys, std::back_inserter(shortWaits),
-                         [this](Journey const & journey) { return !HasLongWait(journey); });
-    auto const bestShortWait = Choose(std::move(shortWaits), 1);
-    auto const isGood = [&](Journey const & journey)
-    { return bestShortWait.empty() || TimeKey(journey) < TimeKey(bestShortWait[0]) || !HasLongWait(journey); };
-
-    std::vector<Journey> good;
-    std::ranges::copy_if(journeys, std::back_inserter(good), isGood);
-    auto offered = Choose(good, kOfferedCount);
-    // However many wait all night, there is a place for the first departure of the morning.
-    if (!bestShortWait.empty() && std::ranges::none_of(offered, [&](Journey const & journey)
-    { return TimeKey(journey) == TimeKey(bestShortWait[0]); }))
-    {
-      offered = Choose(std::move(good), kOfferedCount - 1);
-      offered.push_back(bestShortWait[0]);
-    }
-    if (offered.size() < kOfferedCount)
-    {
-      std::erase_if(journeys, isGood);
-      std::ranges::move(Choose(std::move(journeys), kOfferedCount - offered.size()), std::back_inserter(offered));
-    }
-    std::ranges::sort(offered, {}, [](Journey const & j) { return std::pair(j.m_departureUtc, j.m_arrivalUtc); });
-    return offered;
+    return ChooseJourneys(WorthTaking(std::move(journeys), walkOnly), m_time.m_kind, m_sources, kOfferedCount,
+                          [this](Journey const & journey) { return HasLongWait(journey); });
   }
 
   // Whether leaving at the time of the request and walking gets there before all of |journeys|, or for ArriveBy lets
@@ -560,12 +553,13 @@ private:
     WalkRouter::Path whole{};
     for (size_t leg = 0; leg < LegCount(); ++leg)
     {
-      auto const & path = Route(m_points[leg], m_points[leg + 1]);
-      if (!path)
+      auto const & route = Route(m_points[leg], m_points[leg + 1], kMaxWalkOnlySec - whole.m_sec);
+      if (route.m_status != RouteStatus::Found || whole.m_sec + route.m_path.m_sec > kMaxWalkOnlySec)
         return {};
-      whole.m_sec += path->m_sec;
-      whole.m_distanceM += path->m_distanceM;
-      whole.m_points.insert(whole.m_points.end(), path->m_points.begin(), path->m_points.end());
+      auto const & path = route.m_path;
+      whole.m_sec += path.m_sec;
+      whole.m_distanceM += path.m_distanceM;
+      whole.m_points.insert(whole.m_points.end(), path.m_points.begin(), path.m_points.end());
     }
     return whole;
   }
@@ -636,19 +630,22 @@ private:
     auto walk = RealWalk(PositionOf(from), PositionOf(to), link.m_walkSec);
     if (link.m_isPublished)
     {
-      walk.m_sec = std::min(walk.m_sec, link.m_connectionSec);
-      return walk;
+      // The operator knows corridors that are not on the map.
+      if (!walk)
+        walk = StraightWalk(PositionOf(from), PositionOf(to), link.m_connectionSec);
+      walk->m_sec = std::min(walk->m_sec, link.m_connectionSec);
+      return *walk;
     }
-    if (walk.m_estimated)
-      return walk;
-    bool const isShort = walk.m_sec <= kMaxLinkWalkSec;
+    if (walk && walk->m_estimated)
+      return *walk;
+    bool const isShort = walk && walk->m_sec <= kMaxLinkWalkSec;
     isWithinLimits = isWithinLimits && isShort;
-    if (walk.m_sec != link.m_walkSec &&
-        m_overrides.try_emplace({from, to}, isShort ? std::optional(walk.m_sec) : std::nullopt).second)
+    if ((!walk || walk->m_sec != link.m_walkSec) &&
+        m_overrides.try_emplace({from, to}, isShort ? std::optional(walk->m_sec) : std::nullopt).second)
     {
       m_hasNewTimes = true;
     }
-    return walk;
+    return walk.value_or(NoWalk());
   }
 
   JourneyWalk VerifiedEnd(NearStops & near, StopRef stop, bool & isWithinLimits)
@@ -659,36 +656,64 @@ private:
     bool const isFromPoint = near.m_direction == WalkRouter::Direction::FromPoint;
     auto walk = isFromPoint ? RealWalk(near.m_point, PositionOf(stop), knownSec)
                             : RealWalk(PositionOf(stop), near.m_point, knownSec);
-    isWithinLimits = isWithinLimits && walk.m_sec <= near.m_maxSec;
-    if (walk.m_sec != knownSec)
+    bool const isNear = walk && walk->m_sec <= near.m_maxSec;
+    isWithinLimits = isWithinLimits && isNear;
+    if (!walk || walk->m_sec != knownSec)
     {
       m_hasNewTimes = true;
       // Even if the journey still holds, one from another stop may be better now.
-      m_mustRepeat = m_mustRepeat || walk.m_sec > knownSec;
+      m_mustRepeat = m_mustRepeat || !isNear || walk->m_sec > knownSec;
       std::erase_if(near.m_walks, [stop](StopWalk const & w) { return w.m_stop == stop; });
-      if (walk.m_sec <= near.m_maxSec)
-        near.m_walks.push_back({stop, walk.m_sec});
+      if (isNear)
+        near.m_walks.push_back({stop, walk->m_sec});
     }
-    return walk;
+    return walk.value_or(NoWalk());
   }
 
-  // A straight line of |estimatedSec| without route.
-  JourneyWalk RealWalk(ms::LatLon const & from, ms::LatLon const & to, uint32_t estimatedSec)
+  // Whether the route between the point and |pos| was looked for in vain. WalkTimes may still find one.
+  bool IsRuledOut(NearStops const & near, ms::LatLon const & pos) const
   {
-    if (auto const & path = Route(from, to))
-      return {path->m_sec, path->m_distanceM, false /* m_estimated */, path->m_points, {}};
-    return {estimatedSec, ms::DistanceOnEarth(from, to), true /* m_estimated */, {from, to}, {}};
+    bool const isFromPoint = near.m_direction == WalkRouter::Direction::FromPoint;
+    auto const it = m_routes.find(isFromPoint ? std::pair(near.m_point, pos) : std::pair(pos, near.m_point));
+    return it != m_routes.end() && it->second.m_answer.m_status == RouteStatus::NoWay &&
+           it->second.m_maxSec >= kFarWalkSec;
   }
 
-  // Routes are what takes the most time: none is asked twice.
-  std::optional<WalkRouter::Path> const & Route(ms::LatLon const & from, ms::LatLon const & to)
+  static JourneyWalk StraightWalk(ms::LatLon const & from, ms::LatLon const & to, uint32_t sec)
+  {
+    return {sec, ms::DistanceOnEarth(from, to), true /* m_estimated */, {from, to}, {}};
+  }
+
+  // Takes |estimatedSec| outside the maps. nullopt when there is no way.
+  std::optional<JourneyWalk> RealWalk(ms::LatLon const & from, ms::LatLon const & to, uint32_t estimatedSec)
+  {
+    auto const & [status, path] = Route(from, to, kFarWalkSec);
+    switch (status)
+    {
+    case RouteStatus::Found:
+      return JourneyWalk{path.m_sec, path.m_distanceM, false /* m_estimated */, path.m_points, {}};
+    case RouteStatus::NoMap: return StraightWalk(from, to, estimatedSec);
+    case RouteStatus::NoWay: return {};
+    }
+    UNREACHABLE();
+  }
+
+  // Routes are what takes the most time: one is only asked again when it may take longer than before. The answer may
+  // be longer than |maxSec|, when it was allowed to be before.
+  WalkRouter::RouteAnswer const & Route(ms::LatLon const & from, ms::LatLon const & to, uint32_t maxSec)
   {
     auto const [it, isNew] = m_routes.try_emplace({from, to});
+    auto & [answer, knownSec] = it->second;
     if (from == to)
-      it->second = {0 /* m_sec */, 0.0 /* m_distanceM */, {from}};
-    else if (isNew && !m_cancellable.IsCancelled())
-      it->second = m_walk.Route(from, to, m_cancellable);
-    return it->second;
+    {
+      answer = {RouteStatus::Found, {0 /* m_sec */, 0.0 /* m_distanceM */, {from}}};
+    }
+    else if ((isNew || (answer.m_status == RouteStatus::NoWay && knownSec < maxSec)) && !m_cancellable.IsCancelled())
+    {
+      answer = m_walk.Route(from, to, maxSec, m_cancellable);
+      knownSec = maxSec;
+    }
+    return answer;
   }
 
   std::vector<ms::LatLon> const & m_points;
@@ -711,7 +736,7 @@ private:
   // By leg, nullopt when it is too long.
   std::vector<std::optional<JourneyWalk>> m_legsOnFoot;
   WalkOverrides m_overrides;
-  std::map<std::pair<ms::LatLon, ms::LatLon>, std::optional<WalkRouter::Path>> m_routes;
+  std::map<std::pair<ms::LatLon, ms::LatLon>, KnownRoute> m_routes;
 
   // Set by Verify.
   bool m_mustRepeat = false;

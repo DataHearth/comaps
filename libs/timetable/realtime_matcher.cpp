@@ -197,15 +197,16 @@ RtTripUpdate const * PickJourney(Timetable const & tt, TimetableIds const & ids,
       journeys.push_back(call.m_trip);
 
   Route const & route = tt.Routes()[trip.m_route];
-  auto const isOfAnotherLine = [&](RtTripUpdate const * journey)
+  auto const isNamedOtherwise = [&](RtTripUpdate const * journey)
   {
     std::string const & id = journey->m_routeId;
-    return !id.empty() && id != route.m_id && ids.IsRouteId(id);
+    bool const isOfAnotherLine = !id.empty() && id != route.m_id && ids.IsRouteId(id);
+    return isOfAnotherLine || ids.NamesAnotherTripThan(tt.TripId(trip), journey->m_tripId);
   };
   if (journeys.size() == 1)
-    return isOfAnotherLine(journeys.front()) ? nullptr : journeys.front();
+    return isNamedOtherwise(journeys.front()) ? nullptr : journeys.front();
 
-  std::erase_if(journeys, isOfAnotherLine);
+  std::erase_if(journeys, isNamedOtherwise);
   std::vector<RtTripUpdate const *> ofLine;
   std::ranges::copy_if(journeys, std::back_inserter(ofLine), [&](RtTripUpdate const * journey)
   { return SameText(journey->m_lineName, route.m_shortName) || ids.NamesRoute(journey->m_routeId, trip.m_route); });
@@ -413,13 +414,16 @@ void TimetableIds::ReadTrips()
     for (Trip const & trip : m_tt.TripsOf(pattern))
       ids.emplace_back(TechnicalId(m_tt.TripId(trip)), m_tt.TripId(trip));
   std::ranges::sort(ids);
-  for (size_t i = 1; i < ids.size(); ++i)
+  m_tripTechnicalIds.reserve(ids.size());
+  for (size_t i = 0; i < ids.size(); ++i)
   {
     auto const & [technical, id] = ids[i];
-    if (id == ids[i - 1].second)
+    if (i > 0 && id == ids[i - 1].second)
       m_sharedTripIds.insert(id);
-    else if (technical == ids[i - 1].first)
+    else if (i > 0 && technical == ids[i - 1].first)
       m_sharedTripTechnicalIds.insert(technical);
+    else
+      m_tripTechnicalIds.push_back(technical);
   }
 }
 
@@ -438,6 +442,12 @@ bool TimetableIds::NamesRoute(std::string_view ref, RouteIdx route) const
 bool TimetableIds::NamesTrip(std::string_view ref, std::string_view id) const
 {
   return ref == id || (SameRef(ref, id) && !m_sharedTripTechnicalIds.contains(TechnicalId(ref)));
+}
+
+bool TimetableIds::NamesAnotherTripThan(std::string_view id, std::string_view ref) const
+{
+  auto const technical = TechnicalId(ref);
+  return !technical.empty() && !NamesTrip(ref, id) && std::ranges::binary_search(m_tripTechnicalIds, technical);
 }
 
 NetworkRealtime::NetworkRealtime(Timetable const & tt, TimetableIds const & ids,

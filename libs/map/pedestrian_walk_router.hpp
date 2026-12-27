@@ -28,8 +28,8 @@ public:
   std::vector<std::optional<uint32_t>> WalkTimes(ms::LatLon const & point, std::vector<ms::LatLon> const & stops,
                                                  uint32_t maxSec, Direction direction,
                                                  base::Cancellable const & cancellable) override;
-  std::optional<Path> Route(ms::LatLon const & from, ms::LatLon const & to,
-                            base::Cancellable const & cancellable) override;
+  RouteAnswer Route(ms::LatLon const & from, ms::LatLon const & to, uint32_t maxSec,
+                    base::Cancellable const & cancellable) override;
 
 private:
   std::unique_ptr<routing::IndexRouter> m_router;

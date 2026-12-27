@@ -35,15 +35,30 @@ public:
     std::vector<ms::LatLon> m_points;
   };
 
+  struct RouteAnswer
+  {
+    enum class Status : uint8_t
+    {
+      Found,
+      // No loaded map covers the way: nobody knows how long it takes.
+      NoMap,
+      // Not in the time given.
+      NoWay
+    };
+    Status m_status = Status::NoMap;
+    // Only when it is found.
+    Path m_path = {};
+  };
+
   virtual ~WalkRouter() = default;
   // Between |point| and each of |stops|, in the same order; nullopt for more than |maxSec| or without way.
   virtual std::vector<std::optional<uint32_t>> WalkTimes(ms::LatLon const & point,
                                                          std::vector<ms::LatLon> const & stops, uint32_t maxSec,
                                                          Direction direction,
                                                          base::Cancellable const & cancellable) = 0;
-  // nullopt when no loaded map covers the way.
-  virtual std::optional<Path> Route(ms::LatLon const & from, ms::LatLon const & to,
-                                    base::Cancellable const & cancellable) = 0;
+  // Must not look much further than |maxSec| leads. Without meaning when cancelled.
+  virtual RouteAnswer Route(ms::LatLon const & from, ms::LatLon const & to, uint32_t maxSec,
+                            base::Cancellable const & cancellable) = 0;
 };
 
 struct PlanNetwork
@@ -74,10 +89,10 @@ struct PlanResult
   bool m_hasStopsNearEnds = false;
   // Three at most, sorted by departure. Every walk is routed, or estimated outside the maps.
   std::vector<Journey> m_journeys;
-  // The whole way on foot, when it is short or faster than the journeys.
+  // The whole way on foot, when it is short or faster than the journeys, and takes two hours at most.
   std::optional<WalkRouter::Path> m_walkOnly;
-  // Networks with stops near the points that end before the day of the request. Only the trips of their last days are
-  // used, such as those after midnight.
+  // Networks with stops near the points that end before the day of the request. Their last trips are still used, by
+  // JourneyTime::Kind::ArriveBy up to two hours after the last one.
   std::vector<ExpiredNetwork> m_expired;
 };
 

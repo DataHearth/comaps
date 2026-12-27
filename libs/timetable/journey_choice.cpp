@@ -78,34 +78,63 @@ bool TakeSameTrips(Journey const & a, Journey const & b)
 }  // namespace
 
 std::vector<Journey> ChooseJourneys(std::vector<Journey> candidates, JourneyTime::Kind kind,
-                                    std::vector<JourneySource> const & sources, size_t count)
+                                    std::vector<JourneySource> const & sources, size_t count,
+                                    std::function<bool(Journey const &)> const & isLastResort)
 {
   auto ranked = NonDominated(candidates);
-  if (ranked.empty())
+  if (ranked.empty() || count == 0)
     return {};
 
   // With equal marks, the shortest.
   std::ranges::sort(ranked, {}, [kind](JourneyOption const & o)
   { return std::tuple(o.Mark(kind), o.m_arrivalUtc - o.m_departureUtc, o.m_rides, o.m_walkMinutes); });
-  auto const first = std::ranges::min_element(ranked, {}, [kind](JourneyOption const & o) { return o.TimeKey(kind); });
-  std::rotate(ranked.begin(), first, first + 1);
+  auto const timeKey = [kind](JourneyOption const & o) { return o.TimeKey(kind); };
+  auto const isOther = [&](JourneyOption const & o) { return !isLastResort || !isLastResort(candidates[o.m_index]); };
 
   std::vector<JourneyOption> chosen;
-  // Moves options from |ranked|, the best first, unless |isLike| holds with one that is already chosen.
-  auto const chooseUnless = [&](auto && isLike)
+  auto const choose = [&](auto it)
   {
-    std::vector<JourneyOption> left;
-    for (JourneyOption const & option : ranked)
-    {
-      bool const isTaken = chosen.size() < count && std::ranges::none_of(chosen, [&](JourneyOption const & other)
-      { return isLike(candidates[option.m_index], candidates[other.m_index]); });
-      (isTaken ? chosen : left).push_back(option);
-    }
-    ranked = std::move(left);
+    chosen.push_back(*it);
+    ranked.erase(it);
   };
-  chooseUnless([&sources](Journey const & a, Journey const & b) { return TakeSameLines(a, b, sources); });
-  chooseUnless(TakeSameTrips);
-  chooseUnless([](Journey const &, Journey const &) { return false; });
+
+  std::vector<JourneyOption> lastResorts;
+  auto const bestOther =
+      std::ranges::min_element(ranked, {}, [&](JourneyOption const & o) { return std::pair(!isOther(o), timeKey(o)); });
+  if (isOther(*bestOther))
+  {
+    int64_t const bestOtherKey = timeKey(*bestOther);
+    if (count > 1)
+      choose(bestOther);
+    auto const rest = std::ranges::stable_partition(
+        ranked, [&](JourneyOption const & o) { return isOther(o) || timeKey(o) < bestOtherKey; });
+    lastResorts.assign(rest.begin(), rest.end());
+    ranked.erase(rest.begin(), rest.end());
+  }
+  auto const best = std::ranges::min_element(ranked, {}, timeKey);
+  if (best != ranked.end() && (chosen.empty() || timeKey(*best) < timeKey(chosen[0])))
+    choose(best);
+
+  auto const chooseFrom = [&](std::vector<JourneyOption> options)
+  {
+    // Moves some of |options|, the best first, unless |isLike| holds with one that is already chosen.
+    auto const chooseUnless = [&](auto && isLike)
+    {
+      std::vector<JourneyOption> left;
+      for (JourneyOption const & option : options)
+      {
+        bool const isTaken = chosen.size() < count && std::ranges::none_of(chosen, [&](JourneyOption const & other)
+        { return isLike(candidates[option.m_index], candidates[other.m_index]); });
+        (isTaken ? chosen : left).push_back(option);
+      }
+      options = std::move(left);
+    };
+    chooseUnless([&sources](Journey const & a, Journey const & b) { return TakeSameLines(a, b, sources); });
+    chooseUnless(TakeSameTrips);
+    chooseUnless([](Journey const &, Journey const &) { return false; });
+  };
+  chooseFrom(std::move(ranked));
+  chooseFrom(std::move(lastResorts));
 
   std::ranges::sort(chosen, {}, [](JourneyOption const & o)
   { return std::tuple(o.m_departureUtc, o.m_arrivalUtc, o.m_rides, o.m_walkMinutes); });

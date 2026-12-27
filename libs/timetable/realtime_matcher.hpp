@@ -105,6 +105,9 @@ public:
   bool NamesRoute(std::string_view ref, RouteIdx route) const;
   // |id| is that of a trip, or a name that the feed gives to the journey matched to it.
   bool NamesTrip(std::string_view ref, std::string_view id) const;
+  // Whether |ref| names a trip, or one of several with the same technical id, and does not name the one with |id|. The
+  // technical id is enough: |ref| is not always the id of the trip as the timetable writes it.
+  bool NamesAnotherTripThan(std::string_view id, std::string_view ref) const;
 
 private:
   void ReadStops();
@@ -112,7 +115,9 @@ private:
   void ReadTrips();
 
   Timetable const & m_tt;
-  // Of the trips, only what two of them have: a timetable may have several hundred thousand.
+  // Sorted. Not a set, which takes three times the memory: a timetable may have several hundred thousand trips.
+  std::vector<std::string_view> m_tripTechnicalIds;
+  // What two trips have.
   std::unordered_set<std::string_view> m_sharedTripIds, m_sharedTripTechnicalIds;
   std::unordered_set<std::string_view> m_routeIds;
   // By index: another object of the same kind has the same technical id.

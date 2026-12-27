@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <utility>
@@ -49,24 +50,35 @@ public:
     return times;
   }
 
-  std::optional<Path> Route(ms::LatLon const & from, ms::LatLon const & to,
-                            base::Cancellable const & cancellable) override
+  RouteAnswer Route(ms::LatLon const & from, ms::LatLon const & to, uint32_t maxSec,
+                    base::Cancellable const & cancellable) override
   {
+    using enum RouteAnswer::Status;
     m_routeCalls.emplace_back(from, to);
+    m_routeLimits.push_back(maxSec);
     OnCall();
     auto const sec = Find(m_routes, {from, to});
     if (!sec || cancellable.IsCancelled())
-      return {};
-    return Path{*sec, ms::DistanceOnEarth(from, to), {from, to}};
+      return {NoMap};
+    if (*sec > maxSec)
+      return {NoWay};
+    return {Found, {*sec, ms::DistanceOnEarth(from, to), {from, to}}};
   }
 
-  // Answers of WalkTimes and of Route. nullopt: no way.
-  Times m_walkTimes, m_routes;
+  // Over any limit.
+  static uint32_t constexpr kNoWay = std::numeric_limits<uint32_t>::max();
+
+  // Answers of WalkTimes. nullopt: no way.
+  Times m_walkTimes;
+  // Answers of Route. nullopt: outside the maps.
+  Times m_routes;
   // With the number of calls so far, this one included.
   std::function<void(size_t)> m_onCall;
   // The limit of each call.
   std::vector<uint32_t> m_walkTimesCalls;
   std::vector<Way> m_routeCalls;
+  // The limit of each of them.
+  std::vector<uint32_t> m_routeLimits;
 
 private:
   void OnCall() const
