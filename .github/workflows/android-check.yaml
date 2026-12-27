@@ -1,6 +1,9 @@
 name: Android Check
 on:
-  workflow_dispatch: # Manual trigger
+  workflow_dispatch: # Manual trigger, also used by sync-upstream.yaml
+
+permissions:
+  contents: read
 
 env:
   JAVA_HOME: /usr/lib/jvm/temurin-21-jdk-amd64  # Java 21 is required for Android Gradle 8 plugin
@@ -9,6 +12,8 @@ env:
 jobs:
   lint:
     name: Android Lint
+    # Upstream still has lint errors, which would turn every sync red.
+    if: ${{ !startsWith(github.ref_name, 'sync/') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
@@ -83,7 +88,7 @@ jobs:
         run: git submodule update --depth 1 --init --recursive --jobs=$(($(nproc) * 20))
 
       - name: Configure ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2
         with:
           key: ${{ github.workflow }}-${{ matrix.flavor }}
 
@@ -97,6 +102,15 @@ jobs:
           cmake --version
           ninja --version
           ./gradlew -P${{ matrix.arch }} assemble${{ matrix.flavor }}
+
+      - name: Unit tests
+        if: matrix.flavor == 'FdroidDebug'
+        shell: bash
+        working-directory: android
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: ./gradlew -P${{ matrix.arch }} testFdroidDebugUnitTest testDebugUnitTest
 
       - name: Upload ${{ matrix.flavor }} apk
         uses: actions/upload-artifact@v6

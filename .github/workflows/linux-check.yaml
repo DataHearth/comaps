@@ -1,0 +1,83 @@
+name: Linux Check
+on:
+  workflow_dispatch: # Manual trigger, also used by sync-upstream.yaml
+
+permissions:
+  contents: read
+
+# A newer version of the pull request supersedes the one being tested.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-check:
+    name: Linux build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Install build tools and dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y build-essential \
+          locales \
+          ninja-build \
+          qt6-base-dev \
+          qt6-positioning-dev \
+          libqt6svg6-dev \
+          libfreetype-dev \
+          libgl1-mesa-dev \
+          libglvnd-dev \
+          libharfbuzz-dev \
+          libicu-dev \
+          libsqlite3-dev \
+          libxrandr-dev \
+          libxinerama-dev \
+          libxcursor-dev \
+          libxi-dev \
+          optipng \
+          python3-venv \
+          zlib1g-dev
+          # Used by the localization tests.
+          sudo locale-gen en_US en_US.UTF-8 es_ES es_ES.UTF-8 fr_FR fr_FR.UTF-8 ru_RU ru_RU.UTF-8
+          sudo update-locale
+
+      - name: Checkout sources
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 200 # enough to get all commits for the current day
+          persist-credentials: false
+
+      - name: Checkout submodules
+        run: git submodule update --depth 1 --init --recursive --jobs=8
+
+      - name: Cache world map
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: data/world_mwm
+          key: world-mwm-${{ hashFiles('data/countries.txt') }}
+
+      - name: Configure ccache
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2
+        with:
+          key: ${{ github.workflow }}
+          max-size: 2G
+
+      - name: Compile
+        env:
+          CC: gcc
+          CXX: g++
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          # -g1 should slightly reduce build time.
+          CMAKE_C_FLAGS: -g1
+          CMAKE_CXX_FLAGS: -g1
+        run: ./tools/unix/build_omim.sh -d
+
+      - name: Tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+          TZ: UTC
+          # Same list as .forgejo/workflows/linux-check.yaml, which gives the reasons.
+          EXCLUDE: "generator_integration_tests|opening_hours_integration_tests|opening_hours_supported_features_tests|routing_benchmarks|routing_integration_tests|routing_quality_tests|search_quality_tests|storage_integration_tests|shaders_tests|world_feed_integration_tests|routing_consistency|search_integration_tests|style_tests|platform_tests|osm_auth_tests|storage_tests"
+        run: ./tools/unix/run_tests.sh -b ../omim-build-debug -e "$EXCLUDE" -s full
