@@ -379,6 +379,8 @@ private:
   void BuildSessionRoute(std::vector<m2::PointD> points, uint32_t timeoutSec);
   void RemoveSessionRoute();
   void OnJourneysChanged();
+  // The answer to a BuildRoute(). The user did not ask for a refresh: it may bring a route, but tells no error.
+  void AnswerRequest(routing::RouterResultCode code, storage::CountriesSet const & absentCountries);
   void StopJourneys();
 
   /// \returns true if the route has warnings.
@@ -480,6 +482,10 @@ private:
     bool m_isAnswered = false;
     // Once answered. nullopt: they have no timetable for it, and the session has the route.
     std::optional<routing::RouterResultCode> m_result;
+    // The listener has heard of it.
+    bool m_isTold = false;
+    // The last result comes from a refresh, after the listener was told of another one.
+    bool m_isRefreshed = false;
   };
   TransitJourneys * m_transitJourneys = nullptr;
   std::optional<JourneysRequest> m_journeysRequest;

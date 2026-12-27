@@ -547,6 +547,7 @@ void RoutingManager::OnJourneysChanged()
   bool const hadSessionRoute = request.m_isAnswered && !request.m_result;
   request.m_isAnswered = true;
   request.m_result = result;
+  request.m_isRefreshed = request.m_isTold;
 
   if (!result)
   {
@@ -557,7 +558,19 @@ void RoutingManager::OnJourneysChanged()
   if (hadSessionRoute)
     RemoveSessionRoute();
   HidePreviewSegments();
-  CallRouteBuilded(*result, storage::CountriesSet(view.m_missingMaps.begin(), view.m_missingMaps.end()));
+  AnswerRequest(*result, storage::CountriesSet(view.m_missingMaps.begin(), view.m_missingMaps.end()));
+}
+
+void RoutingManager::AnswerRequest(RouterResultCode code, storage::CountriesSet const & absentCountries)
+{
+  if (m_journeysRequest)
+  {
+    bool const isRoute = code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings;
+    if (m_journeysRequest->m_isRefreshed && !isRoute)
+      return;
+    m_journeysRequest->m_isTold = true;
+  }
+  CallRouteBuilded(code, absentCountries);
 }
 
 void RoutingManager::StopJourneys()
@@ -587,7 +600,7 @@ void RoutingManager::OnBuildRouteReady(Route const & route, RouterResultCode cod
                            true /* isAnim */, true /* useVisibleViewport */);
   }
 
-  CallRouteBuilded(hasWarnings ? RouterResultCode::HasWarnings : code, storage::CountriesSet());
+  AnswerRequest(hasWarnings ? RouterResultCode::HasWarnings : code, storage::CountriesSet());
 }
 
 void RoutingManager::OnRebuildRouteReady(Route const & route, RouterResultCode code)
@@ -609,14 +622,14 @@ void RoutingManager::OnNeedMoreMaps(uint64_t routeId, storage::CountriesSet cons
     return;
 
   HidePreviewSegments();
-  CallRouteBuilded(RouterResultCode::NeedMoreMaps, absentCountries);
+  AnswerRequest(RouterResultCode::NeedMoreMaps, absentCountries);
 }
 
 void RoutingManager::OnRemoveRoute(routing::RouterResultCode code)
 {
   HidePreviewSegments();
   RemoveRoute(true /* deactivateFollowing */);
-  CallRouteBuilded(code, storage::CountriesSet());
+  AnswerRequest(code, storage::CountriesSet());
 }
 
 void RoutingManager::OnRoutePointPassed(RouteMarkType type, size_t intermediateIndex)
