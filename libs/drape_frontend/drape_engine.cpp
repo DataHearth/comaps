@@ -243,6 +243,13 @@ void DrapeEngine::SetModelViewRect(m2::RectD const & rect, bool applyRotation, i
                                              nullptr /* parallelAnimCreator */));
 }
 
+void DrapeEngine::SetModelViewRectInPart(m2::RectD const & rect, m2::RectD const & mapPart)
+{
+  PostUserEvent(make_unique_dp<SetRectEvent>(rect, true /* rotate */, kDoNotChangeZoom, true /* isAnim */,
+                                             false /* useVisibleViewport */, nullptr /* parallelAnimCreator */,
+                                             mapPart));
+}
+
 void DrapeEngine::SetModelViewAnyRect(m2::AnyRectD const & rect, bool isAnim, bool useVisibleViewport)
 {
   PostUserEvent(make_unique_dp<SetAnyRectEvent>(rect, isAnim, true /* fitInViewport */, useVisibleViewport));

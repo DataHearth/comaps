@@ -18,6 +18,7 @@
 #include <list>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 
 namespace df
@@ -224,13 +225,14 @@ class SetRectEvent : public UserEvent
 {
 public:
   SetRectEvent(m2::RectD const & rect, bool rotate, int zoom, bool isAnim, bool useVisibleViewport,
-               TAnimationCreator const & parallelAnimCreator)
+               TAnimationCreator const & parallelAnimCreator, std::optional<m2::RectD> const & viewport = {})
     : m_rect(rect)
     , m_applyRotation(rotate)
     , m_zoom(zoom)
     , m_isAnim(isAnim)
     , m_useVisibleViewport(useVisibleViewport)
     , m_parallelAnimCreator(parallelAnimCreator)
+    , m_viewport(viewport)
   {}
 
   EventType GetType() const override { return UserEvent::EventType::SetRect; }
@@ -241,6 +243,7 @@ public:
   bool IsAnim() const { return m_isAnim; }
   bool UseVisibleViewport() const { return m_useVisibleViewport; }
   TAnimationCreator const & GetParallelAnimCreator() const { return m_parallelAnimCreator; }
+  std::optional<m2::RectD> const & GetViewport() const { return m_viewport; }
 
 private:
   m2::RectD m_rect;      // destination mercator rect
@@ -249,6 +252,7 @@ private:
   bool m_isAnim;
   bool m_useVisibleViewport;
   TAnimationCreator m_parallelAnimCreator;
+  std::optional<m2::RectD> m_viewport;  // part of the screen for m_rect, instead of the visible viewport
 };
 
 class SetAnyRectEvent : public UserEvent
@@ -498,9 +502,9 @@ private:
 
   bool SetAngle(double azimuth, bool isAnim, TAnimationCreator const & parallelAnimCreator = nullptr);
   bool SetRect(m2::RectD rect, int zoom, bool applyRotation, bool isAnim, bool useVisibleViewport,
-               TAnimationCreator const & parallelAnimCreator = nullptr);
+               TAnimationCreator const & parallelAnimCreator = nullptr, std::optional<m2::RectD> const & viewport = {});
   bool SetRect(m2::AnyRectD const & rect, bool isAnim, bool fitInViewport, bool useVisibleViewport,
-               TAnimationCreator const & parallelAnimCreator = nullptr);
+               TAnimationCreator const & parallelAnimCreator = nullptr, std::optional<m2::RectD> const & viewport = {});
 
   bool SetScreen(ScreenBase const & screen, bool isAnim, TAnimationCreator const & parallelAnimCreator = nullptr);
   bool SetFollowAndRotate(m2::PointD const & userPos, m2::PointD const & pixelPos, double azimuth,

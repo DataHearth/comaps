@@ -1,6 +1,10 @@
 #include "testing/testing.hpp"
 
 #include "drape_frontend/user_event_stream.hpp"
+#include "drape_frontend/visual_params.hpp"
+
+#include "geometry/rect2d.hpp"
+#include "geometry/screenbase.hpp"
 
 #include "base/thread.hpp"
 
@@ -53,6 +57,23 @@ public:
                                                        false /* useVisibleViewport */,
                                                        nullptr /* parallelAnimCreator */));
   }
+
+  // With the rotation of the map.
+  void SetRectInPart(m2::RectD const & r, m2::RectD const & part)
+  {
+    m_stream.AddEvent(make_unique_dp<df::SetRectEvent>(r, true /* rotate */, -1, false /* isAnim */,
+                                                       false /* useVisibleViewport */,
+                                                       nullptr /* parallelAnimCreator */, part));
+  }
+
+  void Resize(uint32_t width, uint32_t height) { m_stream.AddEvent(make_unique_dp<df::ResizeEvent>(width, height)); }
+
+  void Rotate(double azimuth)
+  {
+    m_stream.AddEvent(make_unique_dp<df::RotateEvent>(azimuth, false /* isAnim */, nullptr /* parallelAnimCreator */));
+  }
+
+  ScreenBase const & GetScreen() const { return m_stream.GetCurrentScreen(); }
 
   void AddExpectation(char const * action) { m_expectation.push_back(action); }
 
@@ -117,6 +138,36 @@ df::TouchEvent MakeTouchEvent(m2::PointD const & pt, df::TouchEvent::ETouchType 
   return e;
 }
 }  // namespace
+
+UNIT_TEST(SetRect_InPartOfTheScreen)
+{
+  df::VisualParams::Init(1.0, 1024);
+  m2::RectD const rect(1.0, 40.0, 1.5, 41.5);
+  // Above a panel, then beside one.
+  for (auto const & part : {m2::RectD(0, 100, 600, 400), m2::RectD(350, 0, 600, 1000)})
+  {
+    for (double const azimuth : {0.0, 0.7})
+    {
+      UserEventStreamTest test(false);
+      test.Resize(600, 1000);
+      test.Rotate(azimuth);
+      test.SetRectInPart(rect, part);
+      test.RunTest();
+
+      auto const & screen = test.GetScreen();
+      TEST_ALMOST_EQUAL_ABS(screen.GetAngle(), azimuth, 1e-6, ());
+      TEST(AlmostEqualAbs(screen.GtoP(rect.Center()), part.Center(), 1.0), (part, azimuth));
+      auto largest = part;
+      largest.Inflate(1.0, 1.0);
+      m2::RectD shown;
+      for (auto const & corner : {rect.LeftTop(), rect.RightTop(), rect.LeftBottom(), rect.RightBottom()})
+        shown.Add(screen.GtoP(corner));
+      TEST(largest.IsRectInside(shown), (part, azimuth, shown));
+      // And no smaller than it has to be.
+      TEST(shown.SizeX() > 0.9 * part.SizeX() || shown.SizeY() > 0.9 * part.SizeY(), (part, azimuth, shown));
+    }
+  }
+}
 
 UNIT_TEST(SimpleTap)
 {

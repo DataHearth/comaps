@@ -33,5 +33,9 @@ public final class TransitJourneys
   /// Searches start by themselves and real-time feeds are downloaded only while the panel is visible.
   public static native void nativeSetPanelOpen(boolean open);
 
+  /// Moves the map so that the journey is in this part of it, in pixels, if the user asked for it and has not seen it
+  /// yet. Without this call the map does not move.
+  public static native void nativeFrameJourney(int left, int top, int right, int bottom);
+
   public static native void nativeSetListener(@Nullable Listener listener);
 }

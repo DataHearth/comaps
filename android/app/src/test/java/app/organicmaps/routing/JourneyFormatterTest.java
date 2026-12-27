@@ -41,7 +41,9 @@ public class JourneyFormatterTest
   private static JourneyFormatter formatter(boolean rtl)
   {
     final JourneyFormatter.Texts texts = new JourneyFormatter.Texts(
-        "min", "h", "Demain", "marche %s", "Pas de trajet avant %s", "Temps réel", "De %1$s à %2$s, %3$s");
+        "min", "h", "Demain", "marche %s", "Pas de trajet avant %s", "Temps réel", "De %1$s à %2$s, %3$s",
+        "Marcher %1$s (%2$s)", "%1$s → direction %2$s", "Descendre à %s", "Descendre", "Arrivée",
+        stops -> stops == 1 ? "1 arrêt" : stops + " arrêts", meters -> meters + " m");
     return new JourneyFormatter(texts, format("HH:mm"), format("EEE d MMM"), rtl);
   }
 
@@ -66,7 +68,20 @@ public class JourneyFormatterTest
                            boolean approximate)
   {
     return new Ride("tisseo", shortName, longName, METRO_YELLOW, BLACK, "Ramonville", "Jean Jaurès", "Université", 5,
-                    departure, scheduled, departure + 540, realtime, approximate, false);
+                    departure, scheduled, departure + 540, scheduled + 540, realtime, false, approximate, false);
+  }
+
+  private static Ride ride(String line, String headsign, String from, String to, int stops, String departure,
+                           String arrival, boolean realtime)
+  {
+    return new Ride("tisseo", line, "", METRO_YELLOW, BLACK, headsign, from, to, stops, at(departure), at(departure),
+                    at(arrival), at(arrival), realtime, false, false, false);
+  }
+
+  private static Ride arriving(String time, String scheduled, boolean realtime, boolean approximate)
+  {
+    return new Ride("tisseo", "B", "", METRO_YELLOW, BLACK, "Ramonville", "Jean Jaurès", "Université", 5, at("14:12"),
+                    at("14:12"), at(time), at(scheduled), false, realtime, false, approximate);
   }
 
   private static Ride scheduled(String line, String time)
@@ -86,13 +101,18 @@ public class JourneyFormatterTest
 
   private static Journey journey(String departure, String arrival, Step... steps)
   {
-    return new Journey(at(departure), at(arrival), steps);
+    return new Journey(at(departure), at(arrival), false, steps);
   }
 
   private static JourneysView view(int kind, String asked, Journey... journeys)
   {
-    return new JourneysView(JourneysView.STATUS_READY, JourneysView.STATUS_READY, kind, at(asked), journeys, 0, null,
-                            journeys.length > 0);
+    return view(kind, at(asked), journeys);
+  }
+
+  private static JourneysView view(int kind, long asked, Journey... journeys)
+  {
+    return new JourneysView(JourneysView.STATUS_READY, JourneysView.STATUS_READY, kind, asked, journeys, 0, false, null,
+                            journeys.length > 0, 0);
   }
 
   private JourneyFormatter.Row row(Journey journey)
@@ -112,6 +132,20 @@ public class JourneyFormatterTest
         texts.add(walk.text());
     }
     return String.join(" · ", texts);
+  }
+
+  // As the detail shows them, a string for each line of text.
+  private List<String> steps(Journey journey)
+  {
+    final List<String> lines = new ArrayList<>();
+    for (JourneyFormatter.StepRow step : mFormatter.steps(journey, at("14:00")))
+    {
+      lines.add(step.time() + (step.realtime() ? " ●" : "") + "  "
+                + (step.line().isEmpty() ? "" : "[" + step.line() + "] ") + step.text());
+      if (!step.note().isEmpty())
+        lines.add("       " + step.note());
+    }
+    return lines;
   }
 
   @Test
@@ -134,7 +168,7 @@ public class JourneyFormatterTest
   @Test
   public void durationIsThatOfTheTimesShown()
   {
-    final JourneyFormatter.Row row = row(new Journey(at("14:07") + 50, at("14:41") + 10, new Step[0]));
+    final JourneyFormatter.Row row = row(new Journey(at("14:07") + 50, at("14:41") + 10, false, new Step[0]));
     assertEquals("14:07 → 14:41", row.ends());
     assertEquals("34 min", row.duration());
   }
@@ -170,15 +204,33 @@ public class JourneyFormatterTest
   public void otherDays()
   {
     final LocalDate tomorrow = TODAY.plusDays(1);
-    final Journey early = new Journey(at(tomorrow, "06:12"), at(tomorrow, "06:40"), new Step[0]);
+    final Journey early = new Journey(at(tomorrow, "06:12"), at(tomorrow, "06:40"), false, new Step[0]);
     assertEquals("Demain 06:12 → 06:40", row(early).ends());
-    final Journey overnight = new Journey(at("23:50"), at(tomorrow, "00:20"), new Step[0]);
-    assertEquals("23:50 → 00:20", row(overnight).ends());
+    final Journey overnight = new Journey(at("23:50"), at(tomorrow, "00:20"), false, new Step[0]);
+    assertEquals("23:50 → demain 00:20", row(overnight).ends());
     assertEquals("30 min", row(overnight).duration());
-    final Journey late = new Journey(at(TODAY.plusDays(2), "06:12"), at(TODAY.plusDays(2), "06:40"), new Step[0]);
+    assertEquals("De 23:50 à demain 00:20, 30 min", row(overnight).spoken());
+    final Journey late =
+        new Journey(at(TODAY.plusDays(2), "06:12"), at(TODAY.plusDays(2), "06:40"), false, new Step[0]);
     assertEquals("mer. 30 déc. 06:12 → 06:40", row(late).ends());
     assertEquals("Demain 06:12", mFormatter.time(at(tomorrow, "06:12"), at("14:00")));
     assertEquals("16:40", mFormatter.time(at("16:40"), at("14:00")));
+  }
+
+  @Test
+  public void arrivalOnAnotherDayThanTheDeparture()
+  {
+    final LocalDate tomorrow = TODAY.plusDays(1);
+    final LocalDate later = TODAY.plusDays(2);
+    assertEquals("Demain 23:50 → mer. 30 déc. 00:20",
+                 row(new Journey(at(tomorrow, "23:50"), at(later, "00:20"), false, new Step[0])).ends());
+    assertEquals("13:26 → mer. 30 déc. 09:13",
+                 row(new Journey(at("13:26"), at(later, "09:13"), false, new Step[0])).ends());
+    // It left yesterday: a time alone would be of the same day.
+    assertEquals(
+        "dim. 27 déc. 23:50 → lun. 28 déc. 00:20",
+        mFormatter.row(new Journey(at(TODAY.minusDays(1), "23:50"), at("00:20"), false, new Step[0]), at("00:05"))
+            .ends());
   }
 
   @Test
@@ -211,9 +263,55 @@ public class JourneyFormatterTest
   @Test
   public void firstDepartureTomorrow()
   {
-    final Journey early = new Journey(at(TODAY.plusDays(1), "06:12"), at(TODAY.plusDays(1), "06:40"), new Step[0]);
+    final Journey early =
+        new Journey(at(TODAY.plusDays(1), "06:12"), at(TODAY.plusDays(1), "06:40"), false, new Step[0]);
     assertEquals("Pas de trajet avant demain 06:12",
                  mFormatter.noneBefore(view(TransitJourneys.KIND_NOW, "22:00", early), at("22:00")));
+  }
+
+  @Test
+  public void firstDepartureAfterASelectedJourneyThatLeavesBeforeTheTimeAsked()
+  {
+    final Journey selected = journey("14:18", "14:43");
+    final LocalDate tomorrow = TODAY.plusDays(1);
+    final Journey first = new Journey(at(tomorrow, "05:18"), at(tomorrow, "05:40"), false, new Step[0]);
+    final Journey second = new Journey(at(tomorrow, "05:28"), at(tomorrow, "05:50"), false, new Step[0]);
+    assertEquals("Pas de trajet avant demain 05:18",
+                 mFormatter.noneBefore(
+                     view(TransitJourneys.KIND_DEPART, at(tomorrow, "02:00"), selected, first, second), at("14:19")));
+    assertNull(mFormatter.noneBefore(view(TransitJourneys.KIND_DEPART, at(tomorrow, "05:00"), selected, first, second),
+                                     at("14:19")));
+    // It has left, and goes on.
+    assertEquals("Pas de trajet avant 16:45",
+                 mFormatter.noneBefore(view(TransitJourneys.KIND_NOW, "14:40", selected, journey("16:45", "17:00")),
+                                       at("14:40")));
+    assertNull(mFormatter.noneBefore(view(TransitJourneys.KIND_NOW, "14:40", selected), at("14:40")));
+  }
+
+  @Test
+  public void firstDepartureOnAnEnglishDate()
+  {
+    final JourneyFormatter.Texts texts =
+        new JourneyFormatter.Texts("min", "h", "Tomorrow", "walk %s", "No journey before %s", "Real time", "", "", "",
+                                   "", "", "", stops -> "", meters -> "");
+    final DateFormat day = new SimpleDateFormat("EEE d MMM", Locale.ENGLISH);
+    day.setTimeZone(TimeZone.getTimeZone(ZONE));
+    final JourneyFormatter english = new JourneyFormatter(texts, format("HH:mm"), day, false);
+    final LocalDate later = TODAY.plusDays(2);
+    final Journey first = new Journey(at(later, "06:12"), at(later, "06:40"), false, new Step[0]);
+    final JourneysView view = view(TransitJourneys.KIND_NOW, "22:00", first);
+    assertEquals("No journey before Wed 30 Dec 06:12", english.noneBefore(view, at("22:00")));
+    assertEquals("No journey before tomorrow 06:12", english.noneBefore(view, at(TODAY.plusDays(1), "22:00")));
+  }
+
+  @Test
+  public void firstDepartureAfterABrokenJourney()
+  {
+    final Journey broken = new Journey(at("14:50"), at("15:10"), true, new Step[0]);
+    assertEquals(
+        "Pas de trajet avant 16:45",
+        mFormatter.noneBefore(view(TransitJourneys.KIND_NOW, "14:40", broken, journey("16:45", "17:00")), at("14:40")));
+    assertNull(mFormatter.noneBefore(view(TransitJourneys.KIND_NOW, "14:40", broken), at("14:40")));
   }
 
   @Test
@@ -262,6 +360,121 @@ public class JourneyFormatterTest
     final Journey journey =
         journey("14:07", "14:41", walk(4), estimated("B", "14:14", "14:12"), scheduled("41", "14:27"));
     assertEquals("De 14:07 à 14:41, 34 min, marche 4 min, B 14:14 (+2) Temps réel, 41 14:27", row(journey).spoken());
+  }
+
+  @Test
+  public void stepsOfAJourney()
+  {
+    final Journey journey =
+        journey("14:07", "14:41", new Walk(4, 280, false),
+                ride("B", "Ramonville", "Jean Jaurès", "Université Paul Sabatier", 5, "14:12", "14:21", true),
+                new Walk(3, 190, false),
+                ride("41", "Lespinet", "Faculté de Pharmacie", "Montaudran", 7, "14:27", "14:38", false),
+                new Walk(3, 210, false));
+    assertEquals(List.of("14:07  Marcher 4 min (280 m)", //
+                         "14:12 ●  [B] Jean Jaurès → direction Ramonville", //
+                         "       5 arrêts, 9 min", //
+                         "14:21  Descendre à Université Paul Sabatier", //
+                         "       Marcher 3 min (190 m)", //
+                         "14:27  [41] Faculté de Pharmacie → direction Lespinet", //
+                         "       7 arrêts, 11 min", //
+                         "14:38  Descendre à Montaudran", //
+                         "       Marcher 3 min (210 m)", //
+                         "14:41  Arrivée"),
+                 steps(journey));
+    final JourneyFormatter.StepRow metro = mFormatter.steps(journey, at("14:00")).get(1);
+    assertEquals(METRO_YELLOW, metro.color());
+    assertEquals(BLACK, metro.textColor());
+  }
+
+  @Test
+  public void stepsWithoutAWalk()
+  {
+    final Journey journey =
+        journey("14:11", "14:22", walk(0), ride("B", "Ramonville", "Jean Jaurès", "Palais", 1, "14:12", "14:13", false),
+                walk(0), ride("B", "Borderouge", "Palais", "Carmes", 1, "14:20", "14:22", false), walk(0));
+    assertEquals(List.of("14:12  [B] Jean Jaurès → direction Ramonville", //
+                         "       1 arrêt, 1 min", //
+                         "14:13  Descendre à Palais", //
+                         "14:20  [B] Palais → direction Borderouge", //
+                         "       1 arrêt, 2 min", //
+                         "14:22  Descendre à Carmes", //
+                         "14:22  Arrivée"),
+                 steps(journey));
+  }
+
+  @Test
+  public void stepsAfterMidnight()
+  {
+    final LocalDate tomorrow = TODAY.plusDays(1);
+    final Ride evening = ride("B", "Ramonville", "Jean Jaurès", "Palais", 5, "23:40", "23:50", false);
+    final Ride night =
+        new Ride("tisseo", "N1", "", METRO_YELLOW, BLACK, "Gare", "Palais", "Carmes", 3, at(tomorrow, "00:10"),
+                 at(tomorrow, "00:09"), at(tomorrow, "00:20"), at(tomorrow, "00:20"), true, false, false, true);
+    final Journey journey = new Journey(at("23:35"), at(tomorrow, "00:24"), false, new Step[] {evening, night});
+    assertEquals(List.of("23:40  [B] Jean Jaurès → direction Ramonville", //
+                         "       5 arrêts, 10 min", //
+                         "23:50  Descendre à Palais", //
+                         "Demain 00:10 (+1) ●  [N1] Palais → direction Gare", //
+                         "       3 arrêts, 10 min", //
+                         "Demain ~00:20  Descendre à Carmes", //
+                         "Demain 00:24  Arrivée"),
+                 steps(journey));
+    final List<JourneyFormatter.StepRow> rows = mFormatter.steps(journey, at("14:00"));
+    assertEquals("Demain 00:24, Arrivée", rows.get(rows.size() - 1).spoken());
+  }
+
+  @Test
+  public void stepOfAnEstimatedWalk()
+  {
+    final List<String> steps = steps(journey("14:07", "14:41", new Walk(4, 280, true),
+                                             arriving("14:21", "14:21", false, false), new Walk(65, 4500, true)));
+    assertEquals("14:07  Marcher ~4 min (280 m)", steps.get(0));
+    assertEquals("       Marcher ~1 h 05 min (4500 m)", steps.get(4));
+  }
+
+  @Test
+  public void stepsInRealTime()
+  {
+    final List<String> late = steps(journey("14:07", "14:41", estimated("B", "14:14", "14:12")));
+    assertEquals("14:14 (+2) ●  [B] Jean Jaurès → direction Ramonville", late.get(0));
+    assertEquals("14:24 (+3) ●  Descendre à Université",
+                 steps(journey("14:07", "14:41", arriving("14:24", "14:21", true, true))).get(2));
+  }
+
+  @Test
+  public void stepsAtTimesPublishedByNobody()
+  {
+    final Ride ride = ride("41", "", at("14:12"), at("14:12"), false, true);
+    assertEquals("~14:12  [41] Jean Jaurès → direction Ramonville", steps(journey("14:07", "14:41", ride)).get(0));
+    assertEquals("~14:21  Descendre à Université",
+                 steps(journey("14:07", "14:41", arriving("14:21", "14:21", false, true))).get(2));
+  }
+
+  @Test
+  public void stepsWithNamesMissing()
+  {
+    assertEquals("14:12  [B] Jean Jaurès",
+                 steps(journey("14:07", "14:41", ride("B", "", "Jean Jaurès", "", 1, "14:12", "14:13", false))).get(0));
+    assertEquals("14:12  [B] → direction Ramonville",
+                 steps(journey("14:07", "14:41", ride("B", "Ramonville", "", "", 1, "14:12", "14:13", false))).get(0));
+    assertEquals("14:13  Descendre",
+                 steps(journey("14:07", "14:41", ride("B", "Ramonville", "", " ", 1, "14:12", "14:13", false))).get(2));
+    assertEquals(
+        "14:12  [Toulouse - Albi] Jean Jaurès → direction Ramonville",
+        steps(journey("14:07", "14:41", ride("", "Toulouse - Albi", at("14:12"), at("14:12"), false, false))).get(0));
+  }
+
+  @Test
+  public void spokenSteps()
+  {
+    final List<JourneyFormatter.StepRow> steps =
+        mFormatter.steps(journey("14:07", "14:41", walk(4), estimated("B", "14:14", "14:12"), walk(3)), at("14:00"));
+    assertEquals("14:07, Marcher 4 min (280 m)", steps.get(0).spoken());
+    assertEquals("14:14 (+2) Temps réel, B, Jean Jaurès → direction Ramonville, 5 arrêts, 9 min",
+                 steps.get(1).spoken());
+    assertEquals("14:23, Descendre à Université, Marcher 3 min (210 m)", steps.get(2).spoken());
+    assertEquals("14:41, Arrivée", steps.get(3).spoken());
   }
 
   @Test

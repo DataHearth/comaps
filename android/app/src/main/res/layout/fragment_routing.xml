@@ -13,17 +13,17 @@
       android:visibility="gone" />
 
   <include
+    layout="@layout/routing_journeys"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"/>
+
+  <include
     layout="@layout/altitude_chart_panel"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"/>
 
   <include
     layout="@layout/routing_bottom_panel_transit"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"/>
-
-  <include
-    layout="@layout/routing_journeys"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"/>
 

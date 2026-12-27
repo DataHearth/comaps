@@ -235,9 +235,9 @@ public class RoutingPlanController extends ToolbarController
       TransitRouteInfo info = RoutingController.get().getCachedTransitInfo();
       if (info == null)
         return;
-      // The timetables that gave the journeys are gone, and there is no route without them, or not yet.
+      // The timetables that gave the journeys are gone, or maps are missing.
       if (info.getTransitSteps().isEmpty())
-        mRoutingBottomMenuController.showNoJourney();
+        mRoutingBottomMenuController.hideAltitudeChartAndRoutingDetails();
       else
         mRoutingBottomMenuController.showTransitInfo(info);
       return;

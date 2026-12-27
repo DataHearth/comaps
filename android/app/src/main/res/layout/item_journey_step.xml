@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TableRow
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="@dimen/margin_eighth"
+    android:paddingBottom="@dimen/margin_eighth">
+
+  <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/journey_step_time"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="@dimen/margin_half"
+      android:textAppearance="@style/MwmTextAppearance.Body3"
+      android:textDirection="locale"
+      tools:text="14:12" />
+
+  <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+      <include
+          layout="@layout/transit_route"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginEnd="@dimen/margin_quarter" />
+
+      <com.google.android.material.textview.MaterialTextView
+          android:id="@+id/journey_step_text"
+          android:layout_width="0dp"
+          android:layout_height="wrap_content"
+          android:layout_weight="1"
+          android:ellipsize="end"
+          android:maxLines="6"
+          android:textAlignment="viewStart"
+          android:textAppearance="@style/MwmTextAppearance.Body3"
+          android:textColor="?android:textColorPrimary"
+          tools:text="Jean Jaurès → towards Ramonville" />
+    </LinearLayout>
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/journey_step_note"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.Body3"
+        tools:text="5 stops, 9 min" />
+  </LinearLayout>
+</TableRow>

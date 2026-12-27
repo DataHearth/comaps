@@ -9,18 +9,22 @@
     android:visibility="gone"
     tools:visibility="visible">
 
-  <com.google.android.material.textview.MaterialTextView
+  <com.google.android.material.button.MaterialButton
       android:id="@+id/journeys_time"
-      android:layout_width="0dp"
+      style="@style/Widget.Material3.Button.TextButton"
+      android:layout_width="wrap_content"
       android:layout_height="wrap_content"
-      android:paddingStart="@dimen/margin_base"
-      android:paddingTop="@dimen/margin_half"
-      android:paddingEnd="@dimen/margin_base"
-      android:paddingBottom="@dimen/margin_quarter"
-      android:textAlignment="viewStart"
-      android:textAppearance="@style/MwmTextAppearance.Body3"
-      android:textStyle="bold"
+      android:layout_marginStart="@dimen/margin_half"
+      android:layout_marginEnd="@dimen/margin_half"
+      android:paddingStart="@dimen/margin_half"
+      android:paddingEnd="@dimen/margin_half"
+      android:textColor="?attr/colorSecondary"
+      app:icon="@drawable/ic_expand_more"
+      app:iconGravity="textEnd"
+      app:iconTint="?attr/colorSecondary"
+      app:layout_constrainedWidth="true"
       app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintHorizontal_bias="0"
       app:layout_constraintStart_toStartOf="parent"
       app:layout_constraintTop_toTopOf="parent"
       tools:text="@string/transit_journey_now" />

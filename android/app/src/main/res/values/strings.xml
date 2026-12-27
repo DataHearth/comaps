@@ -1147,8 +1147,14 @@
         <item quantity="other">+ %d more disruptions</item>
     </plurals>
     <string name="transit_journey_now">Leave now</string>
+    <!-- Opens the choice of a day and a time -->
+    <string name="transit_journey_depart_at">Leave at…</string>
+    <!-- Opens the choice of a day and a time -->
+    <string name="transit_journey_arrive_by">Arrive by…</string>
     <!-- Above journeys that do not leave now, %s is a time, or a day and a time -->
     <string name="transit_journey_departure">Departure: %s</string>
+    <!-- Above journeys that arrive at this time or before, %s is a time, or a day and a time -->
+    <string name="transit_journey_arrival">Arrive by: %s</string>
     <string name="transit_journey_later">Later</string>
     <string name="transit_journey_earlier">Earlier</string>
     <!-- %s is a duration, for example "22 min" -->
@@ -1160,4 +1166,18 @@
     <string name="transit_journey_walk">walk %s</string>
     <!-- Read aloud by screen readers: departure, arrival, duration. The steps of the journey follow. -->
     <string name="transit_journey_spoken">From %1$s to %2$s, %3$s</string>
+    <!-- Duration, distance: "Walk 4 min (280 m)" -->
+    <string name="transit_journey_step_walk">Walk %1$s (%2$s)</string>
+    <!-- Stop where to get on, end of the line -->
+    <string name="transit_journey_step_direction">%1$s → towards %2$s</string>
+    <!-- Between where to get on and where to get off -->
+    <plurals name="transit_journey_step_stops">
+        <item quantity="one">%d stop</item>
+        <item quantity="other">%d stops</item>
+    </plurals>
+    <!-- %s is a stop -->
+    <string name="transit_journey_step_alight">Get off at %s</string>
+    <!-- Instead of "Get off at %s" when the stop has no name -->
+    <string name="transit_journey_step_alight_unnamed">Get off</string>
+    <string name="transit_journey_step_arrival">Arrival</string>
 </resources>

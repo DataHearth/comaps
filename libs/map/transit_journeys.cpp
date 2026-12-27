@@ -232,6 +232,7 @@ void TransitJourneys::Start(std::vector<ms::LatLon> points)
     m_result = {};
     m_frozen.reset();
   }
+  m_untoldResult = Status::Idle;
   Ask();
 }
 
@@ -246,6 +247,7 @@ void TransitJourneys::Stop()
   m_points.clear();
   m_answered.reset();
   m_result = {};
+  m_untoldResult = Status::Idle;
   m_frozen.reset();
   m_current.clear();
   m_isAsked = m_isWaitingForTimetables = m_isRefreshDue = false;
@@ -255,9 +257,8 @@ void TransitJourneys::Stop()
 void TransitJourneys::SetTime(std::optional<JourneyTime> time)
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
-  m_chosenTime = time;
-  if (IsStarted())
-    Ask();
+  m_frozen.reset();
+  AskAt(time);
 }
 
 void TransitJourneys::ShowNext()
@@ -276,13 +277,13 @@ void TransitJourneys::ShowNext()
   // Asked again before the answer: starting over would only delay it.
   if (m_isAsked && m_chosenTime && m_chosenTime->m_kind == time.m_kind && m_chosenTime->m_utc == time.m_utc)
     return;
-  SetTime(time);
+  AskAt(time);
 }
 
 void TransitJourneys::Select(size_t index)
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
-  if (index >= m_view.m_journeys.size())
+  if (index >= m_view.m_journeys.size() || (m_frozen && index == m_view.m_selected))
     return;
   m_frozen = Freeze(m_view.m_journeys[index], m_view.m_networks, m_env.m_nowUtc());
   // The search in progress does not know the journey, and would bring it back without its delays.
@@ -312,6 +313,13 @@ void TransitJourneys::SetPanelOpen(bool open)
     ArmTimer(static_cast<uint32_t>(kRefreshSec - ageSec));
 }
 
+void TransitJourneys::SetUntoldResult(Status result)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  m_untoldResult = result;
+  Publish();
+}
+
 TransitJourneys::View const & TransitJourneys::Get() const
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
@@ -328,6 +336,13 @@ void TransitJourneys::SetRoutingListener(std::function<void()> listener)
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
   m_routingListener = std::move(listener);
+}
+
+void TransitJourneys::AskAt(std::optional<JourneyTime> time)
+{
+  m_chosenTime = time;
+  if (IsStarted())
+    Ask();
 }
 
 void TransitJourneys::Ask()
@@ -401,6 +416,8 @@ void TransitJourneys::OnFound(Request const & request, Result result)
     m_frozen = Freeze(std::move(*result.m_frozen), request.m_networks, m_frozen->m_sinceUtc);
   m_answered = request;
   m_result = std::move(result);
+  if (m_result.m_status != Status::NoTimetable)
+    m_untoldResult = Status::Idle;
   Publish();
   if (m_isRefreshDue)
     Refresh();
@@ -504,6 +521,8 @@ void TransitJourneys::Publish()
 
   if (IsStarted())
     view.m_status = m_isAsked ? Status::Searching : m_frozen ? Status::Ready : m_result.m_status;
+  view.m_untoldResult = m_untoldResult;
+  view.m_isSelectedByUser = m_frozen.has_value();
   if (m_answered)
   {
     view.m_found = m_result.m_status;

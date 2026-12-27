@@ -18,21 +18,24 @@ public final class JourneysView
   public record Walk(int minutes, int meters, boolean estimated) implements Step
   {}
 
-  /// departureUtc is the estimate when realtime, else scheduledDepartureUtc.
+  /// departureUtc is the estimate when realtimeDeparture, else scheduledDepartureUtc; the same for the arrival.
   @Keep
   public record Ride(@NonNull String networkId, @NonNull String shortName, @NonNull String longName, int color,
                      int textColor, @NonNull String headsign, @NonNull String from, @NonNull String to, int stops,
-                     long departureUtc, long scheduledDepartureUtc, long arrivalUtc, boolean realtime,
-                     boolean approximateDeparture, boolean approximateArrival) implements Step
+                     long departureUtc, long scheduledDepartureUtc, long arrivalUtc, long scheduledArrivalUtc,
+                     boolean realtimeDeparture, boolean realtimeArrival, boolean approximateDeparture,
+                     boolean approximateArrival) implements Step
   {}
 
+  /// broken: a ride is cancelled, or a connection is missed.
   @Keep
-  public record Journey(long departureUtc, long arrivalUtc, @NonNull Step[] steps)
+  public record Journey(long departureUtc, long arrivalUtc, boolean broken, @NonNull Step[] steps)
   {}
 
   /// Ready while there is a journey that the user selected, whatever the last search found.
   public final int status;
-  /// What the last search found; idle until there is an answer.
+  /// What the last search found; idle until there is an answer. Without timetables, what became of the route without
+  /// them when nobody was told that there is none.
   public final int found;
   /// One of TransitJourneys.KIND_*.
   public final int timeKind;
@@ -41,14 +44,18 @@ public final class JourneysView
   @NonNull
   public final Journey[] journeys;
   public final int selected;
+  /// Else the first journey is, for want of a choice.
+  public final boolean selectedByUser;
   @Nullable
   public final Walk walkOnly;
   /// Whether nativeShowNext() has something to start from. The journey that the user selected is not enough.
   public final boolean hasNext;
+  /// When the last timetable ends, in days since 1970-01-01. 0 without any.
+  public final int lastDay;
 
   @Keep
   public JourneysView(int status, int found, int timeKind, long timeUtc, @NonNull Journey[] journeys, int selected,
-                      @Nullable Walk walkOnly, boolean hasNext)
+                      boolean selectedByUser, @Nullable Walk walkOnly, boolean hasNext, int lastDay)
   {
     this.status = status;
     this.found = found;
@@ -56,7 +63,9 @@ public final class JourneysView
     this.timeUtc = timeUtc;
     this.journeys = journeys;
     this.selected = selected;
+    this.selectedByUser = selectedByUser;
     this.walkOnly = walkOnly;
     this.hasNext = hasNext;
+    this.lastDay = lastDay;
   }
 }

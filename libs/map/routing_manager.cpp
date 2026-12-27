@@ -561,6 +561,7 @@ void RoutingManager::OnJourneysChanged()
     {
       if (m_journeyDrawing)
         RemoveRoute(true /* deactivateFollowing */);
+      request.m_rectToShow.reset();
       request.m_isSessionSearching = true;
       BuildSessionRoute(request.m_points, request.m_timeoutSec);
       return;
@@ -585,13 +586,15 @@ void RoutingManager::OnJourneysChanged()
     request.m_isFramed = true;
     // As for a route with stops, see OnBuildRouteReady().
     if (request.m_points.size() == 2)
+    {
       request.m_rectToShow = drawing.m_rect;
+      request.m_mapPart.reset();
+    }
     else
       m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
   }
   DrawJourney(std::move(drawing));
-  if (m_drapeEngine && request.m_rectToShow)
-    ShowRouteRect(*std::exchange(request.m_rectToShow, std::nullopt));
+  ShowJourneyRect();
 
   if (isNewKind)
     AnswerRequest(*result, storage::CountriesSet(view.m_missingMaps.begin(), view.m_missingMaps.end()));
@@ -627,6 +630,31 @@ void RoutingManager::ShowRouteRect(m2::RectD rect)
                          true /* isAnim */, true /* useVisibleViewport */);
 }
 
+void RoutingManager::FrameJourney(m2::RectD const & mapPart)
+{
+  if (!m_journeysRequest || !m_journeysRequest->m_rectToShow)
+    return;
+  m_journeysRequest->m_mapPart = mapPart;
+  ShowJourneyRect();
+}
+
+void RoutingManager::ShowJourneyRect()
+{
+  auto & request = *m_journeysRequest;
+  if (!m_drapeEngine || !request.m_rectToShow || !request.m_mapPart)
+    return;
+  auto rect = *std::exchange(request.m_rectToShow, std::nullopt);
+  double constexpr kMinSizePx = 100.0;
+  if (request.m_mapPart->SizeX() < kMinSizePx || request.m_mapPart->SizeY() < kMinSizePx)
+  {
+    ShowRouteRect(rect);
+    return;
+  }
+  m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+  rect.Scale(kRouteScaleMultiplier);
+  m_drapeEngine.SafeCall(&df::DrapeEngine::SetModelViewRectInPart, rect, *request.m_mapPart);
+}
+
 void RoutingManager::AnswerRequest(RouterResultCode code, storage::CountriesSet const & absentCountries)
 {
   if (m_journeysRequest)
@@ -636,7 +664,14 @@ void RoutingManager::AnswerRequest(RouterResultCode code, storage::CountriesSet 
       m_journeysRequest->m_mustFrame = false;
     bool const isRoute = code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings;
     if (m_journeysRequest->m_isRefreshed && !isRoute)
+    {
+      if (!m_journeysRequest->m_result && code != RouterResultCode::Cancelled)
+      {
+        m_transitJourneys->SetUntoldResult(code == RouterResultCode::NeedMoreMaps ? TransitJourneys::Status::MissingMaps
+                                                                                  : TransitJourneys::Status::NoJourney);
+      }
       return;
+    }
     m_journeysRequest->m_isTold = true;
   }
   CallRouteBuilded(code, absentCountries);

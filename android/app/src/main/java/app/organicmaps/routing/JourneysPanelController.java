@@ -2,6 +2,8 @@ package app.organicmaps.routing;
 
 import android.content.Context;
 import android.content.res.Resources;
+import android.graphics.Rect;
+import android.os.Bundle;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
@@ -15,18 +17,22 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
+import androidx.fragment.app.FragmentActivity;
 import app.organicmaps.R;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.transit.JourneysView;
 import app.organicmaps.sdk.transit.TransitJourneys;
+import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.util.UiUtils;
 import app.organicmaps.widget.TransitStyle;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textview.MaterialTextView;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -36,20 +42,25 @@ final class JourneysPanelController implements TransitJourneys.Listener
 {
   // Of the height of the screen; the rest of the list scrolls.
   private static final float LIST_MAX_PART = 0.28f;
+  private static final float LIST_WITH_STEPS_MAX_PART = 0.42f;
 
-  // What a journey keeps when it is only refreshed: its rides, without their delays.
-  private record RideKey(@NonNull String networkId, @NonNull String line, @NonNull String from, @NonNull String to,
-                         long scheduledDepartureUtc)
+  private static final String STATE_OPEN_JOURNEY = "open_journey";
+
+  // steps are null when the detail is closed.
+  private record ShownRow(@NonNull String key, boolean selected, @NonNull JourneyFormatter.Row row,
+                          @Nullable List<JourneyFormatter.StepRow> steps)
   {}
-
-  private record ShownRow(@NonNull List<RideKey> key, @NonNull JourneyFormatter.Row row) {}
 
   @NonNull
   private final View mPanel;
   @NonNull
+  private final View mRoutePlan;
+  @NonNull
+  private final FragmentActivity mActivity;
+  @NonNull
   private final Runnable mOnTurn;
   @NonNull
-  private final MaterialTextView mTime;
+  private final MaterialButton mTime;
   @NonNull
   private final View mProgress;
   @NonNull
@@ -65,16 +76,38 @@ final class JourneysPanelController implements TransitJourneys.Listener
   @NonNull
   private final MaterialTextView mWalk;
   @NonNull
-  private final ViewTreeObserver.OnGlobalLayoutListener mLayoutListener = this::updateOpen;
+  private final ViewTreeObserver.OnGlobalLayoutListener mLayoutListener = this::onLayout;
+  @NonNull
+  private final BottomSheetBehavior.BottomSheetCallback mPlacePageListener =
+      new BottomSheetBehavior.BottomSheetCallback() {
+        @Override
+        public void onStateChanged(@NonNull View placePage, int newState)
+        {
+          onLayout();
+        }
+
+        @Override
+        public void onSlide(@NonNull View placePage, float slideOffset)
+        {
+          updateOpen();
+        }
+      };
+  @NonNull
+  private final JourneyDetail mDetail = new JourneyDetail();
 
   private boolean mIsStarted;
   private boolean mIsOpen;
+  private boolean mHasContent;
   private boolean mIsSearching;
 
-  /// onTurn runs when the journeys begin or cease to be what the route plan shows.
-  JourneysPanelController(@NonNull View panel, @NonNull Runnable onTurn)
+  /// routePlan is the bar above the map, or all that is beside the map with the panel in it. onTurn runs when the
+  /// journeys begin or cease to be what the route plan shows.
+  JourneysPanelController(@NonNull View panel, @NonNull View routePlan, @NonNull FragmentActivity activity,
+                          @NonNull Runnable onTurn)
   {
     mPanel = panel;
+    mRoutePlan = routePlan;
+    mActivity = activity;
     mOnTurn = onTurn;
     mTime = panel.findViewById(R.id.journeys_time);
     mProgress = panel.findViewById(R.id.journeys_progress);
@@ -92,17 +125,15 @@ final class JourneysPanelController implements TransitJourneys.Listener
     // A route that is built again asks for its maps.
     download.setOnClickListener(v -> RoutingController.get().rebuildPlan());
     mNext.setOnClickListener(v -> TransitJourneys.nativeShowNext());
-
-    final Resources resources = panel.getResources();
-    final float screenHeight = resources.getConfiguration().screenHeightDp * resources.getDisplayMetrics().density;
-    ((ConstraintLayout.LayoutParams) mScroll.getLayoutParams()).matchConstraintMaxHeight =
-        Math.round(screenHeight * LIST_MAX_PART);
+    mTime.setOnClickListener(
+        v -> JourneyTimeDialog.show(mActivity.getSupportFragmentManager(), TransitJourneys.nativeGet()));
   }
 
   void onStart()
   {
     mIsStarted = true;
     mPanel.getViewTreeObserver().addOnGlobalLayoutListener(mLayoutListener);
+    placePageBehavior().addBottomSheetCallback(mPlacePageListener);
     TransitJourneys.nativeSetListener(this);
     onJourneysChanged();
   }
@@ -111,28 +142,46 @@ final class JourneysPanelController implements TransitJourneys.Listener
   {
     mIsStarted = false;
     mPanel.getViewTreeObserver().removeOnGlobalLayoutListener(mLayoutListener);
+    placePageBehavior().removeBottomSheetCallback(mPlacePageListener);
     TransitJourneys.nativeSetListener(null);
     updateOpen();
+  }
+
+  void saveState(@NonNull Bundle outState)
+  {
+    outState.putString(STATE_OPEN_JOURNEY, mDetail.openKey());
+  }
+
+  void restoreState(@NonNull Bundle state)
+  {
+    mDetail.restore(state.getString(STATE_OPEN_JOURNEY));
+    onJourneysChanged();
   }
 
   @Override
   public void onJourneysChanged()
   {
-    final boolean wasShown = UiUtils.isVisible(mPanel);
-    if (refresh() != wasShown)
+    final boolean hadContent = mHasContent;
+    if (refresh() != hadContent)
       mOnTurn.run();
+    // Once it is laid out.
+    mPanel.post(this::frameJourney);
   }
 
   /// False when the route plan has something else to show: no route, one in another mode, or no timetable for this one.
   boolean refresh()
   {
     final JourneysView view = TransitJourneys.nativeGet();
-    final boolean isShown = hasContent(view);
+    mHasContent = hasContent(view);
+    mDetail.update(view);
+    // A time that the user chose can always be changed: alone, it stays above what the route plan shows instead.
+    final boolean isShown =
+        mHasContent || (view.status != JourneysView.STATUS_IDLE && view.timeKind != TransitJourneys.KIND_NOW);
     if (isShown)
       show(view);
     UiUtils.showIf(isShown, mPanel);
     updateOpen();
-    return isShown;
+    return mHasContent;
   }
 
   // During the first search the route plan shows its progress as in the other modes: there may be no timetable at all.
@@ -142,14 +191,73 @@ final class JourneysPanelController implements TransitJourneys.Listener
  || (view.found != JourneysView.STATUS_IDLE && view.found != JourneysView.STATUS_NO_TIMETABLE);
   }
 
-  // The panel may also be hidden with what is around it.
+  private void onLayout()
+  {
+    updateOpen();
+    frameJourney();
+  }
+
   private void updateOpen()
   {
-    final boolean isOpen = mIsStarted && mPanel.isShown();
+    final boolean isOpen = mIsStarted && isPanelVisible();
     if (isOpen == mIsOpen)
       return;
     mIsOpen = isOpen;
     TransitJourneys.nativeSetPanelOpen(isOpen);
+  }
+
+  // The panel may also be hidden with what is around it, or under the place page.
+  private boolean isPanelVisible()
+  {
+    final MapPart panel = partOf(mPanel);
+    if (panel == null)
+      return false;
+    final MapPart placePage = partOf(placePage());
+    return placePage == null || !placePage.contains(panel);
+  }
+
+  // The journey that waits to be shown is, in what the bar, the panel and the place page leave of the map.
+  private void frameJourney()
+  {
+    if (!mIsOpen)
+      return;
+    final int placePageState = placePageBehavior().getState();
+    if (placePageState == BottomSheetBehavior.STATE_DRAGGING || placePageState == BottomSheetBehavior.STATE_SETTLING)
+      return;
+    final MapPart map = partOf(mActivity.findViewById(R.id.map));
+    if (map == null)
+      return;
+    MapPart free = map;
+    for (View cover : new View[] {mRoutePlan, mActivity.findViewById(R.id.menu_frame), placePage()})
+    {
+      final MapPart covered = partOf(cover);
+      if (covered != null)
+        free = free.without(covered);
+    }
+    TransitJourneys.nativeFrameJourney(free.left() - map.left(), free.top() - map.top(), free.right() - map.left(),
+                                       free.bottom() - map.top());
+  }
+
+  // Null when nothing of the view is on the screen.
+  @Nullable
+  private static MapPart partOf(@NonNull View view)
+  {
+    final Rect rect = new Rect();
+    if (!view.isShown() || !view.getGlobalVisibleRect(rect))
+      return null;
+    return new MapPart(rect.left, rect.top, rect.right, rect.bottom);
+  }
+
+  @NonNull
+  private View placePage()
+  {
+    return mActivity.findViewById(R.id.placepage);
+  }
+
+  @NonNull
+  private BottomSheetBehavior<View> placePageBehavior()
+  {
+    return BottomSheetBehavior.from(placePage());
   }
 
   // Every minute, and with each feed: a view is touched only when its content changes.
@@ -159,10 +267,13 @@ final class JourneysPanelController implements TransitJourneys.Listener
     final JourneyFormatter formatter = createFormatter();
     final Context context = mPanel.getContext();
 
-    setText(mTime,
-            view.timeKind == TransitJourneys.KIND_NOW
-                ? context.getString(R.string.transit_journey_now)
-                : context.getString(R.string.transit_journey_departure, formatter.time(view.timeUtc, nowUtcSec)));
+    setText(mTime, switch (view.timeKind) {
+      case TransitJourneys.KIND_DEPART ->
+        context.getString(R.string.transit_journey_departure, formatter.time(view.timeUtc, nowUtcSec));
+      case TransitJourneys.KIND_ARRIVE ->
+        context.getString(R.string.transit_journey_arrival, formatter.time(view.timeUtc, nowUtcSec));
+      default -> context.getString(R.string.transit_journey_now);
+    });
     final boolean isSearching = view.status == JourneysView.STATUS_SEARCHING;
     mProgress.setVisibility(isSearching ? View.VISIBLE : View.INVISIBLE);
 
@@ -190,7 +301,13 @@ final class JourneysPanelController implements TransitJourneys.Listener
 
     // The answer to a question of the user is another list.
     if (mIsSearching && !isSearching)
-      mScroll.scrollTo(0, 0);
+    {
+      final String openKey = mDetail.openKey();
+      if (openKey == null)
+        mScroll.scrollTo(0, 0);
+      else
+        mScroll.post(() -> scrollTo(openKey));
+    }
     mIsSearching = isSearching;
   }
 
@@ -198,19 +315,33 @@ final class JourneysPanelController implements TransitJourneys.Listener
   {
     for (int i = 0; i < view.journeys.length; ++i)
     {
-      final List<RideKey> key = keyOf(view.journeys[i]);
+      final String key = JourneyDetail.keyOf(view.journeys[i]);
       final int at = findRow(key, i);
       if (at < 0)
         mRows.addView(createRow(), i);
       else
         mRows.removeViews(i, at - i);
-      showRow(mRows.getChildAt(i), new ShownRow(key, formatter.row(view.journeys[i], nowUtcSec)));
-      mRows.getChildAt(i).setSelected(i == view.selected);
+      showRow(mRows.getChildAt(i),
+              new ShownRow(key, i == view.selected, formatter.row(view.journeys[i], nowUtcSec),
+                           mDetail.isOpen(view, i) ? formatter.steps(view.journeys[i], nowUtcSec) : null));
     }
     mRows.removeViews(view.journeys.length, mRows.getChildCount() - view.journeys.length);
+    limitHeight(mDetail.openKey() != null ? LIST_WITH_STEPS_MAX_PART : LIST_MAX_PART);
   }
 
-  private int findRow(@NonNull List<RideKey> key, int from)
+  private void limitHeight(float partOfScreen)
+  {
+    final Resources resources = mPanel.getResources();
+    final float screenHeight = resources.getConfiguration().screenHeightDp * resources.getDisplayMetrics().density;
+    final int maxHeight = Math.round(screenHeight * partOfScreen);
+    final ConstraintLayout.LayoutParams params = (ConstraintLayout.LayoutParams) mScroll.getLayoutParams();
+    if (params.matchConstraintMaxHeight == maxHeight)
+      return;
+    params.matchConstraintMaxHeight = maxHeight;
+    mScroll.setLayoutParams(params);
+  }
+
+  private int findRow(@NonNull String key, int from)
   {
     for (int i = from; i < mRows.getChildCount(); ++i)
       if (((ShownRow) mRows.getChildAt(i).getTag()).key().equals(key))
@@ -222,33 +353,34 @@ final class JourneysPanelController implements TransitJourneys.Listener
   private View createRow()
   {
     final View row = LayoutInflater.from(mRows.getContext()).inflate(R.layout.item_journey, mRows, false);
-    row.setOnClickListener(v -> select(((ShownRow) v.getTag()).key()));
+    row.setOnClickListener(v -> onRowClick(((ShownRow) v.getTag()).key()));
     return row;
   }
 
-  // The list may have changed between what the user saw and the tap.
-  private void select(@NonNull List<RideKey> key)
+  private void onRowClick(@NonNull String key)
   {
-    final JourneysView.Journey[] journeys = TransitJourneys.nativeGet().journeys;
-    for (int i = 0; i < journeys.length; ++i)
+    // The list may have changed between what the user saw and the tap.
+    final JourneysView view = TransitJourneys.nativeGet();
+    for (int i = 0; i < view.journeys.length; ++i)
     {
-      if (keyOf(journeys[i]).equals(key))
-      {
+      if (!JourneyDetail.keyOf(view.journeys[i]).equals(key))
+        continue;
+      if (mDetail.onTap(view, i))
         TransitJourneys.nativeSelect(i);
-        return;
-      }
+      else
+        onJourneysChanged();
+      if (mDetail.openKey() != null)
+        mScroll.post(() -> scrollTo(key));
+      return;
     }
   }
 
-  @NonNull
-  private static List<RideKey> keyOf(@NonNull JourneysView.Journey journey)
+  // The steps of the last journey would open below what is visible.
+  private void scrollTo(@NonNull String key)
   {
-    final List<RideKey> key = new ArrayList<>();
-    for (JourneysView.Step step : journey.steps())
-      if (step instanceof JourneysView.Ride ride)
-        key.add(new RideKey(ride.networkId(), ride.shortName() + '\n' + ride.longName(), ride.from(), ride.to(),
-                            ride.scheduledDepartureUtc()));
-    return key;
+    final int at = findRow(key, 0);
+    if (at >= 0)
+      mScroll.smoothScrollTo(0, mRows.getTop() + mRows.getChildAt(at).getTop());
   }
 
   private static void showRow(@NonNull View view, @NonNull ShownRow shown)
@@ -256,6 +388,15 @@ final class JourneysPanelController implements TransitJourneys.Listener
     if (shown.equals(view.getTag()))
       return;
     view.setTag(shown);
+    view.setSelected(shown.selected());
+    ViewCompat.removeAccessibilityAction(view, AccessibilityActionCompat.ACTION_EXPAND.getId());
+    ViewCompat.removeAccessibilityAction(view, AccessibilityActionCompat.ACTION_COLLAPSE.getId());
+    // Screen readers tell from it that there is a detail, open or not.
+    if (shown.selected())
+      ViewCompat.replaceAccessibilityAction(
+          view,
+          shown.steps() == null ? AccessibilityActionCompat.ACTION_EXPAND : AccessibilityActionCompat.ACTION_COLLAPSE,
+          null, (v, args) -> v.performClick());
 
     final JourneyFormatter.Row row = shown.row();
     view.setContentDescription(row.spoken());
@@ -268,6 +409,56 @@ final class JourneysPanelController implements TransitJourneys.Listener
     pieces.removeAllViews();
     for (int i = 0; i < row.pieces().size(); ++i)
       addPiece(pieces, row.pieces().get(i), i + 1 < row.pieces().size() ? " ·" : "");
+
+    showSteps(view.findViewById(R.id.journey_steps), shown.steps());
+  }
+
+  private static void showSteps(@NonNull ViewGroup views, @Nullable List<JourneyFormatter.StepRow> steps)
+  {
+    UiUtils.showIf(steps != null, views);
+    final int count = steps == null ? 0 : steps.size();
+    while (views.getChildCount() < count)
+      LayoutInflater.from(views.getContext()).inflate(R.layout.item_journey_step, views);
+    views.removeViews(count, views.getChildCount() - count);
+    for (int i = 0; i < count; ++i)
+      showStep(views.getChildAt(i), steps.get(i));
+  }
+
+  private static void showStep(@NonNull View view, @NonNull JourneyFormatter.StepRow step)
+  {
+    // The row speaks for all that is in it, unless a part asks for the focus.
+    ViewCompat.setScreenReaderFocusable(view, true);
+    view.setContentDescription(step.spoken());
+
+    final MaterialTextView time = view.findViewById(R.id.journey_step_time);
+    time.setText(timeText(view.getContext(), step.time(), step.realtime()));
+    final MaterialTextView route = view.findViewById(R.id.transit_route);
+    if (!step.line().isEmpty())
+      showRoute(route, step.line(), step.color(), step.textColor());
+    UiUtils.showIf(!step.line().isEmpty(), route);
+    final MaterialTextView text = view.findViewById(R.id.journey_step_text);
+    text.setText(step.text());
+    final MaterialTextView note = view.findViewById(R.id.journey_step_note);
+    UiUtils.setTextAndHideIfEmpty(note, step.note());
+  }
+
+  private static void showRoute(@NonNull MaterialTextView view, @NonNull String line, int color, int textColor)
+  {
+    TransitStyle.showRoute(view, line, color, textColor);
+    view.setMaxWidth(TransitStyle.maxRouteWidth(view.getResources()));
+  }
+
+  @NonNull
+  private static SpannableStringBuilder timeText(@NonNull Context context, @NonNull String time, boolean realtime)
+  {
+    final SpannableStringBuilder text = new SpannableStringBuilder(time);
+    if (realtime)
+    {
+      text.append(' ').append(TransitStyle.REALTIME_MARK);
+      text.setSpan(new ForegroundColorSpan(TransitStyle.realtimeColor(context)), 0, text.length(),
+                   Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    return text;
   }
 
   private static void addPiece(@NonNull ViewGroup pieces, @NonNull JourneyFormatter.Piece piece,
@@ -284,18 +475,9 @@ final class JourneysPanelController implements TransitJourneys.Listener
     else if (piece instanceof JourneyFormatter.RidePiece ride)
     {
       final View item = inflater.inflate(R.layout.item_journey_ride, pieces, false);
-      final MaterialTextView route = item.findViewById(R.id.transit_route);
-      TransitStyle.showRoute(route, ride.line(), ride.color(), ride.textColor());
-      route.setMaxWidth(TransitStyle.maxRouteWidth(context.getResources()));
-      final SpannableStringBuilder time = new SpannableStringBuilder(ride.time());
-      if (ride.realtime())
-      {
-        time.append(' ').append(TransitStyle.REALTIME_MARK);
-        time.setSpan(new ForegroundColorSpan(TransitStyle.realtimeColor(context)), 0, time.length(),
-                     Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-      }
-      final MaterialTextView timeView = item.findViewById(R.id.journey_ride_time);
-      timeView.setText(time.append(separator));
+      showRoute(item.findViewById(R.id.transit_route), ride.line(), ride.color(), ride.textColor());
+      final MaterialTextView time = item.findViewById(R.id.journey_ride_time);
+      time.setText(timeText(context, ride.time(), ride.realtime()).append(separator));
       pieces.addView(item);
     }
   }
@@ -314,7 +496,14 @@ final class JourneysPanelController implements TransitJourneys.Listener
         context.getString(R.string.minute), context.getString(R.string.hour),
         context.getString(R.string.transit_departures_tomorrow), context.getString(R.string.transit_journey_walk),
         context.getString(R.string.transit_journey_none_before), context.getString(R.string.transit_realtime),
-        context.getString(R.string.transit_journey_spoken));
+        context.getString(R.string.transit_journey_spoken), context.getString(R.string.transit_journey_step_walk),
+        context.getString(R.string.transit_journey_step_direction),
+        context.getString(R.string.transit_journey_step_alight),
+        context.getString(R.string.transit_journey_step_alight_unnamed),
+        context.getString(R.string.transit_journey_step_arrival),
+        n
+        -> context.getResources().getQuantityString(R.plurals.transit_journey_step_stops, n, n),
+        meters -> StringUtils.nativeFormatDistance(meters).toString(context));
     final Locale locale = Locale.getDefault();
     return new JourneyFormatter(
         texts, DateFormat.getTimeFormat(context),

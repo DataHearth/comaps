@@ -253,6 +253,10 @@ public:
     return turns;
   }
 
+  /// Moves the map to the journey that the user asked for, if it was not done yet, so that all of it is in |mapPart|,
+  /// in pixels. By the panel of the journeys, once it is laid out: only then is it known what it leaves of the map.
+  void FrameJourney(m2::RectD const & mapPart);
+
   Callbacks & GetCallbacksForTests() { return m_callbacks; }
   // As SetDrapeEngine() does once the engine has answered.
   void SetTransitSymbolSizesForTesting(std::map<std::string, m2::PointF> sizes)
@@ -397,6 +401,8 @@ private:
   // Replaces what is drawn, unless it is the same.
   void DrawJourney(JourneyDrawing drawing);
   void ShowRouteRect(m2::RectD rect);
+  // Once everything is there for it.
+  void ShowJourneyRect();
   // Of a new engine, that has drawn nothing yet.
   void OnDrapeEngineReady(std::map<std::string, m2::PointF> transitSymbolSizes);
 
@@ -508,8 +514,9 @@ private:
     // The next answer moves the map: the user asked for it, and has not seen any since BuildRoute().
     bool m_mustFrame = true;
     bool m_isFramed = false;
-    // As soon as there is an engine.
+    // As soon as there is an engine, and FrameJourney() was called since.
     std::optional<m2::RectD> m_rectToShow;
+    std::optional<m2::RectD> m_mapPart;
   };
   TransitJourneys * m_transitJourneys = nullptr;
   std::optional<JourneysRequest> m_journeysRequest;

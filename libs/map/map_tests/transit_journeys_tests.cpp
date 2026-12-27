@@ -568,7 +568,11 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_OutcomeNextToASelectedJourney)
 
   // The day after the last one.
   m_maps.insert("Tarn");
-  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(20, 0) + 78 * 86400}); });
+  AdvanceAndSearch(At(7, 52));
+  m_streets.Hold(true);
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(20, 0) + 78 * 86400});
+  m_journeys->Select(1);
+  WaitForSearch([this] { m_streets.Hold(false); });
   TEST_EQUAL(Get().m_status, Status::Ready, ());
   TEST_EQUAL(Get().m_found, Status::NoJourney, ());
   TEST(Get().m_missingMaps.empty(), ());
@@ -640,9 +644,13 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_QuietWhileThePanelIsClosed)
   m_journeys->SetPanelOpen(true);
   WaitUntil([this] { return Selected().m_break == JourneyBreak::Cancelled; });
   m_journeys->SetPanelOpen(false);
-  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)}); });
+  WaitForSearch([this]
+  {
+    m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)});
+    m_journeys->Select(0);
+  });
   MoveTo(At(8, 40));
-  TEST_EQUAL(Departures()[0], At(8, 10), ());
+  TEST_EQUAL(Departures()[0], At(8, 0), ());
   WaitForSearch([this] { m_journeys->SetPanelOpen(true); });
   TEST_EQUAL(Departures()[0], At(9, 10), ());
 }
@@ -805,8 +813,8 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_SelectedJourneyStaysUntilItArrives
   TEST_EQUAL(Departures(), Times({At(8, 30), At(8, 40), At(8, 50)}), ("arrived"));
 
   // Between the others.
-  m_journeys->Select(2);
   WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(8, 20)}); });
+  m_journeys->Select(2);
   TEST_EQUAL(Departures(), Times({At(8, 30), At(8, 40), At(8, 50)}), ("not twice"));
   TEST_EQUAL(Get().m_selected, 2, ());
 
@@ -826,6 +834,72 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_SelectedJourneyStaysUntilItArrives
   StartAndWait({kA, kB});
   TEST_EQUAL(Get().m_selected, 0, ());
   TEST_EQUAL(Get().m_journeys.size(), 3, ());
+}
+
+// It answered the previous question.
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_AnotherTimeReleasesTheSelectedJourney)
+{
+  Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
+  StartAndWait({kA, kC});
+  TEST(!Get().m_isSelectedByUser, ());
+  m_journeys->Select(1);
+  TEST(Get().m_isSelectedByUser, ());
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)}); });
+  TEST_EQUAL(Departures(), Times({At(9, 10), At(9, 20), At(9, 30)}), ());
+  TEST_EQUAL(Get().m_selected, 0, ());
+  TEST(!Get().m_isSelectedByUser, ());
+
+  // It would arrive after the limit.
+  m_journeys->Select(2);
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::ArriveBy, At(9, 0)}); });
+  TEST_EQUAL(Get().m_journeys.size(), 3, ());
+  for (auto const & shown : Get().m_journeys)
+    TEST_LESS_OR_EQUAL(shown.m_journey.m_arrivalUtc, At(9, 0), ());
+  TEST_EQUAL(Get().m_selected, 0, ());
+
+  m_journeys->Select(2);
+  WaitForSearch([this] { m_journeys->SetTime({}); });
+  TEST_EQUAL(Departures(), Times({At(8, 0), At(8, 10), At(8, 20)}), ());
+  TEST_EQUAL(Get().m_selected, 0, ());
+
+  // The previous list is still there during the search: what is touched then stays.
+  m_streets.Hold(true);
+  m_journeys->Select(2);
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)});
+  TEST_EQUAL(Get().m_status, Status::Searching, ());
+  TEST_EQUAL(Get().m_journeys.size(), 3, ());
+  TEST_EQUAL(Get().m_selected, 0, ());
+  TEST(!Get().m_isSelectedByUser, ());
+  m_journeys->Select(1);
+  WaitForSearch([this] { m_streets.Hold(false); });
+  TEST_EQUAL(Departures(), Times({At(8, 10), At(9, 10), At(9, 20), At(9, 30)}), ());
+  TEST_EQUAL(Get().m_selected, 0, ());
+  TEST(Get().m_isSelectedByUser, ());
+
+  // The same one again: it was not touched since.
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(8, 5)}); });
+  TEST_EQUAL(Departures()[0], At(8, 10), ());
+  TEST(!Get().m_isSelectedByUser, ());
+}
+
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_SelectedAgain)
+{
+  Install(kTisseo);
+  StartAndWait({kA, kC});
+  m_journeys->Select(1);
+
+  m_streets.Hold(true);
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)});
+  m_journeys->Select(1);
+  m_streets.WaitUntilHeld();
+  int const made = m_streets.m_made;
+  auto const seen = m_seen.size();
+  m_journeys->Select(Get().m_selected);
+  TEST_EQUAL(m_seen.size(), seen, ("nothing changed"));
+  WaitForSearch([this] { m_streets.Hold(false); });
+  TEST_EQUAL(m_streets.m_made, made, ("the search went on"));
+  TEST_EQUAL(Departures(), Times({At(8, 10), At(9, 10), At(9, 20), At(9, 30)}), ());
 }
 
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_SelectedDuringASearch)
@@ -1110,9 +1184,9 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_NothingNextToAWalk)
   TEST(Get().m_hasNext, ());
 
   // The selected journey is no reason for later ones, but those of the last answer are until the next one.
-  m_journeys->Select(0);
   JourneyTime const afterTheLastDay{Kind::DepartAt, At(20, 0) + 78 * 86400};
   m_journeys->SetTime(afterTheLastDay);
+  m_journeys->Select(0);
   TEST_EQUAL(Get().m_status, Status::Searching, ());
   TEST(Get().m_hasNext, ());
   WaitForStatus(Status::Ready);
@@ -1579,8 +1653,40 @@ UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteAtSea)
   TEST(m_answers[1] == kJourneys, (m_answers));
   Change([this] { m_manager->Remove(kTisseo); });
   WaitForStatus(Status::NoTimetable);
+  TEST_EQUAL(Get().m_untoldResult, Status::Idle, ("not known yet"));
   WaitForSessionAnswers(2);
   TEST_EQUAL(m_answers.size(), 2, (m_answers));
+  TEST_EQUAL(Get().m_untoldResult, Status::NoJourney, ());
+  TEST_EQUAL(m_seen.back().m_untoldResult, Status::NoJourney, ("the panel is told"));
+  AdvanceAndSearch(At(7, 52));
+  TEST_EQUAL(Get().m_untoldResult, Status::NoJourney, ("the session does not search again"));
+
+  Install(kTisseo);
+  WaitForStatus(Status::Ready);
+  TEST_EQUAL(Get().m_untoldResult, Status::Idle, ());
+}
+
+UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_OtherRouteNeedsMapsAfterARefresh)
+{
+  Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
+  Build(kA, kC);
+  WaitForAnswers(1);
+  Change([this] { m_manager->Remove(kTisseo); });
+  WaitForSessionAnswers(1);
+  TEST(m_answers == std::vector<Answer>({kJourneys}), (m_answers));
+  TEST_EQUAL(Get().m_status, Status::NoTimetable, ());
+  TEST_EQUAL(Get().m_untoldResult, Status::MissingMaps, ());
+
+  // What the user asks for is told.
+  Routing().BuildRoute();
+  TEST_EQUAL(Get().m_untoldResult, Status::Idle, ());
+  WaitForAnswers(2);
+  TEST(m_answers[1] == kWithoutTimetables, (m_answers));
+  TEST_EQUAL(Get().m_untoldResult, Status::Idle, ());
+
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  TEST_EQUAL(Get().m_untoldResult, Status::Idle, ());
 }
 
 UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_LateAnswerOfAClosedRoute)

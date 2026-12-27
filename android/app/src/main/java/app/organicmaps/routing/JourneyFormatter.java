@@ -12,6 +12,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
+import java.util.function.IntFunction;
 
 /// Texts of the journeys: "14:07 → 14:41", "34 min", "walk 4 · [B] 14:12 ● · [41] ~14:27". Days are those of the time
 /// zone of the clock.
@@ -20,9 +22,12 @@ final class JourneyFormatter
   private static final long NONE_BEFORE_SEC = TimeUnit.HOURS.toSeconds(2);
 
   /// Formats where the text goes on: walk with a number of minutes, noneBefore with a time, spoken with the departure,
-  /// the arrival and the duration.
+  /// the arrival and the duration, stepWalk with a duration and a distance, stepDirection with a stop and the end of
+  /// the line, stepAlight with a stop, stepAlightUnnamed without. stops takes their number, distance takes meters.
   record Texts(@NonNull String minute, @NonNull String hour, @NonNull String tomorrow, @NonNull String walk,
-               @NonNull String noneBefore, @NonNull String realtime, @NonNull String spoken)
+               @NonNull String noneBefore, @NonNull String realtime, @NonNull String spoken, @NonNull String stepWalk,
+               @NonNull String stepDirection, @NonNull String stepAlight, @NonNull String stepAlightUnnamed,
+               @NonNull String stepArrival, @NonNull IntFunction<String> stops, @NonNull IntFunction<String> distance)
   {}
 
   sealed interface Piece permits WalkPiece, RidePiece {}
@@ -31,6 +36,12 @@ final class JourneyFormatter
 
   record RidePiece(@NonNull String line, int color, int textColor, @NonNull String time, boolean realtime)
       implements Piece
+  {}
+
+  /// A line of the detail: "14:12 [B] Jean Jaurès → towards Ramonville", and the note under it, "5 stops, 9 min". Only
+  /// a ride has a line and its colors.
+  record StepRow(@NonNull String time, boolean realtime, @NonNull String line, int color, int textColor,
+                 @NonNull String text, @NonNull String note, @NonNull String spoken)
   {}
 
   record Row(@NonNull String ends, @NonNull String duration, @NonNull List<Piece> pieces, @NonNull String spoken) {}
@@ -57,10 +68,9 @@ final class JourneyFormatter
   Row row(@NonNull JourneysView.Journey journey, long nowUtcSec)
   {
     final String departure = time(journey.departureUtc(), nowUtcSec);
-    final String arrival = clock(journey.arrivalUtc());
-    // Between the times as they are shown, without their seconds.
-    final String duration =
-        duration(TimeUnit.SECONDS.toMinutes(journey.arrivalUtc()) - TimeUnit.SECONDS.toMinutes(journey.departureUtc()));
+    final String arrival =
+        withDay(clock(journey.arrivalUtc()), journey.arrivalUtc(), journey, nowUtcSec, tomorrowInASentence());
+    final String duration = duration(minutesBetween(journey.departureUtc(), journey.arrivalUtc()));
 
     final List<Piece> pieces = new ArrayList<>();
     final StringBuilder spoken =
@@ -75,15 +85,77 @@ final class JourneyFormatter
       }
       else if (step instanceof JourneysView.Ride ride)
       {
-        final String line = ride.shortName().isEmpty() ? ride.longName() : ride.shortName();
+        final String line = line(ride);
         final String time = departure(ride);
-        pieces.add(new RidePiece(line, ride.color(), ride.textColor(), time, ride.realtime()));
+        pieces.add(new RidePiece(line, ride.color(), ride.textColor(), time, ride.realtimeDeparture()));
         spoken.append(", ").append(line).append(' ').append(time);
-        if (ride.realtime())
+        if (ride.realtimeDeparture())
           spoken.append(' ').append(mTexts.realtime());
       }
     }
     return new Row(departure + mArrow + arrival, duration, pieces, spoken.toString());
+  }
+
+  @NonNull
+  List<StepRow> steps(@NonNull JourneysView.Journey journey, long nowUtcSec)
+  {
+    final BiFunction<String, Long, String> withDay =
+        (time, utcSec) -> withDay(time, utcSec, journey, nowUtcSec, mTexts.tomorrow());
+    final List<StepRow> rows = new ArrayList<>();
+    final JourneysView.Step[] steps = journey.steps();
+    if (steps.length > 0)
+    {
+      final String walk = walkText(steps[0]);
+      if (!walk.isEmpty())
+        rows.add(stepRow(clock(journey.departureUtc()), false, walk, ""));
+    }
+    for (int i = 0; i < steps.length; ++i)
+    {
+      if (!(steps[i] instanceof JourneysView.Ride ride))
+        continue;
+      final String direction =
+          ride.headsign().isEmpty()
+              ? ride.from()
+              : String.format(Locale.ROOT, mTexts.stepDirection(), ride.from(), ride.headsign()).trim();
+      final String length =
+          mTexts.stops().apply(ride.stops()) + ", " + duration(minutesBetween(ride.departureUtc(), ride.arrivalUtc()));
+      rows.add(stepRow(withDay.apply(departure(ride), ride.departureUtc()), ride.realtimeDeparture(), line(ride),
+                       ride.color(), ride.textColor(), direction, length));
+      final String alight = ride.to().trim().isEmpty() ? mTexts.stepAlightUnnamed()
+                                                       : String.format(Locale.ROOT, mTexts.stepAlight(), ride.to());
+      rows.add(stepRow(withDay.apply(arrival(ride), ride.arrivalUtc()), ride.realtimeArrival(), alight,
+                       i + 1 < steps.length ? walkText(steps[i + 1]) : ""));
+    }
+    rows.add(
+        stepRow(withDay.apply(clock(journey.arrivalUtc()), journey.arrivalUtc()), false, mTexts.stepArrival(), ""));
+    return rows;
+  }
+
+  /// Empty for a ride, and for a walk of less than a minute.
+  @NonNull
+  private String walkText(@NonNull JourneysView.Step step)
+  {
+    if (!(step instanceof JourneysView.Walk walk) || walk.minutes() == 0)
+      return "";
+    return String.format(Locale.ROOT, mTexts.stepWalk(), (walk.estimated() ? "~" : "") + duration(walk),
+                         mTexts.distance().apply(walk.meters()));
+  }
+
+  @NonNull
+  private StepRow stepRow(@NonNull String time, boolean realtime, @NonNull String text, @NonNull String note)
+  {
+    return stepRow(time, realtime, "", 0, 0, text, note);
+  }
+
+  @NonNull
+  private StepRow stepRow(@NonNull String time, boolean realtime, @NonNull String line, int color, int textColor,
+                          @NonNull String text, @NonNull String note)
+  {
+    final StringBuilder spoken = new StringBuilder(realtime ? time + " " + mTexts.realtime() : time);
+    for (String part : List.of(line, text, note))
+      if (!part.isEmpty())
+        spoken.append(", ").append(part);
+    return new StepRow(time, realtime, line, color, textColor, text, note, spoken.toString());
   }
 
   @NonNull
@@ -96,27 +168,55 @@ final class JourneyFormatter
   @Nullable
   String noneBefore(@NonNull JourneysView view, long nowUtcSec)
   {
-    if (view.timeKind == TransitJourneys.KIND_ARRIVE || view.journeys.length == 0)
+    if (view.timeKind == TransitJourneys.KIND_ARRIVE)
       return null;
-    final long firstUtc = view.journeys[0].departureUtc();
+    // The journey that the user selected stays in the list even when it leaves before the time asked, or is broken.
+    int i = 0;
+    while (i < view.journeys.length && (view.journeys[i].broken() || view.journeys[i].departureUtc() < view.timeUtc))
+      ++i;
+    if (i == view.journeys.length)
+      return null;
+    final long firstUtc = view.journeys[i].departureUtc();
     if (firstUtc - view.timeUtc <= NONE_BEFORE_SEC)
       return null;
-    final String first = time(firstUtc, nowUtcSec);
-    return String.format(Locale.ROOT, mTexts.noneBefore(),
-                         first.substring(0, 1).toLowerCase(Locale.getDefault()) + first.substring(1));
+    return String.format(Locale.ROOT, mTexts.noneBefore(), time(firstUtc, nowUtcSec, tomorrowInASentence()));
   }
 
   /// "16:40", "Tomorrow 06:12", "Wed 30 Dec 06:12".
   @NonNull
   String time(long utcSec, long nowUtcSec)
   {
+    return time(utcSec, nowUtcSec, mTexts.tomorrow());
+  }
+
+  @NonNull
+  private String time(long utcSec, long nowUtcSec, @NonNull String tomorrow)
+  {
+    final String clock = clock(utcSec);
+    return isSameDay(calendar(nowUtcSec), utcSec) ? clock : dayName(utcSec, nowUtcSec, tomorrow) + " " + clock;
+  }
+
+  /// A time of a journey: without a day, it is of the day of the departure.
+  @NonNull
+  private String withDay(@NonNull String time, long utcSec, @NonNull JourneysView.Journey journey, long nowUtcSec,
+                         @NonNull String tomorrow)
+  {
+    return isSameDay(calendar(journey.departureUtc()), utcSec) ? time
+                                                               : dayName(utcSec, nowUtcSec, tomorrow) + " " + time;
+  }
+
+  @NonNull
+  private String dayName(long utcSec, long nowUtcSec, @NonNull String tomorrow)
+  {
     final Calendar day = calendar(nowUtcSec);
-    if (isSameDay(day, utcSec))
-      return clock(utcSec);
     day.add(Calendar.DAY_OF_MONTH, 1);
-    final String name =
-        isSameDay(day, utcSec) ? mTexts.tomorrow() : mDay.format(new Date(TimeUnit.SECONDS.toMillis(utcSec)));
-    return name + " " + clock(utcSec);
+    return isSameDay(day, utcSec) ? tomorrow : mDay.format(new Date(TimeUnit.SECONDS.toMillis(utcSec)));
+  }
+
+  @NonNull
+  private String tomorrowInASentence()
+  {
+    return mTexts.tomorrow().toLowerCase(Locale.getDefault());
   }
 
   private boolean isSameDay(@NonNull Calendar day, long utcSec)
@@ -141,12 +241,37 @@ final class JourneyFormatter
   }
 
   @NonNull
+  private static String line(@NonNull JourneysView.Ride ride)
+  {
+    return ride.shortName().isEmpty() ? ride.longName() : ride.shortName();
+  }
+
+  @NonNull
   private String departure(@NonNull JourneysView.Ride ride)
   {
-    final String time = clock(ride.departureUtc());
-    if (ride.realtime())
-      return time + DepartureTimesFormatter.deviation(ride.departureUtc() - ride.scheduledDepartureUtc());
-    return ride.approximateDeparture() ? "~" + time : time;
+    return passage(ride.departureUtc(), ride.scheduledDepartureUtc(), ride.realtimeDeparture(),
+                   ride.approximateDeparture());
+  }
+
+  @NonNull
+  private String arrival(@NonNull JourneysView.Ride ride)
+  {
+    return passage(ride.arrivalUtc(), ride.scheduledArrivalUtc(), ride.realtimeArrival(), ride.approximateArrival());
+  }
+
+  @NonNull
+  private String passage(long utcSec, long scheduledUtcSec, boolean realtime, boolean approximate)
+  {
+    final String time = clock(utcSec);
+    if (realtime)
+      return time + DepartureTimesFormatter.deviation(utcSec - scheduledUtcSec);
+    return approximate ? "~" + time : time;
+  }
+
+  /// Between the times as they are shown, without their seconds.
+  private static long minutesBetween(long fromUtcSec, long toUtcSec)
+  {
+    return TimeUnit.SECONDS.toMinutes(toUtcSec) - TimeUnit.SECONDS.toMinutes(fromUtcSec);
   }
 
   @NonNull

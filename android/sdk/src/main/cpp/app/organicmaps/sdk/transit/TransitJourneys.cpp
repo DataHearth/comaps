@@ -10,6 +10,8 @@
 #include "timetable/journey.hpp"
 #include "timetable/timetable.hpp"
 
+#include "geometry/rect2d.hpp"
+
 #include "base/assert.hpp"
 
 #include <algorithm>
@@ -55,7 +57,7 @@ jobject ToJavaRide(JNIEnv * env, timetable::JourneyRide const & ride, JourneyRid
   static jmethodID const ctor =
       jni::GetConstructorID(env, clazz,
                             "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;"
-                            "Ljava/lang/String;Ljava/lang/String;IJJJZZZ)V");
+                            "Ljava/lang/String;Ljava/lang/String;IJJJJZZZZ)V");
 
   auto const & tt = data.m_timetable;
   jni::TScopedLocalRef const networkId(env, jni::ToJavaString(env, networks[ride.m_network].m_id));
@@ -68,18 +70,20 @@ jobject ToJavaRide(JNIEnv * env, timetable::JourneyRide const & ride, JourneyRid
                         ToJavaColor(data.m_route.m_color), ToJavaColor(data.m_route.m_textColor), headsign.get(),
                         from.get(), to.get(), static_cast<jint>(data.m_stops.size() - 1),
                         static_cast<jlong>(ride.m_departureUtc), static_cast<jlong>(ride.m_scheduledDepartureUtc),
-                        static_cast<jlong>(ride.m_arrivalUtc), static_cast<jboolean>(ride.m_realtimeDeparture),
+                        static_cast<jlong>(ride.m_arrivalUtc), static_cast<jlong>(ride.m_scheduledArrivalUtc),
+                        static_cast<jboolean>(ride.m_realtimeDeparture), static_cast<jboolean>(ride.m_realtimeArrival),
                         static_cast<jboolean>(ride.m_approximateDeparture),
                         static_cast<jboolean>(ride.m_approximateArrival));
 }
 
-jobject ToJavaJourney(JNIEnv * env, timetable::Journey const & journey, JourneyNetworks const & networks)
+jobject ToJavaJourney(JNIEnv * env, TransitJourneys::Shown const & shown, JourneyNetworks const & networks)
 {
   static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/JourneysView$Journey");
   static jmethodID const ctor =
-      jni::GetConstructorID(env, clazz, "(JJ[Lapp/organicmaps/sdk/transit/JourneysView$Step;)V");
+      jni::GetConstructorID(env, clazz, "(JJZ[Lapp/organicmaps/sdk/transit/JourneysView$Step;)V");
   static jclass const stepClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/JourneysView$Step");
 
+  auto const & journey = shown.m_journey;
   struct Step
   {
     timetable::JourneyWalk const * m_walk;
@@ -103,7 +107,8 @@ jobject ToJavaJourney(JNIEnv * env, timetable::Journey const & journey, JourneyN
                        : ToJavaRide(env, *step.m_ride, *step.m_data, networks);
   }));
   return env->NewObject(clazz, ctor, static_cast<jlong>(journey.m_departureUtc),
-                        static_cast<jlong>(journey.m_arrivalUtc), jSteps.get());
+                        static_cast<jlong>(journey.m_arrivalUtc),
+                        static_cast<jboolean>(shown.m_break != timetable::JourneyBreak::None), jSteps.get());
 }
 
 jint ToJavaTimeKind(TransitJourneys::View const & view)
@@ -117,19 +122,22 @@ jobject ToJavaJourneysView(JNIEnv * env, TransitJourneys::View const & view)
 {
   static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/JourneysView");
   static jmethodID const ctor = jni::GetConstructorID(env, clazz,
-                                                      "(IIIJ[Lapp/organicmaps/sdk/transit/JourneysView$Journey;I"
-                                                      "Lapp/organicmaps/sdk/transit/JourneysView$Walk;Z)V");
+                                                      "(IIIJ[Lapp/organicmaps/sdk/transit/JourneysView$Journey;IZ"
+                                                      "Lapp/organicmaps/sdk/transit/JourneysView$Walk;ZI)V");
   static jclass const journeyClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/JourneysView$Journey");
 
+  auto const found = view.m_untoldResult == TransitJourneys::Status::Idle ? view.m_found : view.m_untoldResult;
   jni::TScopedLocalObjectArrayRef const journeys(
       env,
       jni::ToJavaArray(env, journeyClazz, view.m_journeys, [&view](JNIEnv * env, TransitJourneys::Shown const & shown)
-  { return ToJavaJourney(env, shown.m_journey, view.m_networks); }));
+  { return ToJavaJourney(env, shown, view.m_networks); }));
   jni::TScopedLocalRef const walkOnly(
       env, view.m_walkOnly ? ToJavaWalk(env, view.m_walkOnly->m_sec, view.m_walkOnly->m_distanceM, false) : nullptr);
-  return env->NewObject(clazz, ctor, static_cast<jint>(view.m_status), static_cast<jint>(view.m_found),
-                        ToJavaTimeKind(view), static_cast<jlong>(view.m_time.m_utc), journeys.get(),
-                        static_cast<jint>(view.m_selected), walkOnly.get(), static_cast<jboolean>(view.m_hasNext));
+  return env->NewObject(clazz, ctor, static_cast<jint>(view.m_status), static_cast<jint>(found), ToJavaTimeKind(view),
+                        static_cast<jlong>(view.m_time.m_utc), journeys.get(), static_cast<jint>(view.m_selected),
+                        static_cast<jboolean>(view.m_isSelectedByUser), walkOnly.get(),
+                        static_cast<jboolean>(view.m_hasNext),
+                        static_cast<jint>(view.m_lastDay ? view.m_lastDay->ToDays() : 0));
 }
 }  // namespace
 
@@ -167,6 +175,13 @@ JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitJourneys_nativeSe
                                                                                            jboolean open)
 {
   Journeys().SetPanelOpen(open);
+}
+
+JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitJourneys_nativeFrameJourney(JNIEnv *, jclass, jint left,
+                                                                                           jint top, jint right,
+                                                                                           jint bottom)
+{
+  g_framework->NativeFramework()->GetRoutingManager().FrameJourney(m2::RectD(left, top, right, bottom));
 }
 
 JNIEXPORT void JNICALL Java_app_organicmaps_sdk_transit_TransitJourneys_nativeSetListener(JNIEnv *, jclass,

@@ -78,6 +78,8 @@ public:
     // Sorted by departure.
     std::vector<Shown> m_journeys;
     size_t m_selected = 0;
+    // Else the first one is, for want of a choice.
+    bool m_isSelectedByUser = false;
     std::optional<timetable::WalkRouter::Path> m_walkOnly;
     // Whether ShowNext() has something to start from. Not told by m_journeys, which may hold the selected one alone.
     bool m_hasNext = false;
@@ -85,6 +87,8 @@ public:
     // When m_found says so.
     std::vector<std::string> m_missingMaps;
     std::vector<std::string> m_mapsWithSuggestions;
+    // See SetUntoldResult().
+    Status m_untoldResult = Status::Idle;
     // As in TransitNetworksManager::Board, for the networks of m_journeys.
     bool m_manualRefresh = false;
     int64_t m_realtimeAtUtc = 0;
@@ -106,14 +110,20 @@ public:
   void Start(std::vector<ms::LatLon> points);
   // Forgets the time chosen by the user.
   void Stop();
-  // nullopt: leave now.
+  // nullopt: leave now. The journey that the user selected answered another question: it is forgotten.
   void SetTime(std::optional<timetable::JourneyTime> time);
-  // Later journeys than those of the last answer, or earlier ones with ArriveBy. Does nothing when it has none.
+  // Later journeys than those of the last answer, or earlier ones with ArriveBy. The selected journey stays. Does
+  // nothing when it has none.
   void ShowNext();
-  // By the user: the journey is frozen. It stays in the list, selected, until it arrives or another one is.
+  // By the user: the journey is frozen. It stays in the list, selected, until it arrives, another one is, or
+  // SetTime().
   void Select(size_t index);
   // Closed, no search starts by itself and no feed is followed. What it shows is brought up to date when it opens.
   void SetPanelOpen(bool open);
+
+  // By RoutingManager: the route without timetables that it looked for after NoTimetable failed, and no listener heard
+  // of it. NoJourney or MissingMaps, until another search finds something else.
+  void SetUntoldResult(Status result);
 
   View const & Get() const;
   // Called on the gui thread after every change of Get().
@@ -177,6 +187,7 @@ private:
   };
 
   bool IsStarted() const { return !m_points.empty(); }
+  void AskAt(std::optional<timetable::JourneyTime> time);
   // A new question of the user: the status is Searching until its answer.
   void Ask();
   // Takes the place of the search in progress.
@@ -220,6 +231,7 @@ private:
   Result m_result;
   // At the last look: those of m_answered may be older.
   JourneyNetworks m_current;
+  Status m_untoldResult = Status::Idle;
   bool m_isAsked = false;
   // The search waits for the installed timetables to be loaded.
   bool m_isWaitingForTimetables = false;

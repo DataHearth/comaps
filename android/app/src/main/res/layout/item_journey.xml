@@ -49,4 +49,13 @@
       android:importantForAccessibility="noHideDescendants"
       app:chipSpacingHorizontal="@dimen/margin_quarter"
       app:chipSpacingVertical="@dimen/margin_eighth" />
+
+  <TableLayout
+      android:id="@+id/journey_steps"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="@dimen/margin_quarter"
+      android:shrinkColumns="1"
+      android:stretchColumns="1"
+      android:visibility="gone" />
 </LinearLayout>
