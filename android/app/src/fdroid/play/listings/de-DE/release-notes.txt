@@ -1,9 +1,11 @@
-• Verbesserter Darkmode:  Text und Straßen sind besser erkennbar
-• Gefahrenzonen wurden hinzugefügt
-• Unterscheidung zwischen Option für Vegetarier und nur vegitarisch
-• Es wird nicht mehr "gerade ausgehen" beim Überqueren großer Kreuzungen gesagt
-• Vorschau für Routen hinzugefügt
-• Verbesserte Android Auto Oberflächlich und Wechsel zwischen Auto/Smartphone
-• Markennamen von POIs and Secondhand Informationen, Konzertlocation, Kantine und mehr hinzugefügt
+• Hinzufügung Indoor Karten: Shops und Räume in gemappten Gebäuden
+• Kontrast Verbesserungen im Dunkelmodus
+• Neuer Navigationspfeil und neue Routenschildfarben
+• Hinzufügung Flying-Fox, Notbremsspur und Schrottplätze
+• Favoriten verlieren nicht mehr die POI Details
+• Lag beim ziehen der Karte reduziert
+• Android Auto: halte Tastatur offen beim Suchen
+• Verbesserte OpenStreetMap Login-Sicherheit
+• OpenStreetMap Daten vom 25. Dezember und wöchentliche Updates
 
-Weitere Details unter comaps.app/latest
+Weitere details: comaps.app/latest

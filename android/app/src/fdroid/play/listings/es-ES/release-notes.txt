@@ -1,9 +1,11 @@
-• Mejora del contraste en modo oscuro: texto y carreteras más legibles
-• Inclusión de zonas peligrosas
-• Distinción entre opciones vegetarianas y solo vegetariano
-• Eliminada indicación «siga recto» al cruzar carreteras grandes
-• Modo de vista previa de la ruta (haz clic en un paso durante planificación de ruta)
-• Mejorada interfaz de Android Auto
-• Inclusión de nombres de sucursales en PDIs, info de segunda mano, locales de música...
+• Mapas de interiores en edificios compatibles
+• Mejor contraste en modo oscuro
+• Nueva flecha de navegación y colores de indicadores de carretera
+• Añadidas tirolinas, vías de escape de emergencia y desguaces
+• Los Favoritos conservan los detalles de sus PDI
+• Menor retardo al arrastrar el mapa
+• Android Auto: el teclado sigue abierto al buscar
+• Inicio de sesión en OpenStreetMap más seguro
+• Datos de OSM a 25 de diciembre, con actualizaciones semanales
 
-Más info en comaps.app/latest
+Más detalles en comaps.app/latest

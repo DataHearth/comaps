@@ -1,13 +1,16 @@
-• Réécriture du guidage CarPlay : résoud certains bugs (lags, prochain tournant annonçant la mauvaise direction ou fonctionnant uniquement avec le TTS allumé)
-• Résolution d'un ancien problème de crash dans les résultats CarPlay.
-• Support de voitures qui limitent l'affichage de listes pendant la conuite.
-• Correction de l'icône de paramètres invisible sur iOS 27 dans CarPlay
-• Correction de la position de la flèche quand la navigation démarre depuis le tableau de bord puis change à la vue principale.
-• Meilleur contraste en thème sombre : textes et routes plus lisibles
-• Ajout des zones à risque
-• Restauration végétarienne : précision de "en option" ou "uniquement"
-• Plus de message "Allez tout droit" en traversant de grandes routes
-• Séparation de la Tanzanie, du Vietnam, de la Malaisie et du Guandong (Chine) en plus petites cartes
-• Le mot-clé "?reviews" recherche parmi les endroits avec des critiques
-• Affichage du type de point d'intérêt, des magasins de deuxième main, des salles de concert, des cafeterias et plus
-• Données OpenStreetMap du 5 Novembre et mises à jour hebdomadaires
+• Ajout de la cartographie d'intérieur pour certains bâtiments
+• Amélioration du contraste en mode sombre
+• Mode sombre automatique par défaut
+• Nouvelle flèche de navigation et nouveau design des numéros de routes
+• Ajout des tyroliennes, des voies de détresse et des casses
+• Les favoris gardent les informations du point d'intérêt
+• Amélioration de la réactivité de la carte
+• Amélioration des catégories et ajout des patinoires dans la recherche
+• Édition du nom et de l'étage des entrées de métro
+• Correction de l'import des favoris avec des noms en plusieurs langues
+• Correction d'un plantage quand un guidage fait une boucle
+• Ajout de l'espéranto et d'autres langues
+• Ajout de l'icône manquante pour l'exploitant dans l'éditeur
+• Amélioration de la sécurité de la connexion
+• Données OSM du 25 décembre et mises à jour hebdomadaires
+• La compatibilité avec les versions iOS / iPadOS antérieures à 18 sera retirée prochainement

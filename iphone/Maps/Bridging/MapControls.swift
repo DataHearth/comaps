@@ -74,6 +74,26 @@ extension MapControls {
     }
     
     
+    static var indoorLevels: [Double] {
+        return indoorLevelValues().map(\.doubleValue)
+    }
+    
+    
+    static var indoorSelection: MapFloorPicker.Selection {
+        get {
+            return indoorIsOutside() ? .outside : .level(indoorActiveLevel())
+        }
+        set {
+            switch newValue {
+                case .level(let level):
+                    selectIndoorLevel(level)
+                case .outside:
+                    showIndoorOutside()
+            }
+        }
+    }
+    
+    
     /// If there are map updates
     static var hasMapUpdates: Bool {
         return MapsAppDelegate.theApp().badgeNumber() > 0
@@ -145,6 +165,10 @@ extension MapControls {
     
     /// The notification name for the height taken by the speed camera banner at the top of the map, which is the object of the notification
     @objc static let speedCameraBannerHeightNotificationName: Notification.Name = Notification.Name(rawValue: "SpeedCameraBannerHeight")
+
+
+    /// The notification name for updating indoor levels
+    @objc static let indoorLevelsNotificationName: Notification.Name = Notification.Name(rawValue: "IndoorLevels")
     
     
     
