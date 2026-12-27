@@ -3,8 +3,10 @@
 #include "map/framework.hpp"
 #include "map/routing_manager.hpp"
 #include "map/routing_mark.hpp"
+#include "map/transit/transit_display.hpp"
 #include "map/transit_journeys.hpp"
 #include "map/transit_networks_manager.hpp"
+#include "map/user_mark.hpp"
 
 #include "timetable/date.hpp"
 #include "timetable/realtime_policy.hpp"
@@ -13,6 +15,10 @@
 #include "timetable/timetable_tests_support/fake_walk_router.hpp"
 #include "timetable/timetable_tests_support/gtfs_feed.hpp"
 #include "timetable/timetable_tests_support/realtime_bytes.hpp"
+
+#include "drape_frontend/visual_params.hpp"
+
+#include "kml/type_utils.hpp"
 
 #include "routing/route.hpp"
 #include "routing/router.hpp"
@@ -35,6 +41,7 @@
 #include "base/timer.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -1217,6 +1224,26 @@ public:
   }
 };
 
+// Finds a route without any map, once |isHeld| is false.
+class HeldRouter : public EndlessRouter
+{
+public:
+  explicit HeldRouter(std::atomic<bool> const & isHeld) : m_isHeld(isHeld) {}
+  std::string GetName() const override { return "held"; }
+  routing::RouterResultCode CalculateRoute(routing::Checkpoints const & checkpoints, m2::PointD const & direction,
+                                           bool adjustToPrevRoute, routing::RouterDelegate const & delegate,
+                                           routing::Route & route) override
+  {
+    while (m_isHeld && !delegate.IsCancelled())
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    return m_router->CalculateRoute(checkpoints, direction, adjustToPrevRoute, delegate, route);
+  }
+
+private:
+  std::atomic<bool> const & m_isHeld;
+  std::unique_ptr<routing::IRouter> const m_router = std::make_unique<routing::RulerRouter>();
+};
+
 // The routing manager of a framework that has no map: the calculation without timetables always asks for the real one.
 class JourneysRoutingTest : public JourneysTest
 {
@@ -1601,6 +1628,300 @@ UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_IntermediatePoints)
   Build(kA, kC);
   WaitForAnswers(7);
   TEST(Get().m_now, ());
+}
+
+// Without a drawing engine: only the marks of the stops tell what is drawn.
+class JourneysDrawingTest : public JourneysRoutingTest
+{
+public:
+  JourneysDrawingTest()
+  {
+    df::VisualParams::Init(1.0, 1024);
+    // Line 3 goes from A to C without a transfer.
+    auto files = TwoLines();
+    files["trips.txt"] += "R3,WK,3-0805,\n";
+    files["stop_times.txt"] += "3-0805,08:05:00,08:05:00,A,1\n3-0805,08:28:00,08:28:00,C,2\n";
+    Publish(kTisseo, files);
+  }
+
+protected:
+  static size_t constexpr kTransferMarks = 3;
+  static size_t constexpr kDirectMarks = 2;
+
+  void MakeEngine()
+  {
+    std::map<std::string, m2::PointF> sizes;
+    for (auto const & [type, symbol] : kTransitSymbols)
+      sizes[symbol + "-s"] = sizes[symbol + "-m"] = {16.0f, 16.0f};
+    Routing().SetTransitSymbolSizesForTesting(std::move(sizes));
+  }
+
+  // Others when the journey is drawn again.
+  kml::MarkIdSet const & Marks()
+  {
+    RunPendingGuiTasks();
+    return m_framework->GetBookmarkManager().GetUserMarkIds(UserMark::Type::TRANSIT);
+  }
+
+  // Whether the map moved since the last call.
+  bool IsFramed() { return Routing().TakeRectToShowForTesting().has_value(); }
+
+  void SelectLine(std::string const & route)
+  {
+    auto const & journeys = Get().m_journeys;
+    for (size_t i = 0; i < journeys.size(); ++i)
+    {
+      auto const & ride = journeys[i].m_journey.m_rides.front();
+      auto const & tt = Get().m_networks.at(ride.m_network).m_timetable->m_timetable;
+      if (tt.Routes()[tt.TripsOf(ride.m_pattern)[ride.m_tripInPattern].m_route].m_shortName != route)
+        continue;
+      m_journeys->Select(i);
+      return;
+    }
+    TEST(false, ("No journey starts with line", route));
+  }
+};
+
+UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_DrawnOnlyWhenTheyChange)
+{
+  MakeEngine();
+  Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
+  Build(kA, kC);
+  TEST(!IsFramed(), ("nothing to show yet"));
+  WaitForAnswers(1);
+  auto const first = Marks();
+  TEST_EQUAL(first.size(), kTransferMarks, ());
+  TEST(IsFramed(), ());
+
+  AdvanceAndSearch(At(7, 51));
+  TEST(Marks() == first, ("no blinking"));
+
+  SelectLine("3");
+  auto const direct = Marks();
+  TEST_EQUAL(direct.size(), kDirectMarks, ());
+  SelectLine("1");
+  auto const transfer = Marks();
+  TEST_EQUAL(transfer.size(), kTransferMarks, ());
+  TEST(transfer != first, ());
+
+  // The new times are of the same line, and the old ones stay until they are known.
+  m_streets.Hold(true);
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)});
+  TEST_EQUAL(Get().m_status, Status::Searching, ());
+  TEST(Marks() == transfer, ());
+  WaitForSearch([this] { m_streets.Hold(false); });
+  TEST(Marks() == transfer, ());
+  TEST(!IsFramed(), ("the user looks at the map"));
+
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  TEST(Marks().empty(), ());
+}
+
+// The stops of a timetable are not features of the map.
+UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_StopOfAJourneyIsTapped)
+{
+  MakeEngine();
+  Install(kTisseo);
+  Build(kA, kC);
+  WaitForAnswers(1);
+
+  place_page::BuildInfo tap;
+  tap.m_mercator = mercator::FromLatLon(kB);
+  for (auto const id : Marks())
+    if (m_framework->GetBookmarkManager().GetUserMark(id)->GetPivot().EqualDxDy(tap.m_mercator, 1e-6))
+      tap.m_userMarkId = id;
+  TEST_NOT_EQUAL(tap.m_userMarkId, kml::kInvalidMarkId, ());
+  m_framework->BuildAndSetPlacePageInfo(tap);
+  auto const & info = m_framework->GetCurrentPlacePageInfo();
+  TEST_EQUAL(info.GetTitle(), "B", ());
+  TEST(AlmostEqualAbs(info.GetMercator(), tap.m_mercator, 1e-6), ());
+}
+
+UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_FramedOncePerRoute)
+{
+  MakeEngine();
+  Install(kTisseo);
+  Build(kA, kC);
+  WaitForAnswers(1);
+  auto const rect = Routing().TakeRectToShowForTesting();
+  TEST(rect, ());
+  TEST(rect->IsPointInside(mercator::FromLatLon(kA)) && rect->IsPointInside(mercator::FromLatLon(kC)), (*rect));
+
+  Routing().BuildRoute();
+  WaitForAnswers(2);
+  TEST(IsFramed(), ());
+
+  // As for a route with stops.
+  AddPoint(RouteMarkType::Intermediate, kB);
+  Routing().BuildRoute();
+  WaitForAnswers(3);
+  TEST(!Marks().empty(), ());
+  TEST(!IsFramed(), ());
+
+  // Only a walk.
+  Routing().RemoveIntermediateRoutePoints();
+  Build(kA, {43.602, 1.442});
+  WaitForAnswers(4);
+  TEST(Get().m_journeys.empty() && Get().m_walkOnly, ());
+  TEST(Marks().empty(), ());
+  TEST(IsFramed(), ());
+
+  // The first question, of long after the last day of the network, brings nothing to show.
+  m_journeys->SetTime(kAfterTheLastDay);
+  Build(kA, kC);
+  WaitForAnswers(5);
+  TEST(!IsFramed(), ());
+  WaitForSearch([this] { m_journeys->SetTime({}); });
+  TEST_EQUAL(Get().m_status, Status::Ready, ());
+  TEST(IsFramed(), ());
+
+  // Nor does this one, of after the last trip of the last day.
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  m_journeys->SetPanelOpen(true);
+  JourneyTime const kAfterTheLastTrip{Kind::DepartAt, At(14, 0) + 78 * 86400};
+  m_journeys->SetTime(kAfterTheLastTrip);
+  Build(kA, kC);
+  WaitForAnswers(7);
+  TEST_EQUAL(Get().m_status, Status::NoJourney, ());
+  TEST(!IsFramed(), ());
+  WaitForSearch([this] { m_journeys->SetTime({}); });
+  TEST_EQUAL(m_answers.size(), 7, ("a journey is the same answer as none"));
+  TEST(IsFramed(), ());
+  AdvanceAndSearch(At(7, 51));
+  TEST(!IsFramed(), ("nobody asked"));
+
+  // The question changes nothing: neither the journeys nor the session have a route.
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  m_journeys->SetPanelOpen(true);
+  Change([this] { m_manager->Remove(kTisseo); });
+  m_sessionAnswers = 0;
+  Build(kA, kC);
+  WaitForSessionAnswers(1);
+  TEST_EQUAL(Get().m_status, Status::NoTimetable, ());
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)}); });
+  TEST_EQUAL(Get().m_status, Status::NoTimetable, ());
+  Install(kTisseo);
+  WaitForStatus(Status::Ready);
+  TEST(!Marks().empty(), ());
+  TEST(!IsFramed(), ("the network came later"));
+
+  // The same when the listener does not hear of the error of the session.
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  m_journeys->SetPanelOpen(true);
+  m_journeys->SetTime(kAfterTheLastTrip);
+  m_answers.clear();
+  m_sessionAnswers = 0;
+  Build(kA, kC);
+  WaitForStatus(Status::NoJourney);
+  Change([this] { m_manager->Remove(kTisseo); });
+  WaitForSessionAnswers(1);
+  TEST_EQUAL(m_answers.size(), 1, (m_answers));
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)}); });
+  TEST_EQUAL(Get().m_status, Status::NoTimetable, ());
+  Install(kTisseo);
+  WaitForStatus(Status::Ready);
+  TEST(!IsFramed(), ("the network came later"));
+
+  // Unless the session still searches: the user has seen nothing since BuildRoute().
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  m_journeys->SetPanelOpen(true);
+  Change([this] { m_manager->Remove(kTisseo); });
+  Routing().RoutingSession().SetRouter(std::make_unique<EndlessRouter>(), nullptr);
+  Build(kA, kC);
+  WaitForStatus(Status::NoTimetable);
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)}); });
+  TEST_EQUAL(Get().m_status, Status::NoTimetable, ());
+  Install(kTisseo);
+  WaitForStatus(Status::Ready);
+  TEST(IsFramed(), ());
+
+  // Even if the user was told that there is no journey, and asks again before the session has its route.
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  std::atomic<bool> isHeld = true;
+  SCOPE_GUARD(stopRouter, [this] { Routing().CloseRouting(true /* removeRoutePoints */); });
+  Routing().RoutingSession().SetRouter(std::make_unique<HeldRouter>(isHeld), nullptr);
+  m_journeys->SetTime(kAfterTheLastTrip);
+  m_answers.clear();
+  Build(kA, kC);
+  WaitForAnswers(1);
+  TEST_EQUAL(Get().m_status, Status::NoJourney, ());
+  for (int64_t const days : {0, 1})
+  {
+    auto time = kAfterTheLastDay;
+    time.m_utc += days * 86400;
+    WaitForSearch([&] { m_journeys->SetTime(time); });
+    TEST_EQUAL(Get().m_status, Status::NoTimetable, ());
+  }
+  TEST_EQUAL(m_answers.size(), 1, (m_answers));
+  isHeld = false;
+  WaitForAnswers(2);
+  TEST(m_answers[1] == kJourneys, (m_answers));
+  TEST(Routing().IsRoutingActive(), ());
+  // The engine alone knows that the map moved to the route of the session. What it leaves: the journeys that the user
+  // asks for next do not move it again.
+  WaitForSearch([this] { m_journeys->SetTime({}); });
+  TEST_EQUAL(Get().m_status, Status::Ready, ());
+  TEST(!Marks().empty(), ());
+  TEST(!IsFramed(), ("the route of the session was framed"));
+}
+
+UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_NothingStaysOfTheOtherDrawing)
+{
+  MakeEngine();
+  Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
+  Build(kA, kC);
+  WaitForAnswers(1);
+  TEST(IsFramed(), ());
+
+  // The refresh finds no timetable any more.
+  Change([this] { m_manager->Remove(kTisseo); });
+  WaitForStatus(Status::NoTimetable);
+  TEST(Marks().empty(), ());
+  WaitForSessionAnswers(1);
+
+  Install(kTisseo);
+  WaitForAnswers(2);
+  TEST_EQUAL(Marks().size(), kTransferMarks, ());
+  TEST(!IsFramed(), ("nobody asked"));
+
+  Routing().SetRouter(routing::RouterType::Pedestrian);
+  TEST(Marks().empty(), ());
+
+  Routing().SetRouter(routing::RouterType::Transit);
+  Routing().BuildRoute();
+  WaitForAnswers(3);
+  TEST(!Marks().empty(), ());
+  RouteMarkData me;
+  me.m_pointType = RouteMarkType::Start;
+  me.m_isMyPosition = true;
+  Routing().AddRoutePoint(std::move(me));
+  Routing().BuildRoute();
+  TEST(m_answers.back() == Answer(Code::NoCurrentPosition, {}), (m_answers));
+  TEST(Marks().empty(), ());
+}
+
+UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_DrawnByEachEngine)
+{
+  Install(kTisseo);
+  Build(kA, kC);
+  WaitForAnswers(1);
+  TEST(Marks().empty(), ("no engine yet"));
+
+  MakeEngine();
+  auto const first = Marks();
+  TEST_EQUAL(first.size(), kTransferMarks, ());
+  TEST(IsFramed(), ());
+
+  MakeEngine();
+  TEST_EQUAL(Marks().size(), kTransferMarks, ());
+  TEST(Marks() != first, ());
+  TEST(!IsFramed(), ());
+
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  MakeEngine();
+  TEST(Marks().empty(), ());
 }
 
 UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_NotTriedWhenNotSet)

@@ -533,38 +533,106 @@ bool RoutingManager::AreJourneysShown() const
 void RoutingManager::OnJourneysChanged()
 {
   auto const & view = m_transitJourneys->Get();
-  if (!m_journeysRequest || view.m_status == TransitJourneys::Status::Idle ||
-      view.m_status == TransitJourneys::Status::Searching)
+  if (!m_journeysRequest || view.m_status == TransitJourneys::Status::Idle)
+    return;
+
+  auto & request = *m_journeysRequest;
+  if (view.m_status == TransitJourneys::Status::Searching)
   {
+    request.m_mustFrame |= !request.m_isFramed;
+    // The user may choose among the journeys of the previous answer, which are still offered.
+    if (request.m_result)
+      DrawJourney(BuildJourneyDrawing(view));
     return;
   }
 
   // The journeys are refreshed every minute: only another kind of answer is told.
-  auto & request = *m_journeysRequest;
   auto const result = ResultOf(view.m_status);
-  if (request.m_isAnswered && request.m_result == result)
-    return;
-  bool const hadSessionRoute = request.m_isAnswered && !request.m_result;
-  request.m_isAnswered = true;
-  request.m_result = result;
-  request.m_isRefreshed = request.m_isTold;
+  bool const isNewKind = !request.m_isAnswered || request.m_result != result;
+  if (isNewKind)
+  {
+    bool const hadSessionRoute = request.m_isAnswered && !request.m_result;
+    request.m_isAnswered = true;
+    request.m_result = result;
+    request.m_isRefreshed = request.m_isTold;
 
+    if (!result)
+    {
+      if (m_journeyDrawing)
+        RemoveRoute(true /* deactivateFollowing */);
+      request.m_isSessionSearching = true;
+      BuildSessionRoute(request.m_points, request.m_timeoutSec);
+      return;
+    }
+
+    if (hadSessionRoute)
+      RemoveSessionRoute();
+    HidePreviewSegments();
+  }
   if (!result)
   {
-    BuildSessionRoute(request.m_points, request.m_timeoutSec);
+    // The question brings nothing. What comes later, a network say, is not its answer, except the first route of the
+    // session, which the user still waits for.
+    if (!request.m_isSessionSearching)
+      request.m_mustFrame = false;
     return;
   }
 
-  if (hadSessionRoute)
-    RemoveSessionRoute();
-  HidePreviewSegments();
-  AnswerRequest(*result, storage::CountriesSet(view.m_missingMaps.begin(), view.m_missingMaps.end()));
+  auto drawing = BuildJourneyDrawing(view);
+  if (std::exchange(request.m_mustFrame, false) && !drawing.m_subroutes.empty())
+  {
+    request.m_isFramed = true;
+    // As for a route with stops, see OnBuildRouteReady().
+    if (request.m_points.size() == 2)
+      request.m_rectToShow = drawing.m_rect;
+    else
+      m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+  }
+  DrawJourney(std::move(drawing));
+  if (m_drapeEngine && request.m_rectToShow)
+    ShowRouteRect(*std::exchange(request.m_rectToShow, std::nullopt));
+
+  if (isNewKind)
+    AnswerRequest(*result, storage::CountriesSet(view.m_missingMaps.begin(), view.m_missingMaps.end()));
+}
+
+void RoutingManager::DrawJourney(JourneyDrawing drawing)
+{
+  // OnDrapeEngineReady() draws it.
+  if (m_transitSymbolSizes.empty() || m_journeyDrawing == drawing)
+    return;
+
+  RemoveRoute(false /* deactivateFollowing */);
+  float const maxWidth = GetMaxTransitSubrouteWidth(m_transitSymbolSizes);
+  for (auto const & subroute : drawing.m_subroutes)
+  {
+    auto drawn = std::make_shared<df::Subroute>(subroute);
+    drawn->m_maxPixelWidth = maxWidth;
+    auto const id = m_drapeEngine.SafeCallWithResult(&df::DrapeEngine::AddSubroute, df::SubrouteConstPtr(drawn));
+    lock_guard<mutex> lock(m_drapeSubroutesMutex);
+    m_drapeSubroutes.push_back(id);
+  }
+  // After the task of RemoveRoute() that clears the previous ones.
+  GetPlatform().RunTask(Platform::Thread::Gui, [this, marks = drawing.m_marks, maxWidth]
+  { CreateTransitMarks(marks, *m_bmManager, m_transitSymbolSizes, maxWidth); });
+  m_journeyDrawing = std::move(drawing);
+}
+
+void RoutingManager::ShowRouteRect(m2::RectD rect)
+{
+  m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+  rect.Scale(kRouteScaleMultiplier);
+  m_drapeEngine.SafeCall(&df::DrapeEngine::SetModelViewRect, rect, true /* applyRotation */, -1 /* zoom */,
+                         true /* isAnim */, true /* useVisibleViewport */);
 }
 
 void RoutingManager::AnswerRequest(RouterResultCode code, storage::CountriesSet const & absentCountries)
 {
   if (m_journeysRequest)
   {
+    m_journeysRequest->m_isSessionSearching = false;
+    if (m_transitJourneys->Get().m_status != TransitJourneys::Status::Searching)
+      m_journeysRequest->m_mustFrame = false;
     bool const isRoute = code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings;
     if (m_journeysRequest->m_isRefreshed && !isRoute)
       return;
@@ -576,6 +644,8 @@ void RoutingManager::AnswerRequest(RouterResultCode code, storage::CountriesSet 
 void RoutingManager::StopJourneys()
 {
   m_journeysRequest.reset();
+  if (m_journeyDrawing)
+    RemoveRoute(true /* deactivateFollowing */);
   if (m_transitJourneys)
     m_transitJourneys->Stop();
 }
@@ -587,17 +657,18 @@ void RoutingManager::OnBuildRouteReady(Route const & route, RouterResultCode cod
   HidePreviewSegments();
 
   auto const hasWarnings = InsertRoute(route);
-  m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
 
   // Validate route (in case of bicycle routing it can be invalid).
   ASSERT(route.IsValid(), ());
-  // Do not show the full route if one or more stops were added, for easier multi-stop trip planning.
-  if (route.IsValid() && route.GetSubrouteCount() < 2 && m_currentRouterType != routing::RouterType::Ruler)
+  if (!m_journeysRequest || m_journeysRequest->m_mustFrame)
   {
-    m2::RectD routeRect = route.GetPoly().GetLimitRect();
-    routeRect.Scale(kRouteScaleMultiplier);
-    m_drapeEngine.SafeCall(&df::DrapeEngine::SetModelViewRect, routeRect, true /* applyRotation */, -1 /* zoom */,
-                           true /* isAnim */, true /* useVisibleViewport */);
+    // Do not show the full route if one or more stops were added, for easier multi-stop trip planning.
+    if (route.IsValid() && route.GetSubrouteCount() < 2 && m_currentRouterType != routing::RouterType::Ruler)
+      ShowRouteRect(route.GetPoly().GetLimitRect());
+    else
+      m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+    if (m_journeysRequest)
+      m_journeysRequest->m_isFramed = true;
   }
 
   AnswerRequest(hasWarnings ? RouterResultCode::HasWarnings : code, storage::CountriesSet());
@@ -777,6 +848,7 @@ void RoutingManager::RemoveRoute(bool deactivateFollowing)
     m_drapeSubroutes.clear();
     m_transitRouteInfo = TransitRouteInfo();
   }
+  m_journeyDrawing.reset();
 }
 
 void RoutingManager::CollectFeaturesAlongRoute(vector<RouteSegment> const & segments, m2::PointD const & startPt,
@@ -1549,18 +1621,28 @@ void RoutingManager::SetDrapeEngine(ref_ptr<df::DrapeEngine> engine, bool is3dAl
   {
     GetPlatform().RunTask(Platform::Thread::Gui, [this, is3dAllowed, sizes = std::move(sizes)]() mutable
     {
-      m_transitSymbolSizes = std::move(sizes);
+      OnDrapeEngineReady(std::move(sizes));
 
-      // In case of the engine reinitialization recover route.
-      if (IsRoutingActive())
-      {
-        m_routingSession.RouteCall([this](Route const & route) { InsertRoute(route); });
-
-        if (is3dAllowed && m_routingSession.IsFollowing())
-          m_drapeEngine.SafeCall(&df::DrapeEngine::EnablePerspective);
-      }
+      if (is3dAllowed && IsRoutingActive() && m_routingSession.IsFollowing())
+        m_drapeEngine.SafeCall(&df::DrapeEngine::EnablePerspective);
     });
   });
+}
+
+void RoutingManager::OnDrapeEngineReady(map<string, m2::PointF> transitSymbolSizes)
+{
+  m_transitSymbolSizes = std::move(transitSymbolSizes);
+
+  // In case of the engine reinitialization recover route.
+  if (IsRoutingActive())
+  {
+    m_routingSession.RouteCall([this](Route const & route) { InsertRoute(route); });
+  }
+  else if (AreJourneysShown())
+  {
+    m_journeyDrawing.reset();
+    OnJourneysChanged();
+  }
 }
 
 bool RoutingManager::HasRouteAltitude() const

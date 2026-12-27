@@ -2,6 +2,7 @@
 
 #include "map/extrapolation/extrapolator.hpp"
 #include "map/routing_mark.hpp"
+#include "map/transit/journey_display.hpp"
 #include "map/transit/transit_display.hpp"
 
 #include "routing/route.hpp"
@@ -40,6 +41,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class StringsBundle;
@@ -252,6 +254,16 @@ public:
   }
 
   Callbacks & GetCallbacksForTests() { return m_callbacks; }
+  // As SetDrapeEngine() does once the engine has answered.
+  void SetTransitSymbolSizesForTesting(std::map<std::string, m2::PointF> sizes)
+  {
+    OnDrapeEngineReady(std::move(sizes));
+  }
+  // What the map should have been moved to, but for want of an engine.
+  std::optional<m2::RectD> TakeRectToShowForTesting()
+  {
+    return m_journeysRequest ? std::exchange(m_journeysRequest->m_rectToShow, std::nullopt) : std::nullopt;
+  }
   /// \brief Adds to @param notifications strings - notifications, which are ready to be
   /// pronounced to end user right now.
   /// Adds notifications about turns and speed camera on the road.
@@ -382,6 +394,11 @@ private:
   // The answer to a BuildRoute(). The user did not ask for a refresh: it may bring a route, but tells no error.
   void AnswerRequest(routing::RouterResultCode code, storage::CountriesSet const & absentCountries);
   void StopJourneys();
+  // Replaces what is drawn, unless it is the same.
+  void DrawJourney(JourneyDrawing drawing);
+  void ShowRouteRect(m2::RectD rect);
+  // Of a new engine, that has drawn nothing yet.
+  void OnDrapeEngineReady(std::map<std::string, m2::PointF> transitSymbolSizes);
 
   /// \returns true if the route has warnings.
   bool InsertRoute(routing::Route const & route);
@@ -486,9 +503,18 @@ private:
     bool m_isTold = false;
     // The last result comes from a refresh, after the listener was told of another one.
     bool m_isRefreshed = false;
+    // Since |m_result| became nullopt, and until the session has an answer, told or not.
+    bool m_isSessionSearching = false;
+    // The next answer moves the map: the user asked for it, and has not seen any since BuildRoute().
+    bool m_mustFrame = true;
+    bool m_isFramed = false;
+    // As soon as there is an engine.
+    std::optional<m2::RectD> m_rectToShow;
   };
   TransitJourneys * m_transitJourneys = nullptr;
   std::optional<JourneysRequest> m_journeysRequest;
+  // Set while the subroutes and the transit marks are those of a journey.
+  std::optional<JourneyDrawing> m_journeyDrawing;
 
   DECLARE_THREAD_CHECKER(m_threadChecker);
 };

@@ -966,7 +966,17 @@ void Framework::FillSpeedCameraMarkInfo(SpeedCameraMark const & speedCameraMark,
 
 void Framework::FillTransitMarkInfo(TransitMark const & transitMark, place_page::Info & info) const
 {
-  FillFeatureInfo(transitMark.GetFeatureID(), info);
+  if (transitMark.GetFeatureID().IsValid())
+  {
+    FillFeatureInfo(transitMark.GetFeatureID(), info);
+  }
+  else
+  {
+    // A stop of a timetable. A feature of the map found there, as a building, would hide its name.
+    auto const titles = transitMark.GetTitleDecl();
+    FillNotMatchedPlaceInfo(info, transitMark.GetPivot(),
+                            titles->empty() ? std::string() : titles->front().m_primaryText);
+  }
   /// @todo Add useful info in PP for TransitMark (public transport).
 }
 

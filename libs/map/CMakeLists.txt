@@ -65,6 +65,8 @@ set(SRC
   track_mark.hpp
   traffic_manager.cpp
   traffic_manager.hpp
+  transit/journey_display.cpp
+  transit/journey_display.hpp
   transit/transit_display.cpp
   transit/transit_display.hpp
   transit/transit_reader.cpp

@@ -46,8 +46,6 @@ map<TransitType, string> const kTransitSymbols = {{TransitType::Subway, "transit
 
 namespace
 {
-float constexpr kStopMarkerScale = 2.2f;
-float constexpr kTransferMarkerScale = 4.0f;
 float constexpr kGateBgScale = 1.2f;
 
 int constexpr kSmallIconZoom = 1;
@@ -114,6 +112,19 @@ vector<m2::PointF> GetTransitMarkerSizes(float markerScale, float maxRouteWidth)
   return markerSizes;
 }
 }  // namespace
+
+float GetMaxTransitSubrouteWidth(map<string, m2::PointF> const & symbolSizes)
+{
+  float maxSymbolSize = -1.0f;
+  for (auto const & symbolSize : symbolSizes)
+  {
+    if (maxSymbolSize < symbolSize.second.x)
+      maxSymbolSize = symbolSize.second.x;
+    if (maxSymbolSize < symbolSize.second.y)
+      maxSymbolSize = symbolSize.second.y;
+  }
+  return maxSymbolSize * kGateBgScale / kStopMarkerScale;
+}
 
 TransitStepInfo::TransitStepInfo(TransitType type, double distance, int time, string const & number, uint32_t color,
                                  int intermediateIndex)
@@ -240,15 +251,7 @@ TransitRouteDisplay::TransitRouteDisplay(TransitReadManager & transitReadManager
   , m_bmManager(bmManager)
   , m_symbolSizes(transitSymbolSizes)
 {
-  float maxSymbolSize = -1.0f;
-  for (auto const & symbolSize : m_symbolSizes)
-  {
-    if (maxSymbolSize < symbolSize.second.x)
-      maxSymbolSize = symbolSize.second.x;
-    if (maxSymbolSize < symbolSize.second.y)
-      maxSymbolSize = symbolSize.second.y;
-  }
-  m_maxSubrouteWidth = maxSymbolSize * kGateBgScale / kStopMarkerScale;
+  m_maxSubrouteWidth = GetMaxTransitSubrouteWidth(m_symbolSizes);
 }
 
 TransitRouteInfo const & TransitRouteDisplay::GetRouteInfo()
@@ -778,24 +781,33 @@ void TransitRouteDisplay::CollectTransitDisplayInfo(vector<routing::RouteSegment
   }
 }
 
-TransitMark * TransitRouteDisplay::CreateMark(m2::PointD const & pt, FeatureID const & fid)
+void TransitRouteDisplay::CreateTransitMarks()
 {
-  uint32_t const nextIndex = static_cast<uint32_t>(m_bmManager->GetUserMarkIds(UserMark::Type::TRANSIT).size());
+  ::CreateTransitMarks(m_transitMarks, *m_bmManager, m_symbolSizes, m_maxSubrouteWidth);
+}
 
-  auto editSession = m_bmManager->GetEditSession();
+namespace
+{
+TransitMark * CreateMark(BookmarkManager & bmManager, m2::PointD const & pt, FeatureID const & fid)
+{
+  uint32_t const nextIndex = static_cast<uint32_t>(bmManager.GetUserMarkIds(UserMark::Type::TRANSIT).size());
+
+  auto editSession = bmManager.GetEditSession();
   auto * transitMark = editSession.CreateUserMark<TransitMark>(pt);
   transitMark->SetFeatureId(fid);
   transitMark->SetIndex(nextIndex);
   return transitMark;
 }
+}  // namespace
 
-void TransitRouteDisplay::CreateTransitMarks()
+void CreateTransitMarks(vector<TransitMarkInfo> const & marks, BookmarkManager & bmManager,
+                        map<string, m2::PointF> const & symbolSizes, float maxSubrouteWidth)
 {
-  if (m_transitMarks.empty())
+  if (marks.empty())
     return;
 
-  vector<m2::PointF> const transferMarkerSizes = GetTransitMarkerSizes(kTransferMarkerScale, m_maxSubrouteWidth);
-  vector<m2::PointF> const stopMarkerSizes = GetTransitMarkerSizes(kStopMarkerScale, m_maxSubrouteWidth);
+  vector<m2::PointF> const transferMarkerSizes = GetTransitMarkerSizes(kTransferMarkerScale, maxSubrouteWidth);
+  vector<m2::PointF> const stopMarkerSizes = GetTransitMarkerSizes(kStopMarkerScale, maxSubrouteWidth);
 
   vector<m2::PointF> transferArrowOffsets;
   transferArrowOffsets.reserve(transferMarkerSizes.size());
@@ -804,10 +816,10 @@ void TransitRouteDisplay::CreateTransitMarks()
 
   auto const vs = static_cast<float>(df::VisualParams::Instance().GetVisualScale());
 
-  auto editSession = m_bmManager->GetEditSession();
-  for (auto const & mark : m_transitMarks)
+  auto editSession = bmManager.GetEditSession();
+  for (auto const & mark : marks)
   {
-    auto transitMark = CreateMark(mark.m_point, mark.m_featureId);
+    auto transitMark = CreateMark(bmManager, mark.m_point, mark.m_featureId);
 
     dp::TitleDecl titleDecl;
     if (mark.m_type == TransitMarkInfo::Type::Gate)
@@ -835,7 +847,7 @@ void TransitRouteDisplay::CreateTransitMarks()
     {
       if (mark.m_titles.size() > 1)
       {
-        auto titleTransitMark = CreateMark(mark.m_point, mark.m_featureId);
+        auto titleTransitMark = CreateMark(bmManager, mark.m_point, mark.m_featureId);
 
         TransitMark::GetDefaultTransitTitle(titleDecl);
         titleDecl.m_primaryText = mark.m_titles.front().m_text;
@@ -880,13 +892,15 @@ void TransitRouteDisplay::CreateTransitMarks()
       {
         TransitMark::GetDefaultTransitTitle(titleDecl);
         titleDecl.m_primaryText = mark.m_titles.front().m_text;
-        titleDecl.m_primaryTextFont.m_color = df::GetColorConstant(mark.m_titles.front().m_color);
+        if (!mark.m_titles.front().m_color.empty())
+          titleDecl.m_primaryTextFont.m_color = df::GetColorConstant(mark.m_titles.front().m_color);
         titleDecl.m_primaryOffset.y = kStopTitleOffset;
         titleDecl.m_anchor = dp::Anchor::Top;
         titleDecl.m_primaryOptional = true;
         transitMark->AddTitle(titleDecl);
       }
-      if (mark.m_type == TransitMarkInfo::Type::KeyStop)
+      bool const isKeyStop = mark.m_type == TransitMarkInfo::Type::KeyStop;
+      if (isKeyStop && !mark.m_symbolName.empty())
       {
         df::UserPointMark::SymbolNameZoomInfo symbolNames;
         symbolNames[kSmallIconZoom] = mark.m_symbolName + "-s";
@@ -897,11 +911,11 @@ void TransitRouteDisplay::CreateTransitMarks()
         df::ColoredSymbolViewParams params;
         params.m_color = df::GetColorConstant(mark.m_color);
 
-        auto sz = m_symbolSizes.at(symbolNames[kSmallIconZoom]);
+        auto sz = symbolSizes.at(symbolNames[kSmallIconZoom]);
         params.m_radiusInPixels = max(sz.x, sz.y) * kGateBgScale * 0.5f;
         coloredSymbol.m_zoomInfo[kSmallIconZoom] = params;
 
-        sz = m_symbolSizes.at(symbolNames[kMediumIconZoom]);
+        sz = symbolSizes.at(symbolNames[kMediumIconZoom]);
         params.m_radiusInPixels = max(sz.x, sz.y) * kGateBgScale * 0.5f;
         coloredSymbol.m_zoomInfo[kMediumIconZoom] = params;
 
@@ -910,11 +924,12 @@ void TransitRouteDisplay::CreateTransitMarks()
       }
       else
       {
+        auto const & markerSizes = isKeyStop ? transferMarkerSizes : stopMarkerSizes;
         df::UserPointMark::ColoredSymbolZoomInfo coloredSymbol;
-        for (size_t sizeIndex = 0; sizeIndex < stopMarkerSizes.size(); ++sizeIndex)
+        for (size_t sizeIndex = 0; sizeIndex < markerSizes.size(); ++sizeIndex)
         {
           auto const zoomLevel = sizeIndex + 1;
-          auto const & sz = stopMarkerSizes[sizeIndex];
+          auto const & sz = markerSizes[sizeIndex];
           df::ColoredSymbolViewParams params;
           params.m_radiusInPixels = max(sz.x, sz.y) * 0.5f;
           params.m_color = dp::Color::Transparent();
@@ -924,10 +939,17 @@ void TransitRouteDisplay::CreateTransitMarks()
             coloredSymbol.m_zoomInfo.insert(make_pair(zoomLevel, params));
           }
         }
-        transitMark->SetSymbolSizes(stopMarkerSizes);
+        transitMark->SetSymbolSizes(markerSizes);
         transitMark->SetColoredSymbols(coloredSymbol);
-        transitMark->SetPriority(UserMark::Priority::TransitStop);
-        transitMark->SetMinTitleZoom(kMinStopTitleZoom);
+        if (isKeyStop)
+        {
+          transitMark->SetPriority(UserMark::Priority::TransitKeyStop);
+        }
+        else
+        {
+          transitMark->SetPriority(UserMark::Priority::TransitStop);
+          transitMark->SetMinTitleZoom(kMinStopTitleZoom);
+        }
       }
     }
   }

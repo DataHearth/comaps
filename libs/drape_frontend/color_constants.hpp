@@ -2,6 +2,7 @@
 
 #include "drape/color.hpp"
 
+#include <cstdint>
 #include <map>
 #include <string>
 
@@ -19,4 +20,6 @@ void LoadTransitColors();
 
 ColorConstant GetTransitColorName(ColorConstant const & localName);
 ColorConstant GetTransitTextColorName(ColorConstant const & localName);
+// For a color that no style names, the same by day and by night. The bits above the 24 lower ones are ignored.
+ColorConstant GetRgbColorName(uint32_t rgb);
 }  //  namespace df

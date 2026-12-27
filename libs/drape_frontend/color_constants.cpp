@@ -16,11 +16,14 @@
 
 #include "cppjansson/cppjansson.hpp"
 
+#include <array>
+#include <cstdio>
 #include <fstream>
 
 namespace
 {
 std::string const kTransitColorFileName = "transit_colors.txt";
+std::string const kRgbColorPrefix = "rgb_";
 
 class TransitColorsHolder
 {
@@ -118,6 +121,13 @@ ColorConstant GetTransitTextColorName(ColorConstant const & localName)
   return kTransitColorPrefix + kTransitTextPrefix + localName;
 }
 
+ColorConstant GetRgbColorName(uint32_t rgb)
+{
+  std::array<char, 7> digits;
+  std::snprintf(digits.data(), digits.size(), "%06x", static_cast<unsigned int>(rgb & 0xFFFFFF));
+  return kRgbColorPrefix + digits.data();
+}
+
 bool IsTransitColor(ColorConstant const & constant)
 {
   return constant.starts_with(kTransitColorPrefix);
@@ -127,6 +137,13 @@ dp::Color GetColorConstant(ColorConstant const & constant)
 {
   if (IsTransitColor(constant))
     return TransitColors().GetColor(constant);
+  if (constant.starts_with(kRgbColorPrefix))
+  {
+    unsigned int rgb = 0;
+    if (!strings::to_uint(constant.substr(kRgbColorPrefix.size()), rgb, 16))
+      LOG(LWARNING, ("Wrong color:", constant));
+    return dp::Color(rgb, 0xFF);
+  }
   uint32_t const color = drule::rules().GetColor(constant);
   return ToDrapeColor(color);
 }
