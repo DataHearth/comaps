@@ -12,7 +12,6 @@
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -95,11 +94,14 @@ public:
 
   // Several trips have this id (GTFS frequencies.txt).
   bool IsSharedTripId(std::string_view tripId) const { return m_sharedTripIds.contains(tripId); }
+  bool IsRouteId(std::string_view id) const { return m_routeIds.contains(id); }
   // Whether |ref| is the id of the object or, when it is the id of no other, has its technical id. A technical id that
-  // two stops, two stations or two lines have, such as the name of a network at the end of every id, names none of
-  // them. A stop and a station may have the same.
+  // two stops, two stations, two lines or two trips have, such as the name of a network at the end of every id, names
+  // none of them. A stop and a station may have the same.
   bool NamesStop(std::string_view ref, StopIdx stop) const;
   bool NamesRoute(std::string_view ref, RouteIdx route) const;
+  // |id| is that of a trip, or a name that the feed gives to the journey matched to it.
+  bool NamesTrip(std::string_view ref, std::string_view id) const;
 
 private:
   void ReadStops();
@@ -107,7 +109,9 @@ private:
   void ReadTrips();
 
   Timetable const & m_tt;
-  std::set<std::string, std::less<>> m_sharedTripIds;
+  // Of the trips, only what two of them have: a timetable may have several hundred thousand.
+  std::unordered_set<std::string_view> m_sharedTripIds, m_sharedTripTechnicalIds;
+  std::unordered_set<std::string_view> m_routeIds;
   // By index: another object of the same kind has the same technical id.
   std::vector<bool> m_isStopShared, m_isRouteShared;
   // Ids of the stops and stations that have the same technical id as one of the other kind.
@@ -151,6 +155,8 @@ private:
                            RtTripUpdate const & update) const;
   RtTripUpdate const * MatchById(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern) const;
   RtTripUpdate const * MatchByCalls(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern) const;
+  // Whether |ref|, from an alert, names the |journey| matched to a trip.
+  bool NamesJourney(std::string_view ref, RtTripUpdate const & journey) const;
   bool Holds(RtSelector const & selector, std::vector<StopIdx> const & stops, std::vector<RouteIdx> const & routes,
              std::vector<BoardTrip> const & shown) const;
   std::vector<RtPassage> Passages(Date serviceDate, Trip const & trip, std::span<PatternStop const> pattern,

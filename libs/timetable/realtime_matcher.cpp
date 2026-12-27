@@ -17,6 +17,20 @@ namespace
 int64_t constexpr kMinuteSec = 60;
 int64_t constexpr kMaxDelaySec = 24 * 60 * 60;
 
+// The objects of a timetable with the same technical id. One id may be given several times.
+struct Namesakes
+{
+  void Add(std::string_view id)
+  {
+    m_isShared = m_isShared || (m_firstId && *m_firstId != id);
+    if (!m_firstId)
+      m_firstId = id;
+  }
+
+  std::optional<std::string_view> m_firstId;
+  bool m_isShared = false;
+};
+
 // The stops of |update| in the order of the trip. A feed may give them in any order, but then it numbers them all.
 std::vector<RtStopUpdate const *> StopsInOrder(RtTripUpdate const & update)
 {
@@ -181,10 +195,17 @@ RtTripUpdate const * PickJourney(Timetable const & tt, TimetableIds const & ids,
   for (auto const & call : calls)
     if (std::ranges::find(journeys, call.m_trip) == journeys.end())
       journeys.push_back(call.m_trip);
-  if (journeys.size() == 1)
-    return journeys.front();
 
   Route const & route = tt.Routes()[trip.m_route];
+  auto const isOfAnotherLine = [&](RtTripUpdate const * journey)
+  {
+    std::string const & id = journey->m_routeId;
+    return !id.empty() && id != route.m_id && ids.IsRouteId(id);
+  };
+  if (journeys.size() == 1)
+    return isOfAnotherLine(journeys.front()) ? nullptr : journeys.front();
+
+  std::erase_if(journeys, isOfAnotherLine);
   std::vector<RtTripUpdate const *> ofLine;
   std::ranges::copy_if(journeys, std::back_inserter(ofLine), [&](RtTripUpdate const * journey)
   { return SameText(journey->m_lineName, route.m_shortName) || ids.NamesRoute(journey->m_routeId, trip.m_route); });
@@ -247,11 +268,6 @@ BoardAlert::Scope ScopeOf(RtSelector const & selector)
   if (!selector.m_routeId.empty() || selector.m_routeType >= 0 || !selector.m_tripRefs.empty())
     return BoardAlert::Scope::Line;
   return BoardAlert::Scope::Network;
-}
-
-bool SameNonEmptyRef(std::string_view a, std::string_view b)
-{
-  return !a.empty() && !b.empty() && SameRef(a, b);
 }
 
 // Routes of |modes| with a trip that calls at one of |stops|.
@@ -347,53 +363,52 @@ void TimetableIds::ReadStops()
     if (auto const parent = m_tt.StopParent(stop); parent != kInvalidIdx)
       isStation[parent] = true;
 
-  // The first stop and the first station with each technical id.
-  std::unordered_map<std::string_view, std::array<StopIdx, 2>> firsts;
-  firsts.reserve(count);
-  m_isStopShared.assign(count, false);
+  // The stops and the stations with each technical id.
+  std::unordered_map<std::string_view, std::array<Namesakes, 2>> namesakes;
+  namesakes.reserve(count);
   for (StopIdx stop = 0; stop < count; ++stop)
   {
     auto const id = m_tt.StopId(stop);
-    StopIdx & first =
-        firsts.try_emplace(TechnicalId(id), std::array{kInvalidIdx, kInvalidIdx}).first->second[isStation[stop]];
-    if (first == kInvalidIdx)
-      first = stop;
-    else if (m_tt.StopId(first) != id)
-      m_isStopShared[first] = m_isStopShared[stop] = true;
+    namesakes[TechnicalId(id)][isStation[stop]].Add(id);
   }
 
+  m_isStopShared.reserve(count);
   for (StopIdx stop = 0; stop < count; ++stop)
   {
     auto const id = m_tt.StopId(stop);
-    if (firsts.at(TechnicalId(id))[!isStation[stop]] != kInvalidIdx)
+    auto const & kinds = namesakes.at(TechnicalId(id));
+    m_isStopShared.push_back(kinds[isStation[stop]].m_isShared);
+    if (kinds[!isStation[stop]].m_firstId)
       m_stopAndStationIds.insert(id);
   }
 }
 
 void TimetableIds::ReadRoutes()
 {
-  auto const & routes = m_tt.Routes();
-  std::unordered_map<std::string_view, RouteIdx> firsts;
-  m_isRouteShared.assign(routes.size(), false);
-  for (RouteIdx route = 0; route < routes.size(); ++route)
+  std::unordered_map<std::string_view, Namesakes> namesakes;
+  for (Route const & route : m_tt.Routes())
   {
-    auto const first = firsts.try_emplace(TechnicalId(routes[route].m_id), route).first->second;
-    if (routes[first].m_id != routes[route].m_id)
-      m_isRouteShared[first] = m_isRouteShared[route] = true;
+    m_routeIds.insert(route.m_id);
+    namesakes[TechnicalId(route.m_id)].Add(route.m_id);
   }
+  for (Route const & route : m_tt.Routes())
+    m_isRouteShared.push_back(namesakes.at(TechnicalId(route.m_id)).m_isShared);
 }
 
 void TimetableIds::ReadTrips()
 {
-  std::set<std::string_view> seen;
+  std::vector<std::pair<std::string_view, std::string_view>> ids;
   for (PatternIdx pattern = 0; pattern < m_tt.PatternCount(); ++pattern)
-  {
     for (Trip const & trip : m_tt.TripsOf(pattern))
-    {
-      auto const id = m_tt.TripId(trip);
-      if (!seen.insert(id).second)
-        m_sharedTripIds.emplace(id);
-    }
+      ids.emplace_back(TechnicalId(m_tt.TripId(trip)), m_tt.TripId(trip));
+  std::ranges::sort(ids);
+  for (size_t i = 1; i < ids.size(); ++i)
+  {
+    auto const & [technical, id] = ids[i];
+    if (id == ids[i - 1].second)
+      m_sharedTripIds.insert(id);
+    else if (technical == ids[i - 1].first)
+      m_sharedTripTechnicalIds.insert(technical);
   }
 }
 
@@ -407,6 +422,11 @@ bool TimetableIds::NamesRoute(std::string_view ref, RouteIdx route) const
 {
   auto const & id = m_tt.Routes()[route].m_id;
   return ref == id || (!m_isRouteShared[route] && SameRef(ref, id));
+}
+
+bool TimetableIds::NamesTrip(std::string_view ref, std::string_view id) const
+{
+  return ref == id || (SameRef(ref, id) && !m_sharedTripTechnicalIds.contains(TechnicalId(ref)));
 }
 
 NetworkRealtime::NetworkRealtime(Timetable const & tt, TimetableIds const & ids,
@@ -489,6 +509,17 @@ std::vector<BoardAlert> NetworkRealtime::AlertsFor(std::vector<StopIdx> const & 
   return alerts;
 }
 
+bool NetworkRealtime::NamesJourney(std::string_view ref, RtTripUpdate const & journey) const
+{
+  // Two journeys of the feed may share an ending too.
+  if (m_ids.NamesTrip(ref, journey.m_tripId) && std::ranges::any_of(m_feeds, [&](auto const & feed)
+  { return std::ranges::contains(feed->TripsById(ref), &journey); }))
+  {
+    return true;
+  }
+  return std::ranges::any_of(journey.m_refs, [&](std::string const & other) { return m_ids.NamesTrip(ref, other); });
+}
+
 bool NetworkRealtime::Holds(RtSelector const & selector, std::vector<StopIdx> const & stops,
                             std::vector<RouteIdx> const & routes, std::vector<BoardTrip> const & shown) const
 {
@@ -520,14 +551,7 @@ bool NetworkRealtime::Holds(RtSelector const & selector, std::vector<StopIdx> co
       auto const id = m_tt.TripId(m_tt.TripsOf(trip.m_pattern)[trip.m_tripInPattern]);
       RtTripUpdate const * matched = MatchedTrip(trip.m_serviceDate, trip.m_pattern, trip.m_tripInPattern);
       return std::ranges::any_of(selector.m_tripRefs, [&](std::string const & ref)
-      {
-        if (SameNonEmptyRef(ref, id))
-          return true;
-        if (!matched)
-          return false;
-        return SameNonEmptyRef(ref, matched->m_tripId) ||
-               std::ranges::any_of(matched->m_refs, [&](std::string const & r) { return SameNonEmptyRef(ref, r); });
-      });
+      { return !ref.empty() && (m_ids.NamesTrip(ref, id) || (matched && NamesJourney(ref, *matched))); });
     });
     if (!isShown)
       return false;
@@ -611,6 +635,8 @@ RtTripUpdate const * NetworkRealtime::MatchById(Date serviceDate, Trip const & t
   {
     for (RtTripUpdate const * update : feed->TripsById(id))
     {
+      if (!m_ids.NamesTrip(update->m_tripId, id))
+        continue;
       if (update->m_startDate && *update->m_startDate != serviceDate)
         continue;
       if (isShared && update->m_startSec != trip.m_startSec)

@@ -962,6 +962,56 @@ UNIT_TEST(Matcher_SiriTieBrokenByLineThenDestination)
   }
 }
 
+// Two lines of the timetable have the same name.
+UNIT_TEST(Matcher_SiriLineIdBeforeItsName)
+{
+  auto b = EmptyNetwork();
+  RouteIdx const other = b.AddRoute({"R14b", "14", "Another line 14"});
+  // Of a careless archive: the journeys that name no line are not of this one.
+  b.AddRoute({"", "9", "Line without id"});
+  AddTrip(b, "T14", kT1Start, {kA, kB});
+  AddTrip(b, "T14b", kT1Start, {kA, kB}, other);
+  auto const tt = b.Build();
+
+  auto u1 = Update("u1", {Call("A", T1At(kA), 60), Call("B", T1At(kB), 60)});
+  auto u2 = Update("u2", {Call("A", T1At(kA), 120), Call("B", T1At(kB), 120)});
+  u1.m_lineName = u2.m_lineName = "14";
+  u1.m_destination = u2.m_destination = "Marengo";
+  {
+    Matcher const m(tt, {u1, u2});
+    TEST_EQUAL(m.At("T14", kA), "unknown", ());
+  }
+  u1.m_routeId = "R14";
+  u2.m_routeId = "R14b";
+  {
+    Matcher const m(tt, {u1, u2});
+    TEST_EQUAL(m.At("T14", kA), "+60", ());
+    TEST_EQUAL(m.At("T14b", kA), "+120", ());
+  }
+  // The journey of the other line is the only one in the feed.
+  {
+    Matcher const m(tt, {u2});
+    TEST_EQUAL(m.At("T14", kA), "unknown", ());
+    TEST_EQUAL(m.At("T14b", kA), "+120", ());
+  }
+  // The destination does not bring it back either: it only tells apart what is left.
+  {
+    auto u3 = Update("u3", {Call("A", T1At(kA), 180), Call("B", T1At(kB), 180)});
+    u3.m_destination = "Marengo";
+    Matcher const m(tt, {u2, u3});
+    TEST_EQUAL(m.At("T14", kA), "+180", ());
+    TEST_EQUAL(m.At("T14b", kA), "+120", ());
+  }
+  // An id that no line of the timetable has leaves the name to decide.
+  u1.m_routeId = "x:Line:9:LOC";
+  u2.m_lineName = "22";
+  {
+    Matcher const m(tt, {u1, u2});
+    TEST_EQUAL(m.At("T14", kA), "+60", ());
+    TEST_EQUAL(m.At("T14b", kA), "unknown", ());
+  }
+}
+
 UNIT_TEST(Matcher_SiriCancelledCall)
 {
   auto const tt = Network();
@@ -1083,6 +1133,112 @@ UNIT_TEST(Matcher_LinesWithTheSameEnding)
     TEST_EQUAL(m.At("T1", kA), "+60", ());
     TEST_EQUAL(m.At("T2", kA), "unknown", ());
   }
+}
+
+// The copies may come in any order among the ids.
+UNIT_TEST(Matcher_SameEndingAsAnIdGivenTwice)
+{
+  std::string const twice = "NET1:5", once = "NET2:5";
+  for (auto const & ids :
+       {std::vector{twice, twice, once}, std::vector{twice, once, twice}, std::vector{once, twice, twice}})
+  {
+    auto b = NetworkOfStops(ids);
+    AddTrip(b, "T1", kT1Start, {0, 1, 2});
+    auto const tt = b.Build();
+    for (StopIdx stop : {0, 1, 2})
+    {
+      TEST(!TimetableIds(tt).NamesStop("5", stop), (ids, stop));
+      TEST_EQUAL(TimetableIds(tt).NamesStop(twice, stop), ids[stop] == twice, (ids, stop));
+    }
+
+    auto lines = EmptyNetwork();
+    std::vector<RouteIdx> routes;
+    for (auto const & id : ids)
+      routes.push_back(lines.AddRoute({id, "", ""}));
+    AddTrip(lines, "T1", kT1Start, {kA, kB});
+    auto const ttOfLines = lines.Build();
+    for (size_t i = 0; i < ids.size(); ++i)
+    {
+      TEST(!TimetableIds(ttOfLines).NamesRoute("5", routes[i]), (ids, i));
+      TEST_EQUAL(TimetableIds(ttOfLines).NamesRoute(twice, routes[i]), ids[i] == twice, (ids, i));
+    }
+  }
+}
+
+// As in the timetable of Atoumod, where each network numbers its own trips.
+std::string const kTrip997 = "ATOUMOD005:ServiceJourney:997:LOC", kOther997 = "ATOUMOD042:ServiceJourney:997:LOC";
+
+Timetable TripsWithTheSameEnding()
+{
+  auto b = EmptyNetwork();
+  AddTrip(b, kTrip997, kT1Start, {kA, kB, kC, kD});
+  AddTrip(b, kOther997, kT2Start, {kA, kB, kC, kD});
+  AddTrip(b, "ATOUMOD042:ServiceJourney:998:LOC", kT2Start + 600, {kA, kB, kC, kD});
+  return b.Build();
+}
+
+UNIT_TEST(Matcher_TripsWithTheSameEnding)
+{
+  auto const tt = TripsWithTheSameEnding();
+  auto const update = [](std::string const & id, auto && change)
+  {
+    auto u = Update(id, {});
+    change(u);
+    return u;
+  };
+  auto const cancel = [](RtTripUpdate & u) { u.m_cancelled = true; };
+  auto const remove = [](RtTripUpdate & u) { u.m_deleted = true; };
+  auto const delay = [](RtTripUpdate & u) { u.m_delaySec = 300; };
+  auto const delayAtB = [](RtTripUpdate & u) { u.m_stops = {Delay("B", 120)}; };
+
+  for (auto const & [named, other] : {std::pair(kTrip997, kOther997), std::pair(kOther997, kTrip997)})
+  {
+    Matcher const cancelled(tt, {update(named, cancel)}), deleted(tt, {update(named, remove)}),
+        late(tt, {update(named, delay)}), lateAtB(tt, {update(named, delayAtB)});
+    TEST_EQUAL(cancelled.At(named, kB), "cancelled", ());
+    TEST_EQUAL(deleted.At(named, kB), "deleted", ());
+    TEST_EQUAL(late.At(named, kB), "+300", ());
+    TEST_EQUAL(lateAtB.At(named, kB), "+120", ());
+    for (Matcher const * m : {&cancelled, &deleted, &late, &lateAtB})
+      TEST_EQUAL(m->At(other, kB), "unknown", (named));
+  }
+
+  // The ending of both names neither, alone or behind a prefix that the timetable does not have.
+  for (std::string const ref : {"997", "ATOUMOD001:ServiceJourney:997:LOC"})
+  {
+    Matcher const m(tt, {update(ref, cancel)});
+    TEST_EQUAL(m.At(kTrip997, kB), "unknown", (ref));
+    TEST_EQUAL(m.At(kOther997, kB), "unknown", (ref));
+  }
+  Matcher const m(tt, {update("998", cancel)});
+  TEST_EQUAL(m.At("ATOUMOD042:ServiceJourney:998:LOC", kB), "cancelled", ());
+}
+
+UNIT_TEST(Matcher_FrequencyTripsWithTheSameEnding)
+{
+  // The ids in every order. An id that several trips have is still one id.
+  std::string const twice = "NET1:5", once = "NET2:5";
+  for (auto const & ids :
+       {std::vector{twice, twice, once}, std::vector{twice, once, twice}, std::vector{once, twice, twice}})
+  {
+    auto b = EmptyNetwork();
+    for (uint32_t i = 0; i < ids.size(); ++i)
+      AddTrip(b, ids[i], kT1Start + i * 600, {kA, kB});
+    auto const tt = b.Build();
+    TEST(TimetableIds(tt).IsSharedTripId(twice), (ids));
+    TEST(!TimetableIds(tt).IsSharedTripId(once), (ids));
+    TEST_EQUAL(Matcher(tt, {Update(twice, {Delay("A", 60)})}).At(once, kA), "unknown", (ids));
+  }
+
+  auto b = EmptyNetwork();
+  AddTrip(b, twice, kT1Start, {kA, kB});
+  AddTrip(b, twice, kT2Start, {kA, kB});
+  auto const tt = b.Build();
+  auto update = Update("5", {Delay("A", 60)});
+  update.m_startSec = kT2Start;
+  Matcher const m(tt, {update});
+  TEST_EQUAL(m.At(twice, kA, kDay, 0), "unknown", ());
+  TEST_EQUAL(m.At(twice, kA, kDay, 1), "+60", ());
 }
 
 UNIT_TEST(Matcher_IdsWithAnotherPrefix)
@@ -1327,6 +1483,54 @@ UNIT_TEST(Alerts_TripOnlyWhenShown)
     TEST_EQUAL(AlertsAt(m, {kA}, kAllModes, {Shown(tt, "T2")}), Strings{"train/Line"}, ());
     TEST_EQUAL(AlertsAt(m, {kA}, kAllModes, {Shown(tt, "T1")}), Strings{}, ());
   }
+}
+
+UNIT_TEST(Alerts_EmptyTripRef)
+{
+  auto b = EmptyNetwork();
+  AddTrip(b, "", kT1Start, {kA, kB});
+  auto const tt = b.Build();
+  Matcher const m(tt, {AlertIndex({Alert("nothing", {TripSelector("")})})});
+  TEST_EQUAL(AlertsAt(m, {kA}, kAllModes, {Shown(tt, "")}), Strings{}, ());
+}
+
+UNIT_TEST(Alerts_ByTripWithTheSameEnding)
+{
+  auto const tt = TripsWithTheSameEnding();
+  auto const alerts = [&](std::vector<RtAlert> const & given, std::vector<RtTripUpdate> const & updates)
+  {
+    Matcher const m(tt, {AlertIndex(given, updates)});
+    std::vector<Strings> out;
+    for (std::string const id : {kTrip997, kOther997, std::string("ATOUMOD042:ServiceJourney:998:LOC")})
+      out.push_back(AlertsAt(m, {kA}, kAllModes, {Shown(tt, id)}));
+    return out;
+  };
+  std::vector const given = {Alert("one", {TripSelector(kTrip997)}), Alert("none", {TripSelector("997")}),
+                             Alert("nowhere", {TripSelector("ATOUMOD001:ServiceJourney:997:LOC")}),
+                             Alert("998", {TripSelector("998")})};
+  std::vector<Strings> const expected = {{"one/Line"}, {}, {"998/Line"}};
+  TEST_EQUAL(alerts(given, {}), expected, ());
+  // The same with the trips in the feed, both or the one that the alert does not name.
+  auto const u1 = Update(kTrip997, {Delay("A", 60)}), u2 = Update(kOther997, {Delay("A", 60)});
+  TEST_EQUAL(alerts(given, {u1, u2}), expected, ());
+  TEST_EQUAL(alerts(given, {u2}), expected, ());
+}
+
+// The ids of the feed are not those of the timetable: the journeys are found by their calls.
+UNIT_TEST(Alerts_ByJourneyWithTheSameEnding)
+{
+  auto const tt = Network();
+  auto const journey = [](std::string const & id, uint32_t start)
+  { return Update(id, {Call("A", Utc(kDay, start), 60), Call("B", Utc(kDay, start + kLegSec), 60)}); };
+  auto const u1 = journey("x:5", kT1Start), u2 = journey("y:5", kT2Start);
+  std::vector const given = {Alert("one", {TripSelector("x:5")}), Alert("ending", {TripSelector("5")})};
+  {
+    Matcher const m(tt, {AlertIndex(given, {u1, u2})});
+    TEST_EQUAL(AlertsAt(m, {kA}, kAllModes, {Shown(tt, "T1")}), Strings{"one/Line"}, ());
+    TEST_EQUAL(AlertsAt(m, {kA}, kAllModes, {Shown(tt, "T2")}), Strings{}, ());
+  }
+  Matcher const m(tt, {AlertIndex(given, {u1})});
+  TEST_EQUAL(AlertsAt(m, {kA}, kAllModes, {Shown(tt, "T1")}), (Strings{"one/Line", "ending/Line"}), ());
 }
 
 UNIT_TEST(Alerts_Periods)
