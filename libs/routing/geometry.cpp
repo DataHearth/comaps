@@ -222,7 +222,7 @@ void RoadGeometry::Load(VehicleModelInterface const & vehicleModel, FeatureType 
       {
         double const dist = ms::DistanceOnEarth(m_junctions[i - 1].GetLatLon(), m_junctions[i].GetLatLon());
         if (absDiff / dist >= 1.0)
-          LOG(LWARNING, ("Altitudes jump:", altDiff, "/", dist, m_junctions[i - 1], m_junctions[i]));
+          LOG(LWARNING, ("Altitudes jump:", altDiff, "/", dist, feature.GetID()));
       }
     }
 #endif

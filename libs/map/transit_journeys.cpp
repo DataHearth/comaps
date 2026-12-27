@@ -12,6 +12,7 @@
 #include "base/timer.hpp"
 
 #include <algorithm>
+#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -51,11 +52,31 @@ uint32_t AddNetwork(JourneyNetworks & networks, JourneyNetwork const & network)
   return static_cast<uint32_t>(networks.size() - 1);
 }
 
-bool HaveSameRides(Journey const & a, Journey const & b)
+// Both refer to |networks|.
+bool HaveSameRides(Journey const & a, Journey const & b, JourneyNetworks const & networks)
 {
-  auto const rideOf = [](JourneyRide const & r)
-  { return std::tuple(r.m_network, r.m_serviceDate, r.m_pattern, r.m_tripInPattern, r.m_boardPos, r.m_alightPos); };
-  return std::ranges::equal(a.m_rides, b.m_rides, {}, rideOf, rideOf);
+  return std::ranges::equal(a.m_rides, b.m_rides, [&networks](JourneyRide const & l, JourneyRide const & r)
+  {
+    if (l.m_network == r.m_network)
+    {
+      auto const rideOf = [](JourneyRide const & ride)
+      {
+        return std::tuple(ride.m_serviceDate, ride.m_pattern, ride.m_tripInPattern, ride.m_boardPos, ride.m_alightPos);
+      };
+      return rideOf(l) == rideOf(r);
+    }
+    // Two versions of a network number their trips each in its own way.
+    auto const passageOf = [&networks](JourneyRide const & ride)
+    {
+      JourneyNetwork const & network = networks[ride.m_network];
+      timetable::Timetable const & tt = network.m_timetable->m_timetable;
+      auto const pattern = tt.Pattern(ride.m_pattern);
+      return std::tuple(std::string_view(network.m_id), tt.StopId(pattern[ride.m_boardPos].m_stop),
+                        tt.StopId(pattern[ride.m_alightPos].m_stop), ride.m_scheduledDepartureUtc,
+                        ride.m_scheduledArrivalUtc);
+    };
+    return passageOf(l) == passageOf(r);
+  });
 }
 
 std::vector<timetable::BoardAlert> AlertsOf(Journey const & journey,
@@ -120,20 +141,20 @@ TransitJourneys::Result TransitJourneys::Searcher::Search(Request const & reques
   }
 
   timetable::PlanResult plan;
-  {
-    // Freed with all the streets it has read as soon as the walks are known.
-    auto const walk = m_makeWalkRouter();
-    plan = timetable::PlanJourneys(request.m_plan, networks, links, *walk, m_offset, cancellable);
-  }
-  if (cancellable.IsCancelled())
-    return result;
-
   if (!request.m_missingMaps.empty())
   {
+    plan = timetable::CheckStopsNearEnds(request.m_plan, networks, links, m_offset);
     result.m_status = plan.m_hasStopsNearEnds ? Status::MissingMaps : Status::NoTimetable;
   }
   else
   {
+    {
+      // Freed with all the streets it has read as soon as the walks are known.
+      auto const walk = m_makeWalkRouter();
+      plan = timetable::PlanJourneys(request.m_plan, networks, links, *walk, m_offset, cancellable);
+    }
+    if (cancellable.IsCancelled())
+      return result;
     switch (plan.m_status)
     {
     case timetable::PlanResult::Status::Ok: result.m_status = Status::Ready; break;
@@ -193,7 +214,8 @@ TransitJourneys::TransitJourneys(TransitNetworksManager & networks, Env env)
 TransitJourneys::~TransitJourneys()
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
-  CancelSearch();
+  if (m_cancellable)
+    m_cancellable->Cancel();
   *m_alive = false;
   m_networks.SetJourneysListener({});
   m_networks.WatchNetworks({});
@@ -226,7 +248,7 @@ void TransitJourneys::Stop()
   m_result = {};
   m_frozen.reset();
   m_current.clear();
-  m_isAsked = m_isWaitingForTimetables = false;
+  m_isAsked = m_isWaitingForTimetables = m_isRefreshDue = false;
   Publish();
 }
 
@@ -241,7 +263,7 @@ void TransitJourneys::SetTime(std::optional<JourneyTime> time)
 void TransitJourneys::ShowNext()
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
-  if (m_view.m_status != Status::Ready || m_result.m_journeys.empty())
+  if (!m_answered || m_result.m_journeys.empty())
     return;
   auto const arrivalOf = [](Shown const & shown) { return shown.m_journey.m_arrivalUtc; };
   auto const departureOf = [](Shown const & shown) { return shown.m_journey.m_departureUtc; };
@@ -251,6 +273,9 @@ void TransitJourneys::ShowNext()
     time.m_utc = std::ranges::min(m_result.m_journeys, {}, arrivalOf).m_journey.m_arrivalUtc - kNextSec;
   else
     time.m_utc = std::ranges::max(m_result.m_journeys, {}, departureOf).m_journey.m_departureUtc + kNextSec;
+  // Asked again before the answer: starting over would only delay it.
+  if (m_isAsked && m_chosenTime && m_chosenTime->m_kind == time.m_kind && m_chosenTime->m_utc == time.m_utc)
+    return;
   SetTime(time);
 }
 
@@ -269,8 +294,22 @@ void TransitJourneys::Select(size_t index)
 void TransitJourneys::SetPanelOpen(bool open)
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  if (open == m_isPanelOpen)
+    return;
   m_isPanelOpen = open;
   Follow();
+  if (!open || !IsStarted())
+    return;
+  if (m_cancellable || !m_answered)
+  {
+    ArmTimer(kRefreshSec);
+    return;
+  }
+  auto const ageSec = m_env.m_nowUtc() - m_answered->m_nowUtc;
+  if (m_isRefreshDue || ageSec < 0 || ageSec >= kRefreshSec)
+    Refresh();
+  else
+    ArmTimer(static_cast<uint32_t>(kRefreshSec - ageSec));
 }
 
 TransitJourneys::View const & TransitJourneys::Get() const
@@ -301,7 +340,8 @@ void TransitJourneys::Ask()
 void TransitJourneys::Search()
 {
   CancelSearch();
-  ArmTimer();
+  m_isRefreshDue = false;
+  ArmTimer(kRefreshSec);
   m_isWaitingForTimetables = m_networks.IsLoading();
   if (m_isWaitingForTimetables)
     return;
@@ -339,6 +379,13 @@ void TransitJourneys::Search()
   });
 }
 
+void TransitJourneys::Refresh()
+{
+  m_isRefreshDue = true;
+  if (IsStarted() && m_isPanelOpen && !m_cancellable)
+    Search();
+}
+
 void TransitJourneys::CancelSearch()
 {
   if (m_cancellable)
@@ -355,12 +402,16 @@ void TransitJourneys::OnFound(Request const & request, Result result)
   m_answered = request;
   m_result = std::move(result);
   Publish();
+  if (m_isRefreshDue)
+    Refresh();
 }
 
-void TransitJourneys::ArmTimer()
+void TransitJourneys::ArmTimer(uint32_t delaySec)
 {
   auto const generation = ++m_timerGeneration;
-  m_env.m_runLater(kRefreshSec, [this, alive = m_alive, generation]
+  if (!m_isPanelOpen)
+    return;
+  m_env.m_runLater(delaySec, [this, alive = m_alive, generation]
   {
     if (*alive && generation == m_timerGeneration)
       OnMinute();
@@ -371,10 +422,10 @@ void TransitJourneys::OnMinute()
 {
   if (!m_chosenTime)
   {
-    Search();
+    Refresh();
     return;
   }
-  ArmTimer();
+  ArmTimer(kRefreshSec);
   if (ForgetFrozenOnceArrived(m_env.m_nowUtc()))
     Publish();
 }
@@ -385,8 +436,13 @@ void TransitJourneys::OnNetworksChanged()
     return;
   if (m_isWaitingForTimetables)
   {
-    if (!m_networks.IsLoading())
+    if (m_networks.IsLoading())
+      return;
+    m_isWaitingForTimetables = false;
+    if (m_isAsked)
       Search();
+    else
+      Refresh();
     return;
   }
 
@@ -394,7 +450,7 @@ void TransitJourneys::OnNetworksChanged()
   bool const mustSearch = !HaveSameData(networks, m_current);
   m_current = std::move(networks);
   if (mustSearch)
-    Search();
+    Refresh();
   else if (UpdateNetworksInfo())
     Notify();
 }
@@ -450,11 +506,12 @@ void TransitJourneys::Publish()
     view.m_status = m_isAsked ? Status::Searching : m_frozen ? Status::Ready : m_result.m_status;
   if (m_answered)
   {
+    view.m_found = m_result.m_status;
     view.m_journeys = m_result.m_journeys;
     view.m_walkOnly = m_result.m_walkOnly;
     view.m_expired = m_result.m_expired;
     view.m_networks = m_answered->m_networks;
-    if (view.m_status == Status::MissingMaps)
+    if (view.m_found == Status::MissingMaps)
       view.m_missingMaps = m_answered->m_missingMaps;
   }
   if (m_frozen)
@@ -462,7 +519,8 @@ void TransitJourneys::Publish()
     auto shown = m_frozen->m_shown;
     for (auto & ride : shown.m_journey.m_rides)
       ride.m_network = AddNetwork(view.m_networks, m_frozen->m_networks[ride.m_network]);
-    std::erase_if(view.m_journeys, [&](Shown const & s) { return HaveSameRides(s.m_journey, shown.m_journey); });
+    std::erase_if(view.m_journeys,
+                  [&](Shown const & s) { return HaveSameRides(s.m_journey, shown.m_journey, view.m_networks); });
     auto const it = std::ranges::upper_bound(view.m_journeys, shown.m_journey.m_departureUtc, {},
                                              [](Shown const & s) { return s.m_journey.m_departureUtc; });
     view.m_selected = static_cast<size_t>(it - view.m_journeys.begin());

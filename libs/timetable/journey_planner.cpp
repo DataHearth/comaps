@@ -75,8 +75,9 @@ Journey Join(Journey first, Journey const & second)
 class JourneyPlanner
 {
 public:
+  // |walk| is only null for CheckStopsNearEnds.
   JourneyPlanner(PlanRequest const & request, std::vector<PlanNetwork> const & networks, StopLinks const & links,
-                 WalkRouter & walk, UtcOffsetFn const & offset, base::Cancellable const & cancellable)
+                 WalkRouter * walk, UtcOffsetFn const & offset, base::Cancellable const & cancellable)
     : m_points(request.m_points)
     , m_time(request.m_time)
     , m_networks(networks)
@@ -98,12 +99,18 @@ public:
     }
   }
 
-  // Without meaning when cancelled.
-  PlanResult Plan()
+  PlanResult CheckStopsNearEnds() const
   {
     PlanResult result;
     result.m_expired = ExpiredNearPoints();
     result.m_hasStopsNearEnds = HasStopsNear(m_points.front()) && HasStopsNear(m_points.back());
+    return result;
+  }
+
+  // Without meaning when cancelled.
+  PlanResult Plan()
+  {
+    auto result = CheckStopsNearEnds();
     if (!result.m_hasStopsNearEnds)
       return result;
 
@@ -283,7 +290,7 @@ private:
       }
       if (stops.empty())
         continue;
-      auto const times = m_walk.WalkTimes(near.m_point, positions, near.m_maxSec, near.m_direction, m_cancellable);
+      auto const times = m_walk->WalkTimes(near.m_point, positions, near.m_maxSec, near.m_direction, m_cancellable);
       for (size_t i = 0; i < stops.size(); ++i)
         if (times[i])
           near.m_walks.push_back({stops[i], *times[i]});
@@ -710,7 +717,7 @@ private:
     }
     else if ((isNew || (answer.m_status == RouteStatus::NoWay && knownSec < maxSec)) && !m_cancellable.IsCancelled())
     {
-      answer = m_walk.Route(from, to, maxSec, m_cancellable);
+      answer = m_walk->Route(from, to, maxSec, m_cancellable);
       knownSec = maxSec;
     }
     return answer;
@@ -720,7 +727,7 @@ private:
   JourneyTime const m_time;
   std::vector<PlanNetwork> const & m_networks;
   StopLinks const & m_links;
-  WalkRouter & m_walk;
+  WalkRouter * const m_walk;
   base::Cancellable const & m_cancellable;
 
   // By network: over on the day of the request, and still with trips to use.
@@ -757,11 +764,19 @@ std::string DebugPrint(PlanResult::Status status)
   UNREACHABLE();
 }
 
+PlanResult CheckStopsNearEnds(PlanRequest const & request, std::vector<PlanNetwork> const & networks,
+                              StopLinks const & links, UtcOffsetFn const & offset)
+{
+  ASSERT_GREATER_OR_EQUAL(request.m_points.size(), 2, ());
+  base::Cancellable const cancellable;
+  return JourneyPlanner(request, networks, links, nullptr /* walk */, offset, cancellable).CheckStopsNearEnds();
+}
+
 PlanResult PlanJourneys(PlanRequest const & request, std::vector<PlanNetwork> const & networks, StopLinks const & links,
                         WalkRouter & walk, UtcOffsetFn const & offset, base::Cancellable const & cancellable)
 {
   ASSERT_GREATER_OR_EQUAL(request.m_points.size(), 2, ());
-  auto result = JourneyPlanner(request, networks, links, walk, offset, cancellable).Plan();
+  auto result = JourneyPlanner(request, networks, links, &walk, offset, cancellable).Plan();
   if (!cancellable.IsCancelled())
     return result;
   PlanResult cancelled;

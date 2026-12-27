@@ -109,6 +109,12 @@ struct World
     StopLinks const links(timetables);
     auto const result = PlanJourneys(request, networks, links, m_walk, m_offset, m_cancellable);
     TestSound(result);
+    if (!m_cancellable.IsCancelled())
+    {
+      auto const stops = CheckStopsNearEnds(request, networks, links, JourneyOffset);
+      TEST_EQUAL(stops.m_hasStopsNearEnds, result.m_hasStopsNearEnds, ());
+      TEST_EQUAL(stops.m_expired.size(), result.m_expired.size(), ());
+    }
     std::vector<JourneySource> sources;
     for (auto const & network : networks)
       sources.push_back(network.m_source);

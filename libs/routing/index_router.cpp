@@ -617,6 +617,35 @@ private:
   ms::LatLon const m_from, m_to;
   double const m_maxDistanceM;
 };
+
+using JointsAlgorithm =
+    AStarAlgorithm<IndexGraphStarterJoints<IndexGraphStarter>::Vertex, IndexGraphStarterJoints<IndexGraphStarter>::Edge,
+                   IndexGraphStarterJoints<IndexGraphStarter>::Weight>;
+
+// Of a search between the ends of |starter|, which |jointStarter| was made for.
+template <typename Visitor>
+JointsAlgorithm::Params<Visitor, AStarLengthChecker> MakeJointsParams(
+    IndexGraphStarterJoints<IndexGraphStarter> & jointStarter, IndexGraphStarter & starter,
+    base::Cancellable const & cancellable, Visitor visitor)
+{
+  return {jointStarter, jointStarter.GetStartJoint(), jointStarter.GetFinishJoint(),
+          cancellable,  std::move(visitor),           AStarLengthChecker(starter)};
+}
+
+// At the end of each of |segments|, in seconds from the beginning of the first one.
+vector<double> CalculateTimes(IndexGraphStarter const & starter, vector<Segment> const & segments)
+{
+  vector<double> times;
+  times.reserve(segments.size());
+  double time = starter.CalculateETAWithoutPenalty(segments.front());
+  times.emplace_back(time);
+  for (size_t i = 1; i < segments.size(); ++i)
+  {
+    time += starter.CalculateETA(segments[i - 1], segments[i]);
+    times.emplace_back(time);
+  }
+  return times;
+}
 }  // namespace
 
 // IndexRouter::BestEdgeComparator ----------------------------------------------------------------
@@ -1223,21 +1252,15 @@ IndexRouter::WalkRoute IndexRouter::CalculateWalkRoute(m2::PointD const & from, 
       graph.SetMode(WorldGraphMode::Joints);
       SCOPE_GUARD(restoreMode, [&] { graph.SetMode(mode); });
 
-      using JointsStarter = JointsWithinWalk;
-      using Algorithm = AStarAlgorithm<JointsStarter::Vertex, JointsStarter::Edge, JointsStarter::Weight>;
-      JointsStarter jointStarter(starter, maxSec);
-      Algorithm::Params<astar::DefaultVisitor, AStarLengthChecker> params(
-          jointStarter, jointStarter.GetStartJoint(), jointStarter.GetFinishJoint(), cancellable,
-          astar::DefaultVisitor(), AStarLengthChecker(starter));
-      RoutingResult<JointsStarter::Vertex, JointsStarter::Weight> result;
-      if (Algorithm().FindPathBidirectional(params, result) != Algorithm::Result::OK)
+      JointsWithinWalk jointStarter(starter, maxSec);
+      auto params = MakeJointsParams(jointStarter, starter, cancellable, astar::DefaultVisitor());
+      RoutingResult<JointsWithinWalk::Vertex, JointsWithinWalk::Weight> result;
+      if (JointsAlgorithm().FindPathBidirectional(params, result) != JointsAlgorithm::Result::OK)
         return none;
       segments = ProcessJoints(result.m_path, jointStarter);
     }
 
-    double seconds = starter.CalculateETAWithoutPenalty(segments.front());
-    for (size_t i = 1; i < segments.size(); ++i)
-      seconds += starter.CalculateETA(segments[i - 1], segments[i]);
+    double const seconds = CalculateTimes(starter, segments).back();
     if (seconds > maxSec)
       return none;
     WalkRoute route{WalkRoute::Status::Found, static_cast<uint32_t>(ceil(seconds))};
@@ -1302,10 +1325,7 @@ RouterResultCode IndexRouter::CalculateSubrouteJointsMode(IndexGraphStarter & st
   using Edge = JointsStarter::Edge;
   using Weight = JointsStarter::Weight;
 
-  AStarAlgorithm<Vertex, Edge, Weight>::Params<Visitor, AStarLengthChecker> params(
-      jointStarter, jointStarter.GetStartJoint(), jointStarter.GetFinishJoint(), delegate.GetCancellable(),
-      std::move(visitor), AStarLengthChecker(starter));
-
+  auto params = MakeJointsParams(jointStarter, starter, delegate.GetCancellable(), std::move(visitor));
   RoutingResult<Vertex, Weight> routingResult;
   RouterResultCode const result = FindPath<Vertex, Edge, Weight>(params, {} /* mwmIds */, routingResult);
 
@@ -2258,19 +2278,7 @@ RouterResultCode IndexRouter::RedressRoute(vector<Segment> const & segments, bas
   IndexRoadGraph roadGraph(starter, segments, junctions, m_dataSource);
   starter.GetGraph().SetMode(WorldGraphMode::NoLeaps);
 
-  vector<double> times;
-  times.reserve(segments.size());
-
-  // Time at first route point - weight of first segment.
-  double time = starter.CalculateETAWithoutPenalty(segments.front());
-  times.emplace_back(time);
-
-  for (size_t i = 1; i < segments.size(); ++i)
-  {
-    time += starter.CalculateETA(segments[i - 1], segments[i]);
-    times.emplace_back(time);
-  }
-
+  auto const times = CalculateTimes(starter, segments);
   m_directionsEngine->SetVehicleType(m_vehicleType);
   ReconstructRoute(*m_directionsEngine, roadGraph, cancellable, junctions, times, route);
 

@@ -98,6 +98,10 @@ struct PlanResult
 
 std::string DebugPrint(PlanResult::Status status);
 
+// What can be told without the streets: only m_hasStopsNearEnds and m_expired are set.
+PlanResult CheckStopsNearEnds(PlanRequest const & request, std::vector<PlanNetwork> const & networks,
+                              StopLinks const & links, UtcOffsetFn const & offset);
+
 // |links| is built on the timetables of all |networks|, in the same order.
 PlanResult PlanJourneys(PlanRequest const & request, std::vector<PlanNetwork> const & networks, StopLinks const & links,
                         WalkRouter & walk, UtcOffsetFn const & offset, base::Cancellable const & cancellable);

@@ -28,6 +28,7 @@
 
 #include "base/cancellable.hpp"
 #include "base/file_name_utils.hpp"
+#include "base/scope_guard.hpp"
 #include "base/timer.hpp"
 
 #include <algorithm>
@@ -251,33 +252,46 @@ protected:
     m_journeys.reset();
     m_manager.reset();
     m_tasks.clear();
-    auto const runLater = [this](uint32_t delaySec, std::function<void()> task)
-    { m_tasks.push_back({m_nowUtc + delaySec, m_nextOrder++, std::move(task)}); };
-
     TransitRealtime::Env rtEnv;
     rtEnv.m_nowUtc = [this] { return m_nowUtc; };
     rtEnv.m_connection = [this] { return m_connection; };
-    rtEnv.m_runLater = runLater;
+    rtEnv.m_runLater = RunLater();
     m_manager = std::make_unique<TransitNetworksManager>(base::JoinPath(m_dir, "store"), kDirectoryJson, m_fetcher, []
     { return std::vector<std::string>{"HG"}; }, m_rtFetcher, std::move(rtEnv));
 
-    TransitJourneys::Env env;
-    env.m_nowUtc = [this] { return m_nowUtc; };
-    env.m_runLater = runLater;
-    env.m_offset = [](std::string const &, int64_t) { return 3600; };
-    env.m_makeWalkRouter = [this] { return std::make_unique<HeldWalkRouter>(m_streets); };
-    env.m_mapAt = [](ms::LatLon const & p) -> std::string
-    {
-      return p.m_lat < 43.0 ? "" : p.m_lat > kTarnLat ? "Tarn" : "HG";
-    };
-    env.m_hasMap = [this](std::string const & map) { return m_maps.contains(map); };
-    m_journeys = std::make_unique<TransitJourneys>(*m_manager, std::move(env));
+    m_journeys = std::make_unique<TransitJourneys>(*m_manager, MakeEnv());
     m_journeys->SetListener([this]
     {
       m_seen.push_back(m_journeys->Get());
       if (m_isDone && m_isDone())
         testing::StopEventLoop();
     });
+  }
+
+  std::function<void(uint32_t, std::function<void()>)> RunLater()
+  {
+    return [this](uint32_t delaySec, std::function<void()> task)
+    { m_tasks.push_back({m_nowUtc + delaySec, m_nextOrder++, std::move(task)}); };
+  }
+
+  TransitJourneys::Env MakeEnv()
+  {
+    TransitJourneys::Env env;
+    env.m_nowUtc = [this]
+    {
+      ++m_envCalls;
+      return m_nowUtc;
+    };
+    env.m_runLater = RunLater();
+    env.m_offset = [](std::string const &, int64_t) { return 3600; };
+    env.m_makeWalkRouter = [this] { return std::make_unique<HeldWalkRouter>(m_streets); };
+    env.m_mapAt = [this](ms::LatLon const & p) -> std::string
+    {
+      ++m_envCalls;
+      return p.m_lat < 43.0 ? "" : p.m_lat > kTarnLat ? "Tarn" : "HG";
+    };
+    env.m_hasMap = [this](std::string const & map) { return m_maps.contains(map); };
+    return env;
   }
 
   // What the server gives for |network|.
@@ -348,16 +362,15 @@ protected:
     WaitForStatus(status);
   }
 
-  // Waits for the end of the search that |start| begins.
+  // Waits for the end of the search that |start| begins, and of the one that a minute gone by in between makes due.
   void WaitForSearch(std::function<void()> const & start)
   {
-    auto const time = Get().m_time.m_utc;
     auto const seen = m_seen.size();
     start();
-    WaitUntil([this, seen, time]
+    WaitUntil([this, seen]
     {
       return Get().m_status != Status::Searching && m_seen.size() > seen &&
-             (Get().m_time.m_utc != time || !Get().m_now || Get().m_time.m_utc == m_nowUtc);
+             (!Get().m_now || Get().m_time.m_utc == m_nowUtc);
     });
   }
 
@@ -418,6 +431,8 @@ protected:
   std::string const m_dir;
   std::optional<Platform::ThreadRunner> m_runner{std::in_place};
   int64_t m_nowUtc = At(7, 50);
+  // Of m_nowUtc and m_mapAt.
+  int m_envCalls = 0;
   std::vector<Task> m_tasks;
   uint64_t m_nextOrder = 0;
   int m_nextArchive = 0;
@@ -441,10 +456,12 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_Start)
   Install(kTisseo);
   m_journeys->Start({kA, kC});
   TEST_EQUAL(Get().m_status, Status::Searching, ());
+  TEST_EQUAL(Get().m_found, Status::Idle, ());
   TEST(Get().m_journeys.empty(), ());
   WaitForStatus(Status::Ready);
 
   auto const & view = Get();
+  TEST_EQUAL(view.m_found, Status::Ready, ());
   TEST(view.m_now, ());
   TEST_EQUAL(view.m_time.m_utc, m_nowUtc, ());
   TEST(view.m_time.m_kind == Kind::DepartAt, ());
@@ -483,6 +500,7 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_NoTimetable)
   TEST(!Get().m_lastDay, ());
   TEST_EQUAL(m_streets.m_made, 0, ("nothing to walk to"));
 
+  m_journeys->SetPanelOpen(true);
   m_journeys->Start({kA, kC});
   Install(kTisseo);
   WaitForStatus(Status::Ready);
@@ -502,12 +520,14 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_NoJourney)
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_MissingMaps)
 {
   Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
   StartAndWait({kA, kNearC}, Status::MissingMaps);
   TEST_EQUAL(Get().m_missingMaps, std::vector<std::string>{"Tarn"}, ());
   TEST(Get().m_journeys.empty(), ());
 
   StartAndWait({kA, kNearC, kB}, Status::MissingMaps);
   TEST_EQUAL(Get().m_missingMaps, std::vector<std::string>{"Tarn"}, ());
+  TEST_EQUAL(m_streets.m_made, 0, ("no street is read for that"));
 
   // No stop there: the maps are not asked for, the other router does as before.
   StartAndWait({kNowhere, kNearC}, Status::NoTimetable);
@@ -519,6 +539,151 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_MissingMaps)
   Advance(60);
   WaitForStatus(Status::Ready);
   TEST(Get().m_missingMaps.empty(), ());
+}
+
+// It stays in the list, but does not hide what became of the others.
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_OutcomeNextToASelectedJourney)
+{
+  m_maps.insert("Tarn");
+  Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
+  StartAndWait({kA, kNearC});
+  m_journeys->Select(1);
+  m_maps.erase("Tarn");
+  AdvanceAndSearch(At(7, 51));
+  TEST_EQUAL(Get().m_status, Status::Ready, ());
+  TEST_EQUAL(Get().m_found, Status::MissingMaps, ());
+  TEST_EQUAL(Get().m_missingMaps, std::vector<std::string>{"Tarn"}, ());
+  TEST_EQUAL(Departures(), Times{At(8, 10)}, ());
+
+  // The day after the last one.
+  m_maps.insert("Tarn");
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(20, 0) + 78 * 86400}); });
+  TEST_EQUAL(Get().m_status, Status::Ready, ());
+  TEST_EQUAL(Get().m_found, Status::NoJourney, ());
+  TEST(Get().m_missingMaps.empty(), ());
+  TEST_EQUAL(Departures(), Times{At(8, 10)}, ());
+  m_journeys->ShowNext();
+  TEST_EQUAL(Get().m_status, Status::Ready, ("nothing to start from"));
+
+  m_streets.Hold(true);
+  m_journeys->SetTime({});
+  TEST_EQUAL(Get().m_status, Status::Searching, ());
+  TEST_EQUAL(Get().m_found, Status::NoJourney, ("until the next answer"));
+}
+
+// Neither the minutes nor the networks start a search while nobody looks.
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_QuietWhileThePanelIsClosed)
+{
+  Publish(kLio, TwoLines(20 * 60, 21 * 60));
+  Install(kTisseo);
+  StartAndWait({kA, kC});
+  m_journeys->Select(1);
+  auto const isQuiet = [this](int made)
+  {
+    // Enough for a search that was started, right or wrong.
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    RunPendingGuiTasks();
+    TEST_EQUAL(m_streets.m_made, made, ());
+    TEST(Get().m_status != Status::Searching, ());
+  };
+  Advance(300);
+  isQuiet(1);
+  TEST(m_tasks.empty(), ("not even a timer"));
+
+  // Too old an answer.
+  WaitForSearch([this] { m_journeys->SetPanelOpen(true); });
+  isQuiet(2);
+  TEST_EQUAL(Get().m_time.m_utc, At(7, 55), ());
+
+  // A recent one lasts until its minute is over.
+  m_journeys->SetPanelOpen(false);
+  Advance(40);
+  m_journeys->SetPanelOpen(true);
+  isQuiet(2);
+  Advance(19);
+  isQuiet(2);
+  WaitForSearch([this] { Advance(1); });
+  isQuiet(3);
+  AdvanceAndSearch(At(7, 57));
+  isQuiet(4);
+
+  // Something new.
+  m_journeys->SetPanelOpen(false);
+  Install(kLio);
+  Change([this] { m_manager->Remove(kLio); });
+  Install(kLio);
+  isQuiet(4);
+  TEST_EQUAL(Get().m_networks.size(), 1, ());
+  m_journeys->SetPanelOpen(true);
+  WaitUntil([this] { return Get().m_networks.size() == 2; });
+  isQuiet(5);
+  m_journeys->SetPanelOpen(false);
+  m_journeys->SetPanelOpen(true);
+  isQuiet(5);
+
+  // The journey that was selected is checked again, and forgotten once it has arrived.
+  m_journeys->SetPanelOpen(false);
+  SetFeed(kTisseoRtUrl, {CancelledTrip("1-0810")});
+  Advance(120);
+  TEST_EQUAL(Selected().m_break, JourneyBreak::None, ());
+  m_journeys->SetPanelOpen(true);
+  WaitUntil([this] { return Selected().m_break == JourneyBreak::Cancelled; });
+  m_journeys->SetPanelOpen(false);
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)}); });
+  MoveTo(At(8, 40));
+  TEST_EQUAL(Departures()[0], At(8, 10), ());
+  WaitForSearch([this] { m_journeys->SetPanelOpen(true); });
+  TEST_EQUAL(Departures()[0], At(9, 10), ());
+}
+
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_PanelOpenedDuringTheFirstSearch)
+{
+  Install(kTisseo);
+  m_streets.Hold(true);
+  m_journeys->Start({kA, kC});
+  m_streets.WaitUntilHeld();
+  m_journeys->SetPanelOpen(true);
+  m_streets.Hold(false);
+  WaitForStatus(Status::Ready);
+  TEST_EQUAL(m_streets.m_made, 1, ());
+  WaitForSearch([this] { Advance(60); });
+  TEST_EQUAL(m_streets.m_made, 2, ());
+}
+
+// Each feed would need a search, and comes before the end of the one before.
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_FeedsFasterThanTheSearches)
+{
+  Install(kTisseo);
+  SetFeed(kTisseoRtUrl, {});
+  m_journeys->SetPanelOpen(true);
+  StartAndWait({kA, kB});
+  auto const feeds = [this] { return m_manager->GetJourneyNetworks(m_nowUtc)[0].m_feeds; };
+  auto const nextFeed = [&](uint64_t delaySec)
+  {
+    auto const before = feeds();
+    SetFeed(kTisseoRtUrl, {Late("1-0810", "B", delaySec)});
+    Advance(30);
+    WaitUntil([&] { return feeds() != before; });
+  };
+  auto const arrivalOf = [](View const & view) { return view.m_journeys.at(1).m_journey.m_rides[0].m_arrivalUtc; };
+  WaitUntil([this] { return !Get().m_networks[0].m_feeds.empty(); });
+
+  auto const made = m_streets.m_made;
+  m_streets.Hold(true);
+  nextFeed(60);
+  m_streets.WaitUntilHeld();
+  for (uint64_t const delaySec : {120, 180, 240, 300})
+    nextFeed(delaySec);
+  RunPendingGuiTasks();
+  TEST_EQUAL(m_streets.m_made, made + 1, ("the search goes on"));
+
+  m_seen.clear();
+  m_streets.Hold(false);
+  WaitUntil([&] { return arrivalOf(Get()) == At(8, 25); });
+  TEST_EQUAL(arrivalOf(m_seen.front()), At(8, 21), ("its answer shows"));
+  RunPendingGuiTasks();
+  TEST_EQUAL(m_streets.m_made, made + 2, ("one more for all the others"));
 }
 
 // Whatever the user changes during a search, its result never shows.
@@ -562,6 +727,7 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ChangedDuringASearch)
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ThePreviousListStaysDuringASearch)
 {
   Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
   StartAndWait({kA, kC});
   auto const before = Departures();
 
@@ -590,6 +756,7 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ThePreviousListStaysDuringASearch)
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_FollowTheClock)
 {
   Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
   StartAndWait({kA, kC});
   AdvanceAndSearch(At(7, 59));
   TEST_EQUAL(Departures(), Times({At(8, 0), At(8, 10), At(8, 20)}), ());
@@ -610,6 +777,7 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_FollowTheClock)
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_SelectedJourneyStaysUntilItArrives)
 {
   Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
   StartAndWait({kA, kC});
   m_journeys->Select(1);
   TEST_EQUAL(Get().m_selected, 1, ());
@@ -653,6 +821,7 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_SelectedJourneyStaysUntilItArrives
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_SelectedDuringASearch)
 {
   Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
   StartAndWait({kA, kC});
   m_streets.Hold(true);
   Advance(60);
@@ -804,6 +973,7 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ManualRefresh)
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_NetworkRemoved)
 {
   Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
   StartAndWait({kA, kC});
   m_journeys->Select(1);
   Change([this] { m_manager->Remove(kTisseo); });
@@ -811,6 +981,7 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_NetworkRemoved)
   WaitUntil([this] { return Get().m_journeys.size() == 1; });
 
   TEST_EQUAL(Get().m_status, Status::Ready, ());
+  TEST_EQUAL(Get().m_found, Status::NoTimetable, ());
   TEST_EQUAL(Departures(), Times{At(8, 10)}, ());
   TEST_EQUAL(Selected().m_break, JourneyBreak::None, ());
   // Its lines can still be read.
@@ -849,6 +1020,31 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_NetworkUpdated)
   TEST_EQUAL(Selected().m_journey.m_rides[0].m_arrivalUtc, At(8, 21), ("the time it had"));
 }
 
+// The new version has the same trips.
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_NetworkImportedAgain)
+{
+  Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
+  StartAndWait({kA, kC});
+  m_journeys->Select(1);
+  auto const old = Get().m_networks[0].m_timetable;
+  Publish(kTisseo, TwoLines());
+  Change([this] { m_manager->Update(kTisseo); });
+  WaitUntil([&] { return Get().m_networks[0].m_timetable != old; });
+  TEST_EQUAL(Get().m_networks.size(), 2, ());
+  TEST_EQUAL(Departures(), Times({At(8, 0), At(8, 10), At(8, 20)}), ("not twice"));
+  TEST_EQUAL(Get().m_selected, 1, ());
+
+  // Of the same line, but not the same journey.
+  WaitForSearch([this] { m_journeys->Start({kA, kB}); });
+  m_journeys->Select(1);
+  auto const other = Get().m_networks[0].m_timetable;
+  Publish(kTisseo, TwoLines(8 * 60 + 5));
+  Change([this] { m_manager->Update(kTisseo); });
+  WaitUntil([&] { return Get().m_networks[0].m_timetable != other; });
+  TEST_EQUAL(Departures(), Times({At(8, 5), At(8, 10), At(8, 15), At(8, 25)}), ());
+}
+
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNext)
 {
   Install(kTisseo);
@@ -872,6 +1068,20 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNext)
   TEST_EQUAL(Get().m_selected, 3, ());
   WaitForSearch([this] { m_journeys->ShowNext(); });
   TEST_EQUAL(Get().m_time.m_utc, At(9, 1), ());
+
+  // From the list on the screen, whatever is searched.
+  m_streets.Hold(true);
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(11, 0)});
+  m_journeys->ShowNext();
+  TEST(Get().m_time.m_kind == Kind::ArriveBy, ());
+  TEST_EQUAL(Get().m_time.m_utc, At(8, 31), ());
+  // Again: it is what is searched already.
+  m_streets.WaitUntilHeld();
+  auto const made = m_streets.m_made;
+  m_journeys->ShowNext();
+  WaitForSearch([this] { m_streets.Hold(false); });
+  TEST_EQUAL(Get().m_time.m_utc, At(8, 31), ());
+  TEST_EQUAL(m_streets.m_made, made, ());
 }
 
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_Stop)
@@ -919,10 +1129,42 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_DestroyedDuringASearch)
   TEST(m_seen.empty(), ());
 }
 
+// What is still queued for the gui thread when the object goes away finds its memory as it was, and must not use it.
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_LateTasksAfterTheDestruction)
+{
+  Install(kTisseo);
+  m_journeys.reset();
+  int made = 0;
+  for (bool const isAnswered : {false, true})
+  {
+    std::allocator<TransitJourneys> memory;
+    auto * journeys = memory.allocate(1);
+    SCOPE_GUARD(free, [&] { memory.deallocate(journeys, 1); });
+    std::construct_at(journeys, *m_manager, MakeEnv());
+    m_tasks.clear();
+    journeys->SetPanelOpen(true);
+    journeys->Start({kA, kC});
+    m_streets.WaitUntilFreed(++made);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    if (isAnswered)
+      RunPendingGuiTasks();
+    TEST_EQUAL(journeys->Get().m_status, isAnswered ? Status::Ready : Status::Searching, ());
+    std::destroy_at(journeys);
+
+    m_envCalls = 0;
+    RunPendingGuiTasks();
+    TEST_EQUAL(m_envCalls, 0, ("the answer"));
+    TEST(!m_tasks.empty(), ("the timer"));
+    Advance(120);
+    TEST_EQUAL(m_envCalls, 0, ("the timer", isAnswered));
+  }
+}
+
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_TransfersAreWorkedOutOncePerSetOfTimetables)
 {
   Publish(kLio, TwoLines());
   Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
   StartAndWait({kA, kC});
   AdvanceAndSearch(At(7, 51));
   StartAndWait({kA, kB});
@@ -1031,6 +1273,7 @@ protected:
 UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteAnsweredByJourneys)
 {
   Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
   TEST(!Routing().AreJourneysShown(), ());
   Build(kA, kC);
   TEST(Routing().AreJourneysShown(), ("as soon as they are searched"));
@@ -1061,6 +1304,7 @@ UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteAnsweredByJourneys)
 
 UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteWithoutTimetables)
 {
+  m_journeys->SetPanelOpen(true);
   Build(kA, kC);
   WaitForAnswers(1);
   TEST(m_answers[0] == kWithoutTimetables, (m_answers));
@@ -1087,6 +1331,7 @@ UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteWithoutTimetables)
 UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_RouteNeedsMaps)
 {
   Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
   Build(kA, kNearC);
   WaitForAnswers(1);
   TEST(m_answers[0] == Answer(Code::NeedMoreMaps, {"Tarn"}), (m_answers));

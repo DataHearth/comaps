@@ -27,8 +27,9 @@
 #include <string>
 #include <vector>
 
-// The journeys offered between the points of the user, kept up to date with the time and the real-time feeds. Every
-// public method belongs to the gui thread; the searches run on a thread of their own, one at a time.
+// The journeys offered between the points of the user, kept up to date with the time, the networks and the real-time
+// feeds while the panel that shows them is open. Every public method belongs to the gui thread; the searches run on a
+// thread of their own, one at a time.
 class TransitJourneys
 {
 public:
@@ -66,7 +67,11 @@ public:
 
   struct View
   {
+    // Ready while there is a journey that the user selected.
     Status m_status = Status::Idle;
+    // What became of the last search, whatever the user selected: neither its own question nor Searching. Idle until
+    // there is an answer.
+    Status m_found = Status::Idle;
     timetable::JourneyTime m_time = {timetable::JourneyTime::Kind::DepartAt, 0};
     // m_time follows the clock.
     bool m_now = true;
@@ -75,7 +80,9 @@ public:
     size_t m_selected = 0;
     std::optional<timetable::WalkRouter::Path> m_walkOnly;
     std::vector<timetable::ExpiredNetwork> m_expired;
-    std::vector<std::string> m_missingMaps, m_mapsWithSuggestions;
+    // When m_found says so.
+    std::vector<std::string> m_missingMaps;
+    std::vector<std::string> m_mapsWithSuggestions;
     // As in TransitNetworksManager::Board, for the networks of m_journeys.
     bool m_manualRefresh = false;
     int64_t m_realtimeAtUtc = 0;
@@ -99,11 +106,11 @@ public:
   void Stop();
   // nullopt: leave now.
   void SetTime(std::optional<timetable::JourneyTime> time);
-  // Later journeys, or earlier ones with ArriveBy. Does nothing until there are some to start from.
+  // Later journeys than those of the last answer, or earlier ones with ArriveBy. Does nothing when it has none.
   void ShowNext();
   // By the user: the journey is frozen. It stays in the list, selected, until it arrives or another one is.
   void Select(size_t index);
-  // The feeds of the journeys are only followed while it is open.
+  // Closed, no search starts by itself and no feed is followed. What it shows is brought up to date when it opens.
   void SetPanelOpen(bool open);
 
   View const & Get() const;
@@ -170,10 +177,13 @@ private:
   bool IsStarted() const { return !m_points.empty(); }
   // A new question of the user: the status is Searching until its answer.
   void Ask();
+  // Takes the place of the search in progress.
   void Search();
+  // By itself: once the search in progress is over, and only while the panel is open.
+  void Refresh();
   void CancelSearch();
   void OnFound(Request const & request, Result result);
-  void ArmTimer();
+  void ArmTimer(uint32_t delaySec);
   void OnMinute();
   void OnNetworksChanged();
 
@@ -211,6 +221,8 @@ private:
   bool m_isAsked = false;
   // The search waits for the installed timetables to be loaded.
   bool m_isWaitingForTimetables = false;
+  // Something changed since the last search started.
+  bool m_isRefreshDue = false;
   std::vector<std::string> m_followed;
   View m_view;
 

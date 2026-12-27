@@ -264,7 +264,8 @@ UNIT_TEST(TransitNetworksManager_FailureKeepsItemAndStatus)
   fetcher.m_downloadFails = false;
   manager.Install("tisseo");
   WaitForIdle(manager, "tisseo");
-  auto const * item = FindItem(manager.GetItems(), "tisseo");
+  auto const items = manager.GetItems();
+  auto const * item = FindItem(items, "tisseo");
   TEST(item, ());
   TEST_EQUAL(item->m_state, State::Installed, ());
   TEST_EQUAL(item->m_lastStatus, InstallStatus::Ok, ());
@@ -290,7 +291,8 @@ UNIT_TEST(TransitNetworksManager_Rename)
     WaitForIdle(manager, "tisseo");
     manager.Rename("tisseo", "Métro");
     WaitForIdle(manager, "tisseo");
-    auto const * item = FindItem(manager.GetItems(), "tisseo");
+    auto const items = manager.GetItems();
+    auto const * item = FindItem(items, "tisseo");
     TEST_EQUAL(item->m_info.m_name, "Métro", ());
     TEST_EQUAL(item->m_state, State::Installed, ());
   }
@@ -315,7 +317,8 @@ UNIT_TEST(TransitNetworksManager_FailedUpdateKeepsInstalledNetwork)
                                  RealtimeEnv());
 
   {
-    auto const * item = FindItem(manager.GetItems(), "tisseo");
+    auto const items = manager.GetItems();
+    auto const * item = FindItem(items, "tisseo");
     TEST(item, ());
     TEST(!item->m_installed, ());
   }
