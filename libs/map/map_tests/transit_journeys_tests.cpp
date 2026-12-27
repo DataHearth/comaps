@@ -78,6 +78,7 @@ std::string const kTisseo = "tisseo";
 std::string const kLio = "lio";
 std::string const kTisseoRtUrl = "https://rt.example.org/tisseo.pb";
 std::string const kLioRtUrl = "https://rt.example.org/lio.pb";
+std::string const kSecondRtUrl = "https://rt.example.org/tisseo-2.pb";
 
 char const * const kDirectoryJson = R"({
   "version": 2,
@@ -90,6 +91,16 @@ char const * const kDirectoryJson = R"({
      "license": "etalab-2.0", "license_url": "", "maps": ["HG", "Tarn"]}
   ]
 })";
+
+// As Tisséo has in the real directory.
+std::string TwoFeedsDirectoryJson()
+{
+  std::string json = kDirectoryJson;
+  std::string const first = R"(rt.example.org/tisseo.pb", "spec": "gtfs-rt", "access": "open", "size": 1000})";
+  json.insert(json.find(first) + first.size(),
+              R"(, {"url": "https://rt.example.org/tisseo-2.pb", "spec": "gtfs-rt", "access": "open", "size": 1000})");
+  return json;
+}
 
 // Too far from one another to be walked in the time of a ride.
 ms::LatLon constexpr kA(43.60, 1.44);
@@ -188,6 +199,12 @@ struct Streets
     TEST(m_changed.wait_for(lock, std::chrono::seconds(30), [&] { return m_made == made && m_alive == 0; }), ());
   }
 
+  int CountMade()
+  {
+    std::lock_guard lock(m_mutex);
+    return m_made;
+  }
+
   void Enter(base::Cancellable const & cancellable)
   {
     std::unique_lock lock(m_mutex);
@@ -266,7 +283,7 @@ protected:
     rtEnv.m_nowUtc = [this] { return m_nowUtc; };
     rtEnv.m_connection = [this] { return m_connection; };
     rtEnv.m_runLater = RunLater();
-    m_manager = std::make_unique<TransitNetworksManager>(base::JoinPath(m_dir, "store"), kDirectoryJson, m_fetcher, []
+    m_manager = std::make_unique<TransitNetworksManager>(base::JoinPath(m_dir, "store"), m_directory, m_fetcher, []
     { return std::vector<std::string>{"HG"}; }, m_rtFetcher, std::move(rtEnv));
 
     m_journeys = std::make_unique<TransitJourneys>(*m_manager, MakeEnv());
@@ -439,6 +456,7 @@ protected:
   };
 
   std::string const m_dir;
+  std::string m_directory = kDirectoryJson;
   std::optional<Platform::ThreadRunner> m_runner{std::in_place};
   int64_t m_nowUtc = At(7, 50);
   // Of m_nowUtc and m_mapAt.
@@ -702,6 +720,206 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_FeedsFasterThanTheSearches)
   TEST_EQUAL(arrivalOf(m_seen.front()), At(8, 21), ("its answer shows"));
   RunPendingGuiTasks();
   TEST_EQUAL(m_streets.m_made, made + 2, ("one more for all the others"));
+}
+
+class TwoFeedsTest : public JourneysTest
+{
+public:
+  TwoFeedsTest()
+  {
+    m_directory = TwoFeedsDirectoryJson();
+    Create();
+    Install(kTisseo);
+    SetFeed(kTisseoRtUrl, {});
+    SetFeed(kSecondRtUrl, {});
+    StartAndWait({kA, kC});
+    m_journeys->SetPanelOpen(true);
+    WaitUntil([this] { return Shown().size() == 2; });
+    // One more for a feed that came before the other one was asked for.
+    Settle();
+    m_made = m_streets.CountMade();
+  }
+
+  ~TwoFeedsTest() { m_rtFetcher.Hold(kSecondRtUrl, false); }
+
+protected:
+  using Feeds = std::vector<std::shared_ptr<timetable::RealtimeIndex const>>;
+
+  // Those that the journeys on the screen know.
+  Feeds Shown(std::string const & id = kTisseo) const { return FeedsOf(Get().m_networks, id); }
+  Feeds Read(std::string const & id = kTisseo) const { return FeedsOf(m_manager->GetJourneyNetworks(m_nowUtc), id); }
+  static Feeds FeedsOf(std::vector<TransitNetworksManager::JourneyNetwork> const & networks, std::string const & id)
+  {
+    auto const it = std::ranges::find(networks, id, &TransitNetworksManager::JourneyNetwork::m_id);
+    return it == networks.end() ? Feeds() : it->m_feeds;
+  }
+
+  // Enough for a search that was started, right or wrong.
+  void Settle()
+  {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    RunPendingGuiTasks();
+    RunPendingGuiTasks();
+  }
+
+  // Runs |start| until the first of the two feeds has answered, with a delay for the trip of 08:10. The second one
+  // does not answer yet.
+  void ReadTheFirst(std::function<void()> const & start)
+  {
+    auto const before = Read();
+    SetFeed(kTisseoRtUrl, {Late("1-0810", "B", 60)});
+    SetFeed(kSecondRtUrl, {Late("2-0822", "C", 120)});
+    m_rtFetcher.Hold(kSecondRtUrl, true);
+    start();
+    WaitUntil([&] { return Read() != before; });
+  }
+
+  // |expected| only says how many to wait for.
+  int Searches(int expected = 0)
+  {
+    base::Timer timer;
+    do
+      Settle();
+    while (m_streets.CountMade() - m_made < expected && timer.ElapsedSeconds() < 5);
+    return m_streets.CountMade() - m_made;
+  }
+
+  int64_t ArrivalOf0810() const { return Get().m_journeys.at(1).m_journey.m_arrivalUtc; }
+
+  int m_made = 0;
+};
+
+UNIT_CLASS_TEST(TwoFeedsTest, TransitJourneys_OneSearchForFeedsReadTogether)
+{
+  ReadTheFirst([this] { Advance(30); });
+  TEST_EQUAL(Searches(), 0, ("the second one is being read"));
+  m_rtFetcher.Hold(kSecondRtUrl, false);
+  WaitUntil([this] { return Shown() == Read() && ArrivalOf0810() == At(8, 34); });
+  TEST_EQUAL(Searches(1), 1, ());
+  Advance(5);
+  TEST_EQUAL(Searches(1), 1, ("nothing is left of the wait"));
+}
+
+UNIT_CLASS_TEST(TwoFeedsTest, TransitJourneys_FeedThatDoesNotAnswer)
+{
+  ReadTheFirst([this] { Advance(30); });
+  Advance(2);
+  TEST_EQUAL(Searches(), 0, ());
+  Advance(1);
+  TEST_EQUAL(Searches(1), 1, ("three seconds after the first one"));
+  TEST(Get().m_journeys.at(1).m_journey.m_rides[0].m_realtimeArrival, ());
+  m_rtFetcher.Hold(kSecondRtUrl, false);
+  WaitUntil([this] { return ArrivalOf0810() == At(8, 34); });
+  TEST_EQUAL(Searches(2), 2, ());
+}
+
+UNIT_CLASS_TEST(TwoFeedsTest, TransitJourneys_AnotherChangeDoesNotMakeTheWaitLonger)
+{
+  Publish(kLio, TwoLines(20 * 60, 21 * 60));
+  ReadTheFirst([this] { Advance(30); });
+  Advance(2);
+  Install(kLio);
+  TEST_EQUAL(Searches(), 0, ());
+  Advance(1);
+  TEST_EQUAL(Searches(1), 1, ());
+}
+
+UNIT_CLASS_TEST(TwoFeedsTest, TransitJourneys_FeedThatFails)
+{
+  ReadTheFirst([this]
+  {
+    {
+      std::lock_guard lock(m_rtFetcher.m_mutex);
+      m_rtFetcher.m_remotes[kSecondRtUrl] = {500, {}};
+    }
+    Advance(30);
+  });
+  TEST_EQUAL(Searches(), 0, ());
+  m_rtFetcher.Hold(kSecondRtUrl, false);
+  WaitUntil([this] { return Shown() == Read(); });
+  TEST_EQUAL(Searches(1), 1, ("its failure ends the wait"));
+
+  // It is asked again after the first one.
+  Advance(30);
+  WaitUntil([this] { return Shown() == Read(); });
+  TEST_EQUAL(Searches(2), 2, ());
+}
+
+// The second one ends a second later each time, and so starts a second later.
+UNIT_CLASS_TEST(TwoFeedsTest, TransitJourneys_FeedsReadOneAfterTheOther)
+{
+  ReadTheFirst([this] { Advance(30); });
+  Advance(1);
+  m_rtFetcher.Hold(kSecondRtUrl, false);
+  WaitUntil([this] { return Shown() == Read(); });
+  TEST_EQUAL(Searches(1), 1, ());
+
+  auto const gets = Gets(kSecondRtUrl);
+  auto const before = Read();
+  Advance(29);
+  WaitUntil([&] { return Read() != before; });
+  TEST_EQUAL(Searches(1), 1, ());
+  TEST_EQUAL(Gets(kSecondRtUrl), gets, ("in a second"));
+  auto const first = Read();
+  Advance(1);
+  WaitUntil([&] { return Read() != first; });
+  WaitUntil([this] { return Shown() == Read(); });
+  TEST_EQUAL(Searches(2), 2, ());
+}
+
+UNIT_CLASS_TEST(TwoFeedsTest, TransitJourneys_TheUserDoesNotWaitForFeeds)
+{
+  ReadTheFirst([this] { Advance(30); });
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, m_nowUtc}); });
+  TEST_EQUAL(Searches(1), 1, ());
+  TEST(Get().m_journeys.at(1).m_journey.m_rides[0].m_realtimeArrival, ());
+  Advance(5);
+  TEST_EQUAL(Searches(1), 1, ("it knows the first feed"));
+
+  // Nor when the panel opens again.
+  auto const before = Read();
+  m_rtFetcher.Hold(kSecondRtUrl, false);
+  WaitUntil([&] { return Read() != before && Shown() == Read(); });
+  m_made += Searches();
+  ReadTheFirst([this] { Advance(30); });
+  TEST_EQUAL(Searches(), 0, ());
+  m_journeys->SetPanelOpen(false);
+  m_journeys->SetPanelOpen(true);
+  WaitUntil([this] { return Shown() == Read(); });
+  TEST_EQUAL(Searches(1), 1, ());
+}
+
+UNIT_CLASS_TEST(TwoFeedsTest, TransitJourneys_FeedsReadDuringASearch)
+{
+  m_streets.Hold(true);
+  Advance(29);
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, m_nowUtc});
+  m_streets.WaitUntilHeld();
+  ReadTheFirst([this] { Advance(1); });
+  WaitForSearch([this] { m_streets.Hold(false); });
+  TEST_EQUAL(Searches(1), 1, ("the end of the search does not end the wait"));
+  m_rtFetcher.Hold(kSecondRtUrl, false);
+  WaitUntil([this] { return Shown() == Read(); });
+  TEST_EQUAL(Searches(2), 2, ());
+}
+
+// The stop card has it read, but no journey takes it.
+UNIT_CLASS_TEST(TwoFeedsTest, TransitJourneys_FeedOfAnotherNetwork)
+{
+  Publish(kLio, TwoLines(20 * 60, 21 * 60));
+  Install(kLio);
+  WaitUntil([this] { return Get().m_networks.size() == 2; });
+  SetFeed(kLioRtUrl, {});
+  m_manager->WatchStop(TransitNetworksManager::MapStop{kA, "A", false /* station */, "HG"});
+  WaitUntil([this] { return Shown(kLio).size() == 1; });
+  m_made += Searches();
+
+  auto const before = Read();
+  m_rtFetcher.Hold(kLioRtUrl, true);
+  Advance(30);
+  WaitUntil([&] { return Read().size() == 2 && Read()[0] != before[0] && Read()[1] != before[1]; });
+  TEST_EQUAL(Searches(1), 1, ());
+  m_rtFetcher.Hold(kLioRtUrl, false);
 }
 
 // Whatever the user changes during a search, its result never shows.

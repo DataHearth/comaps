@@ -122,6 +122,8 @@ public:
     // As in Board.
     bool m_manualRefresh = false;
     int64_t m_realtimeAtUtc = 0;
+    // As in TransitRealtime::NetworkState.
+    std::optional<int64_t> m_nextLightReadUtc;
   };
 
   using Listener = std::function<void()>;

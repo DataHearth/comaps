@@ -13,12 +13,14 @@
 #include "base/file_name_utils.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -107,7 +109,13 @@ public:
   // Runs the gui loop until no download is in progress.
   void Settle()
   {
-    while (!m_rt->IsIdleForTesting())
+    WaitUntil([this] { return m_rt->IsIdleForTesting(); });
+  }
+
+  // Looks at |isDone| after every change.
+  void WaitUntil(std::function<bool()> const & isDone)
+  {
+    while (!isDone())
     {
       m_waiting = true;
       testing::RunEventLoop();
@@ -581,5 +589,82 @@ UNIT_TEST(TransitRealtime_NoOverlap)
   f.Rt().Tick();
   f.Settle();
   TEST_EQUAL(f.Gets(), 1, ());
+}
+
+UNIT_TEST(TransitRealtime_HeavyFeedDoesNotDelayALightOne)
+{
+  Watched const light = {"tisseo", {Feed(kOtherUrl, 1000)}};
+  // The size of the second one is not known yet.
+  for (Watched const & heavy : {kHeavy, kLight})
+  {
+    Fixture f;
+    f.Serve(kUrl, 200, HeavyFeed());
+    f.Serve(kOtherUrl, 200, DelayFeed());
+    f.m_fetcher.Hold(kUrl, true);
+
+    f.Rt().Watch({heavy, light});
+    while (f.Gets() == 0)
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    f.WaitUntil([&] { return !f.Rt().Get(light).m_fresh.empty(); });
+    TEST(f.Rt().Get(heavy).m_fresh.empty(), ("still being read"));
+    TEST(!f.Rt().IsIdleForTesting(), ());
+
+    f.m_nowUtc += 60;
+    f.Rt().Tick();
+    f.WaitUntil([&] { return f.Gets(kOtherUrl) == 2 && f.Rt().Get(light).m_nextLightReadUtc == f.m_nowUtc + 30; });
+    TEST_EQUAL(f.Gets(), 1, ("never twice at the same time"));
+
+    f.m_fetcher.Hold(kUrl, false);
+    f.Settle();
+    TEST_EQUAL(f.Rt().Get(heavy).m_fresh.size(), 1, ());
+    TEST_EQUAL(f.Gets(), 1, ());
+  }
+}
+
+UNIT_TEST(TransitRealtime_DestroyedWhileFeedsWait)
+{
+  std::string const third = "https://rt.example.org/third.pb";
+  Fixture f;
+  f.m_fetcher.Hold(kUrl, true);
+  f.m_fetcher.Hold(kOtherUrl, true);
+  f.Rt().Watch({{"sncf", {Feed(kUrl, kHeavySize)}}, {"tisseo", {Feed(kOtherUrl, 1000), Feed(third, 1000)}}});
+  while (f.Gets() == 0 || f.Gets(kOtherUrl) == 0)
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  // The light one is over long before the heavy one, on which the destructor waits.
+  std::thread release([&]
+  {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    f.m_fetcher.Hold(kOtherUrl, false);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    f.m_fetcher.Hold(kUrl, false);
+  });
+  f.Create();
+  release.join();
+  TEST_EQUAL(f.Gets(third), 0, ("nothing starts any more"));
+}
+
+UNIT_TEST(TransitRealtime_NextLightRead)
+{
+  Fixture f;
+  f.Serve(kUrl, 200, DelayFeed());
+  f.Serve(kOtherUrl, 500, {});
+  Watched const first = {"a", {Feed(kUrl, 1000)}}, both = {"b", {Feed(kUrl, 1000), Feed(kOtherUrl, 1000)}};
+  TEST(!f.Rt().Get(first).m_nextLightReadUtc, ("nobody looks at it"));
+
+  f.m_fetcher.Hold(kUrl, true);
+  f.Rt().Watch({both});
+  TEST_EQUAL(f.Rt().Get(first).m_nextLightReadUtc, f.m_nowUtc, ("being read"));
+  f.m_fetcher.Hold(kUrl, false);
+  f.Settle();
+  TEST_EQUAL(f.Rt().Get(first).m_nextLightReadUtc, f.m_nowUtc + 30, ());
+  f.Advance(30);
+  TEST_EQUAL(f.Rt().Get(both).m_nextLightReadUtc, f.m_nowUtc + 30, ("the first of them"));
+  f.Serve(kUrl, 500, {});
+  f.Advance(30);
+  TEST_EQUAL(f.Rt().Get({"c", {Feed(kOtherUrl, 1000)}}).m_nextLightReadUtc, f.m_nowUtc + 30, ("it fails"));
+
+  Watched const heavy = {"sncf", {Feed("https://rt.example.org/heavy.pb", kHeavySize)}};
+  f.Watch({heavy});
+  TEST(!f.Rt().Get(heavy).m_nextLightReadUtc, ());
 }
 }  // namespace transit_realtime_tests

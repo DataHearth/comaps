@@ -47,6 +47,8 @@ public:
     bool m_manual = false;
     // Oldest last successful download among those feeds; 0 before the first.
     int64_t m_manualAtUtc = 0;
+    // When its next light feed is due, or now while one is being read. Only for a watched network; nullopt: none.
+    std::optional<int64_t> m_nextLightReadUtc;
   };
 
   // |fetcher| must outlive the object. |stateDir| keeps the last known sizes (realtime_sizes.json).
@@ -101,10 +103,16 @@ private:
 
   using KeyId = std::pair<std::string, timetable::RealtimeFeed::Access>;
 
+  // 0: unknown.
+  static uint64_t SizeOf(timetable::RealtimeFeed const & feed, FeedState const * state);
+
   StoredKey const * FindKey(std::string const & networkId, timetable::RealtimeFeed::Access access) const;
   bool CanRequest(std::string const & networkId, timetable::RealtimeFeed const & feed) const;
   std::optional<uint32_t> IntervalSec(timetable::RealtimeFeed const & feed, FeedState const * state,
                                       timetable::Connection connection) const;
+  // nullopt: only when the user asks.
+  std::optional<int64_t> NextReadUtc(timetable::RealtimeFeed const & feed, FeedState const & state, int64_t nowUtc,
+                                     timetable::Connection connection) const;
   void Start(std::string const & networkId, timetable::RealtimeFeed const & feed, int64_t nowUtc);
   void OnDownloaded(std::string const & networkId, timetable::RealtimeFeed const & feed, Downloaded const & result);
   void ForgetStaleUnwatched();
@@ -129,9 +137,10 @@ private:
   // Read and written on the gui thread only; cleared by the destructor so that tasks still queued there do nothing.
   std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 
-  // Its own thread: a slow feed must not delay an installation, nor the reverse. Last member, so that it is joined
-  // before anything a running download uses goes away.
-  base::DelayedThreadPool m_thread;
+  // Their own threads: a slow feed must not delay an installation, nor the reverse. A heavy one, which can take twenty
+  // seconds, must not delay the light ones either, nor may one that turns out to be heavy. Last members, so that they
+  // are joined before anything a running download uses goes away.
+  base::DelayedThreadPool m_lightThread, m_otherThread;
 };
 
 std::string DebugPrint(TransitRealtime::KeyState state);

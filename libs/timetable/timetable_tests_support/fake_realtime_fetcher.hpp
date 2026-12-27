@@ -8,8 +8,10 @@
 #include "coding/internal/file_data.hpp"
 
 #include <chrono>
+#include <condition_variable>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -44,6 +46,11 @@ public:
 
     if (delayMs > 0)
       std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+    {
+      // Not for ever, so that a test that fails ends.
+      std::unique_lock lock(m_mutex);
+      m_heldChanged.wait_for(lock, std::chrono::seconds(10), [&] { return !m_held.contains(feed.m_url); });
+    }
 
     RtResponse response;
     response.m_status = remote.m_status;
@@ -60,11 +67,26 @@ public:
     return response;
   }
 
+  // A feed that is held is asked for, but does not answer.
+  void Hold(std::string const & url, bool hold)
+  {
+    std::lock_guard lock(m_mutex);
+    if (hold)
+      m_held.insert(url);
+    else
+      m_held.erase(url);
+    m_heldChanged.notify_all();
+  }
+
   std::mutex m_mutex;
   std::map<std::string, Remote> m_remotes;
   std::map<std::string, int> m_gets;
   std::map<std::string, RealtimeKey> m_keys;
   int m_delayMs = 0;
+
+private:
+  std::condition_variable m_heldChanged;
+  std::set<std::string> m_held;
 };
 }  // namespace tests_support
 }  // namespace timetable

@@ -45,6 +45,12 @@ bool IsHeavy(uint64_t size)
 {
   return size > timetable::kHeavyFeedBytes;
 }
+
+// Not just "not heavy": the size may not be known yet.
+bool IsLight(uint64_t size)
+{
+  return size != 0 && !IsHeavy(size);
+}
 }  // namespace
 
 TransitRealtime::TransitRealtime(std::string stateDir, timetable::RealtimeFetcher & fetcher, Env env,
@@ -61,6 +67,9 @@ TransitRealtime::TransitRealtime(std::string stateDir, timetable::RealtimeFetche
 TransitRealtime::~TransitRealtime()
 {
   *m_alive = false;
+  // Both now: while one is joined, the other must not start what waits in its queue.
+  m_lightThread.Shutdown(base::DelayedThreadPool::Exit::SkipPending);
+  m_otherThread.Shutdown(base::DelayedThreadPool::Exit::SkipPending);
 }
 
 void TransitRealtime::SetPolicy(timetable::RefreshPolicy policy)
@@ -149,18 +158,13 @@ void TransitRealtime::Tick()
       if (state.m_inProgress)
         continue;
 
-      auto const interval = IntervalSec(feed, &state, connection);
-      bool due = state.m_dueNow || (interval && !state.m_endedAtUtc);
-      if (!due && interval)
-      {
-        auto const dueAtUtc = *state.m_endedAtUtc + WaitSec(*interval, state.m_failures);
-        if (dueAtUtc <= nowUtc)
-          due = true;
-        else
-          timerSec = static_cast<uint32_t>(std::min<int64_t>(timerSec, dueAtUtc - nowUtc));
-      }
-      if (due)
+      auto const nextUtc = NextReadUtc(feed, state, nowUtc, connection);
+      if (!nextUtc)
+        continue;
+      if (*nextUtc <= nowUtc)
         Start(network.m_networkId, feed, nowUtc);
+      else
+        timerSec = static_cast<uint32_t>(std::min<int64_t>(timerSec, *nextUtc - nowUtc));
     }
   }
 
@@ -193,7 +197,15 @@ TransitRealtime::NetworkState TransitRealtime::Get(Watched const & network) cons
       result.m_fresh.push_back(state->m_index);
     }
 
-    if (!m_policy.m_enabled || !CanRequest(network.m_networkId, feed) || IntervalSec(feed, state, connection))
+    if (!m_policy.m_enabled || !CanRequest(network.m_networkId, feed))
+      continue;
+    if (state && IsLight(SizeOf(feed, state)))
+    {
+      auto const nextUtc = state->m_inProgress ? nowUtc : NextReadUtc(feed, *state, nowUtc, connection);
+      if (nextUtc && (!result.m_nextLightReadUtc || *nextUtc < *result.m_nextLightReadUtc))
+        result.m_nextLightReadUtc = nextUtc;
+    }
+    if (IntervalSec(feed, state, connection))
       continue;
     result.m_manual = true;
     if (state && state->m_lastSuccessUtc != 0)
@@ -230,11 +242,27 @@ bool TransitRealtime::CanRequest(std::string const & networkId, RealtimeFeed con
   return feed.m_access == RealtimeFeed::Access::Open || FindKey(networkId, feed.m_access);
 }
 
+// static
+uint64_t TransitRealtime::SizeOf(RealtimeFeed const & feed, FeedState const * state)
+{
+  return state && state->m_size != 0 ? state->m_size : feed.m_size;
+}
+
 std::optional<uint32_t> TransitRealtime::IntervalSec(RealtimeFeed const & feed, FeedState const * state,
                                                      timetable::Connection connection) const
 {
-  auto const size = state && state->m_size != 0 ? state->m_size : feed.m_size;
-  return timetable::RefreshIntervalSec(size, connection, m_policy);
+  return timetable::RefreshIntervalSec(SizeOf(feed, state), connection, m_policy);
+}
+
+std::optional<int64_t> TransitRealtime::NextReadUtc(RealtimeFeed const & feed, FeedState const & state, int64_t nowUtc,
+                                                    timetable::Connection connection) const
+{
+  if (state.m_dueNow)
+    return nowUtc;
+  auto const interval = IntervalSec(feed, &state, connection);
+  if (!interval)
+    return {};
+  return state.m_endedAtUtc ? *state.m_endedAtUtc + WaitSec(*interval, state.m_failures) : nowUtc;
 }
 
 void TransitRealtime::Start(std::string const & networkId, RealtimeFeed const & feed, int64_t nowUtc)
@@ -249,8 +277,9 @@ void TransitRealtime::Start(std::string const & networkId, RealtimeFeed const & 
     key = stored->m_key;
   auto path = base::JoinPath(m_stateDir, "realtime-" + std::to_string(m_nextTmpFile++) + ".tmp");
 
-  m_thread.Push([this, alive = m_alive, &fetcher = m_fetcher, networkId, feed, key = std::move(key),
-                 path = std::move(path), nowUtc]
+  auto & thread = IsLight(SizeOf(feed, &state)) ? m_lightThread : m_otherThread;
+  thread.Push([this, alive = m_alive, &fetcher = m_fetcher, networkId, feed, key = std::move(key),
+               path = std::move(path), nowUtc]
   {
     auto result = std::make_shared<Downloaded>();
     base::Timer timer;

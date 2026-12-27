@@ -25,6 +25,8 @@ using JourneyNetwork = TransitNetworksManager::JourneyNetwork;
 using JourneyNetworks = std::vector<JourneyNetwork>;
 
 uint32_t constexpr kRefreshSec = 60;
+// From the first feed that has come.
+uint32_t constexpr kMaxFeedsWaitSec = 3;
 // Between the last journey shown and the next ones.
 int64_t constexpr kNextSec = 60;
 
@@ -250,7 +252,7 @@ void TransitJourneys::Stop()
   m_untoldResult = Status::Idle;
   m_frozen.reset();
   m_current.clear();
-  m_isAsked = m_isWaitingForTimetables = m_isRefreshDue = false;
+  m_isAsked = m_isWaitingForTimetables = m_isRefreshDue = m_isWaitingForFeeds = false;
   Publish();
 }
 
@@ -355,7 +357,7 @@ void TransitJourneys::Ask()
 void TransitJourneys::Search()
 {
   CancelSearch();
-  m_isRefreshDue = false;
+  m_isRefreshDue = m_isWaitingForFeeds = false;
   ArmTimer(kRefreshSec);
   m_isWaitingForTimetables = m_networks.IsLoading();
   if (m_isWaitingForTimetables)
@@ -397,8 +399,30 @@ void TransitJourneys::Search()
 void TransitJourneys::Refresh()
 {
   m_isRefreshDue = true;
-  if (IsStarted() && m_isPanelOpen && !m_cancellable)
+  if (IsStarted() && m_isPanelOpen && !m_cancellable && !m_isWaitingForFeeds)
     Search();
+}
+
+bool TransitJourneys::IsFeedExpected() const
+{
+  auto const tooLateUtc = m_env.m_nowUtc() + kMaxFeedsWaitSec;
+  return std::ranges::any_of(m_current, [&](JourneyNetwork const & network)
+  {
+    return network.m_nextLightReadUtc && *network.m_nextLightReadUtc < tooLateUtc &&
+           base::IsExist(m_followed, network.m_id);
+  });
+}
+
+void TransitJourneys::WaitForFeeds()
+{
+  m_isWaitingForFeeds = true;
+  m_env.m_runLater(kMaxFeedsWaitSec, [this, alive = m_alive, generation = ++m_feedsWaitGeneration]
+  {
+    if (!*alive || generation != m_feedsWaitGeneration || !m_isWaitingForFeeds)
+      return;
+    m_isWaitingForFeeds = false;
+    Refresh();
+  });
 }
 
 void TransitJourneys::CancelSearch()
@@ -466,7 +490,14 @@ void TransitJourneys::OnNetworksChanged()
   auto networks = m_networks.GetJourneyNetworks(m_env.m_nowUtc());
   bool const mustSearch = !HaveSameData(networks, m_current);
   m_current = std::move(networks);
-  if (mustSearch)
+  bool const isFeedExpected = IsFeedExpected();
+  bool const isWaitOver = m_isWaitingForFeeds && !isFeedExpected;
+  if (isWaitOver)
+    m_isWaitingForFeeds = false;
+  else if (mustSearch && isFeedExpected && !m_isWaitingForFeeds)
+    WaitForFeeds();
+
+  if (mustSearch || isWaitOver)
     Refresh();
   else if (UpdateNetworksInfo())
     Notify();

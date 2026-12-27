@@ -49,7 +49,8 @@ class RealtimeFetcher
 {
 public:
   virtual ~RealtimeFetcher() = default;
-  // Blocking; call it off the gui thread. The body goes to |toPath| when the status is 200.
+  // Blocking; call it off the gui thread, from several threads at once if need be. The body goes to |toPath| when the
+  // status is 200.
   virtual RtResponse Get(RealtimeFeed const & feed, RealtimeKey const & key, std::string const & toPath) = 0;
 };
 

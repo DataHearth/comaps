@@ -192,8 +192,11 @@ private:
   void Ask();
   // Takes the place of the search in progress.
   void Search();
-  // By itself: once the search in progress is over, and only while the panel is open.
+  // By itself: once the search in progress is over and the feeds have come, and only while the panel is open.
   void Refresh();
+  // Whether a light feed that the journeys follow is being read, or is about to be.
+  bool IsFeedExpected() const;
+  void WaitForFeeds();
   void CancelSearch();
   void OnFound(Request const & request, Result result);
   void ArmTimer(uint32_t delaySec);
@@ -237,6 +240,8 @@ private:
   bool m_isWaitingForTimetables = false;
   // Something changed since the last search started.
   bool m_isRefreshDue = false;
+  // The refresh waits for the feeds that are read together with the one that came first.
+  bool m_isWaitingForFeeds = false;
   std::vector<std::string> m_followed;
   View m_view;
 
@@ -244,6 +249,8 @@ private:
   std::shared_ptr<base::Cancellable> m_cancellable;
   // Only the timer task armed last carries the current value; the earlier ones do nothing.
   uint64_t m_timerGeneration = 0;
+  // The same, for the end of the wait.
+  uint64_t m_feedsWaitGeneration = 0;
 
   ThreadChecker m_threadChecker;
   // Read and written on the gui thread only; cleared by the destructor so that tasks still queued there do nothing.

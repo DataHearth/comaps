@@ -195,7 +195,7 @@ std::vector<TransitNetworksManager::JourneyNetwork> TransitNetworksManager::GetJ
   {
     auto state = RealtimeOf(network.m_id, nowUtc);
     networks.push_back({network.m_id, network.m_name, network.m_timetable, std::move(state.m_fresh), state.m_manual,
-                        state.m_manualAtUtc});
+                        state.m_manualAtUtc, state.m_nextLightReadUtc});
   }
   return networks;
 }
