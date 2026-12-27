@@ -1,13 +1,16 @@
-• Revisión de las indicaciones de giro en CarPlay: corregidos varios errores, como retrasos en las instrucciones, indicaciones de siguiente giro con dirección incorrecta, e indicaciones funcionando solo con la función de síntesis de voz (TTS) activada
-• Solucionado error que provocaba cierres inesperados en los resultados de búsqueda de CarPlay
-• Gestionar vehículos que limitan la visualización de listas en CarPlay durante la conducción
-• Corregidos iconos de configuración invisibles en iOS 27 en CarPlay
-• Corregida la posición de la flecha al iniciar la navegación desde el panel de control y al pasar a la vista principal
-• Mejora del contraste en modo oscuro: texto y carreteras más legibles
-• Inclusión de zonas peligrosas
-• Distinción entre opciones vegetarianas y solo vegetariano
-• Eliminada indicación «siga recto» al cruzar carreteras grandes
-• Divididos Tanzania, Vietnam, Malasia y Guangdong (China) en mapas más pequeños
-• Añadida palabra clave de búsqueda "?reviews" para encontrar lugares con reseñas
-• Mostrar información de segunda mano en la página del lugar, además de añadir locales de música, cafeterías y más
-• Datos de OpenStreetMap actualizados al 5 de noviembre y actualizaciones semanales posteriores
+• Mapas de interiores en edificios compatibles: consulta tiendas y estancias
+• Mejor contraste en modo oscuro
+• Modo oscuro por defecto (modo automático)
+• Nueva flecha de navegación y colores de indicadores de carretera
+• Añadidas tirolinas, vías de escape de emergencia y desguaces
+• Los Favoritos conservan los detalles de sus puntos de interés (PDI)
+• Menor retardo al arrastrar el mapa
+• Mejores categorías de búsqueda, con pistas de hielo incluidas
+• Nombre y nivel de las entradas al metro ahora editables
+• Corregido un error al importar favoritos con nombres en varios idiomas
+• Corregido un fallo en rutas que volvían sobre sí mismas
+• Añadidos el esperanto y otros idiomas que faltaban
+• Corregida la ausencia del icono del operador en el editor
+• Inicio de sesión en OpenStreetMap más seguro
+• Datos de OSM a 25 de diciembre, con actualizaciones semanales
+• Una futura versión dejará de ser compatible con iOS/iPadOS anteriores a la 18
