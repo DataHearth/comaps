@@ -27,7 +27,8 @@ final class JourneyFormatter
   record Texts(@NonNull String minute, @NonNull String hour, @NonNull String tomorrow, @NonNull String walk,
                @NonNull String noneBefore, @NonNull String realtime, @NonNull String spoken, @NonNull String stepWalk,
                @NonNull String stepDirection, @NonNull String stepAlight, @NonNull String stepAlightUnnamed,
-               @NonNull String stepArrival, @NonNull IntFunction<String> stops, @NonNull IntFunction<String> distance)
+               @NonNull String stepArrival, @NonNull String missedConnection, @NonNull String cancelled,
+               @NonNull IntFunction<String> stops, @NonNull IntFunction<String> distance)
   {}
 
   sealed interface Piece permits WalkPiece, RidePiece {}
@@ -44,7 +45,10 @@ final class JourneyFormatter
                  @NonNull String text, @NonNull String note, @NonNull String spoken)
   {}
 
-  record Row(@NonNull String ends, @NonNull String duration, @NonNull List<Piece> pieces, @NonNull String spoken) {}
+  /// broken says why the journey cannot be made any more, and is empty for the others.
+  record Row(@NonNull String broken, @NonNull String ends, @NonNull String duration, @NonNull List<Piece> pieces,
+             @NonNull String spoken)
+  {}
 
   @NonNull
   private final Texts mTexts;
@@ -72,9 +76,18 @@ final class JourneyFormatter
         withDay(clock(journey.arrivalUtc()), journey.arrivalUtc(), journey, nowUtcSec, tomorrowInASentence());
     final String duration = duration(minutesBetween(journey.departureUtc(), journey.arrivalUtc()));
 
+    final String broken = switch (journey.breakKind())
+    {
+      case JourneysView.BREAK_MISSED_CONNECTION -> mTexts.missedConnection();
+      case JourneysView.BREAK_CANCELLED -> mTexts.cancelled();
+      default -> "";
+    };
+
     final List<Piece> pieces = new ArrayList<>();
-    final StringBuilder spoken =
-        new StringBuilder(String.format(Locale.ROOT, mTexts.spoken(), departure, arrival, duration));
+    final StringBuilder spoken = new StringBuilder();
+    if (!broken.isEmpty())
+      spoken.append(broken).append(", ");
+    spoken.append(String.format(Locale.ROOT, mTexts.spoken(), departure, arrival, duration));
     for (JourneysView.Step step : journey.steps())
     {
       if (step instanceof JourneysView.Walk walk && walk.minutes() > 0)
@@ -93,7 +106,7 @@ final class JourneyFormatter
           spoken.append(' ').append(mTexts.realtime());
       }
     }
-    return new Row(departure + mArrow + arrival, duration, pieces, spoken.toString());
+    return new Row(broken, departure + mArrow + arrival, duration, pieces, spoken.toString());
   }
 
   @NonNull

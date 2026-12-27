@@ -1130,7 +1130,7 @@
     <string name="transit_realtime_refresh">Refresh</string>
     <string name="transit_departures_later">then ^1</string>
     <string name="transit_realtime">Real time</string>
-    <string name="transit_realtime_summary">Delays, cancellations and disruptions when a stop is open</string>
+    <string name="transit_realtime_summary">Delays, cancellations and disruptions when a stop or a journey is open</string>
     <string name="transit_realtime_save_data">Save data</string>
     <string name="transit_realtime_save_data_summary">On mobile data, heavy feeds are refreshed only on request</string>
     <string name="transit_realtime_key_required">Real time: key required</string>
@@ -1180,4 +1180,10 @@
     <!-- Instead of "Get off at %s" when the stop has no name -->
     <string name="transit_journey_step_alight_unnamed">Get off</string>
     <string name="transit_journey_step_arrival">Arrival</string>
+    <!-- On a journey that the user has chosen: a vehicle now leaves before one can get there -->
+    <string name="transit_journey_missed">Missed connection</string>
+    <!-- On a journey that the user has chosen: one of its vehicles does not run -->
+    <string name="transit_journey_cancelled">Trip cancelled</string>
+    <!-- Followed by the button "View" -->
+    <string name="transit_journey_suggest">Timetables exist here</string>
 </resources>

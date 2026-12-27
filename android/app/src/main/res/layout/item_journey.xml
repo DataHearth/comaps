@@ -15,6 +15,18 @@
     android:paddingEnd="@dimen/margin_half"
     android:paddingBottom="@dimen/margin_quarter_plus">
 
+  <com.google.android.material.textview.MaterialTextView
+      android:id="@+id/journey_broken"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:importantForAccessibility="no"
+      android:textAlignment="viewStart"
+      android:textAppearance="@style/MwmTextAppearance.Body3"
+      android:textColor="?attr/colorError"
+      android:textStyle="bold"
+      android:visibility="gone"
+      tools:text="@string/transit_journey_missed" />
+
   <LinearLayout
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
@@ -49,6 +61,11 @@
       android:importantForAccessibility="noHideDescendants"
       app:chipSpacingHorizontal="@dimen/margin_quarter"
       app:chipSpacingVertical="@dimen/margin_eighth" />
+
+  <app.organicmaps.widget.TransitAlertsView
+      android:id="@+id/journey_alerts"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content" />
 
   <TableLayout
       android:id="@+id/journey_steps"

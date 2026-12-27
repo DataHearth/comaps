@@ -57,6 +57,13 @@
         android:paddingEnd="@dimen/margin_half"
         android:paddingBottom="@dimen/margin_quarter">
 
+      <app.organicmaps.widget.TransitRealtimeView
+          android:id="@+id/journeys_realtime"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:paddingStart="@dimen/margin_half"
+          android:paddingEnd="0dp" />
+
       <include
           android:id="@+id/journeys_message"
           layout="@layout/item_transit_message"
@@ -100,4 +107,33 @@
       </LinearLayout>
     </LinearLayout>
   </ScrollView>
+
+  <LinearLayout
+      android:id="@+id/journeys_notice"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingStart="@dimen/margin_base"
+      android:paddingEnd="@dimen/margin_quarter"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toBottomOf="@id/journeys_scroll">
+
+    <include
+        android:id="@+id/journeys_notice_message"
+        layout="@layout/item_transit_message"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1" />
+
+    <ImageButton
+        android:id="@+id/journeys_notice_close"
+        android:layout_width="@dimen/height_block_base"
+        android:layout_height="@dimen/height_block_base"
+        android:background="?selectableItemBackgroundBorderless"
+        android:contentDescription="@string/close"
+        app:srcCompat="@drawable/ic_close"
+        app:tint="?iconTint" />
+  </LinearLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

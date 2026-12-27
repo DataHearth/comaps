@@ -11,6 +11,7 @@ import app.organicmaps.sdk.transit.JourneysView.Journey;
 import app.organicmaps.sdk.transit.JourneysView.Ride;
 import app.organicmaps.sdk.transit.JourneysView.Step;
 import app.organicmaps.sdk.transit.JourneysView.Walk;
+import app.organicmaps.sdk.transit.StopBoard;
 import app.organicmaps.sdk.transit.TransitJourneys;
 import org.junit.Test;
 
@@ -26,14 +27,16 @@ public class JourneyDetailTest
 
   private static Journey journey(long departure, long delay)
   {
-    return new Journey(departure + delay, departure + 600 + delay, false,
-                       new Step[] {new Walk(1, 70, false), ride("B", departure, departure + 600, 5, delay)});
+    return new Journey(departure + delay, departure + 600 + delay, JourneysView.BREAK_NONE,
+                       new Step[] {new Walk(1, 70, false), ride("B", departure, departure + 600, 5, delay)},
+                       new StopBoard.Alert[0]);
   }
 
   private static JourneysView view(int selected, boolean selectedByUser, Journey... journeys)
   {
-    return new JourneysView(JourneysView.STATUS_READY, JourneysView.STATUS_READY, TransitJourneys.KIND_NOW, 0, journeys,
-                            selected, selectedByUser, null, true, 0);
+    return new JourneysView(JourneysView.STATUS_READY, JourneysView.STATUS_READY, true, TransitJourneys.KIND_NOW, 0,
+                            journeys, selected, selectedByUser, null, true, 0, new StopBoard.Expired[0], new String[0],
+                            false, 0);
   }
 
   private void openFirst()
@@ -132,13 +135,22 @@ public class JourneyDetailTest
     assertEquals(key, JourneyDetail.keyOf(journey(1000, 180)));
     assertNotEquals(key, JourneyDetail.keyOf(journey(1060, 0)));
     // Two quays with the same name.
-    assertNotEquals(key, JourneyDetail.keyOf(new Journey(1000, 1600, false, new Step[] {ride("B", 1000, 1600, 6, 0)})));
-    assertNotEquals(key, JourneyDetail.keyOf(new Journey(1000, 1600, false, new Step[] {ride("B", 1000, 1660, 5, 0)})));
-    assertNotEquals(key, JourneyDetail.keyOf(new Journey(1000, 1600, false, new Step[] {ride("A", 1000, 1600, 5, 0)})));
+    assertNotEquals(key,
+                    JourneyDetail.keyOf(new Journey(1000, 1600, JourneysView.BREAK_NONE,
+                                                    new Step[] {ride("B", 1000, 1600, 6, 0)}, new StopBoard.Alert[0])));
+    assertNotEquals(key,
+                    JourneyDetail.keyOf(new Journey(1000, 1600, JourneysView.BREAK_NONE,
+                                                    new Step[] {ride("B", 1000, 1660, 5, 0)}, new StopBoard.Alert[0])));
+    assertNotEquals(key,
+                    JourneyDetail.keyOf(new Journey(1000, 1600, JourneysView.BREAK_NONE,
+                                                    new Step[] {ride("A", 1000, 1600, 5, 0)}, new StopBoard.Alert[0])));
     assertNotEquals(
-        key, JourneyDetail.keyOf(new Journey(1000, 2600, false,
-                                             new Step[] {ride("B", 1000, 1600, 5, 0), ride("A", 2000, 2600, 5, 0)})));
+        key, JourneyDetail.keyOf(new Journey(1000, 2600, JourneysView.BREAK_NONE,
+                                             new Step[] {ride("B", 1000, 1600, 5, 0), ride("A", 2000, 2600, 5, 0)},
+                                             new StopBoard.Alert[0])));
     // The walks are not part of it: they may be computed again.
-    assertEquals(key, JourneyDetail.keyOf(new Journey(1000, 1600, false, new Step[] {ride("B", 1000, 1600, 5, 0)})));
+    assertEquals(key,
+                 JourneyDetail.keyOf(new Journey(1000, 1600, JourneysView.BREAK_NONE,
+                                                 new Step[] {ride("B", 1000, 1600, 5, 0)}, new StopBoard.Alert[0])));
   }
 }

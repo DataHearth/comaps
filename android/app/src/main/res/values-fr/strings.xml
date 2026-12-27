@@ -1059,7 +1059,7 @@
     <string name="transit_realtime_refresh">Actualiser</string>
     <string name="transit_departures_later">puis ^1</string>
     <string name="transit_realtime">Temps réel</string>
-    <string name="transit_realtime_summary">Retards, annulations et perturbations quand une fiche d\'arrêt est ouverte</string>
+    <string name="transit_realtime_summary">Retards, annulations et perturbations quand une fiche d\'arrêt ou un itinéraire est ouvert</string>
     <string name="transit_realtime_save_data">Économiser les données</string>
     <string name="transit_realtime_save_data_summary">En données mobiles, les flux lourds ne sont actualisés qu\'à la demande</string>
     <string name="transit_realtime_key_required">Temps réel : clé requise</string>
@@ -1096,4 +1096,7 @@
     <string name="transit_journey_step_alight">Descendre à %s</string>
     <string name="transit_journey_step_alight_unnamed">Descendre</string>
     <string name="transit_journey_step_arrival">Arrivée</string>
+    <string name="transit_journey_missed">Correspondance manquée</string>
+    <string name="transit_journey_cancelled">Course annulée</string>
+    <string name="transit_journey_suggest">Des horaires existent ici</string>
 </resources>

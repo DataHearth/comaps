@@ -9,6 +9,7 @@ import app.organicmaps.sdk.transit.JourneysView.Journey;
 import app.organicmaps.sdk.transit.JourneysView.Ride;
 import app.organicmaps.sdk.transit.JourneysView.Step;
 import app.organicmaps.sdk.transit.JourneysView.Walk;
+import app.organicmaps.sdk.transit.StopBoard;
 import app.organicmaps.sdk.transit.TransitJourneys;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -40,10 +41,11 @@ public class JourneyFormatterTest
 
   private static JourneyFormatter formatter(boolean rtl)
   {
-    final JourneyFormatter.Texts texts = new JourneyFormatter.Texts(
-        "min", "h", "Demain", "marche %s", "Pas de trajet avant %s", "Temps réel", "De %1$s à %2$s, %3$s",
-        "Marcher %1$s (%2$s)", "%1$s → direction %2$s", "Descendre à %s", "Descendre", "Arrivée",
-        stops -> stops == 1 ? "1 arrêt" : stops + " arrêts", meters -> meters + " m");
+    final JourneyFormatter.Texts texts =
+        new JourneyFormatter.Texts("min", "h", "Demain", "marche %s", "Pas de trajet avant %s", "Temps réel",
+                                   "De %1$s à %2$s, %3$s", "Marcher %1$s (%2$s)", "%1$s → direction %2$s",
+                                   "Descendre à %s", "Descendre", "Arrivée", "Correspondance manquée", "Course annulée",
+                                   stops -> stops == 1 ? "1 arrêt" : stops + " arrêts", meters -> meters + " m");
     return new JourneyFormatter(texts, format("HH:mm"), format("EEE d MMM"), rtl);
   }
 
@@ -101,7 +103,17 @@ public class JourneyFormatterTest
 
   private static Journey journey(String departure, String arrival, Step... steps)
   {
-    return new Journey(at(departure), at(arrival), false, steps);
+    return journey(at(departure), at(arrival), steps);
+  }
+
+  private static Journey journey(long departure, long arrival, Step... steps)
+  {
+    return new Journey(departure, arrival, JourneysView.BREAK_NONE, steps, new StopBoard.Alert[0]);
+  }
+
+  private static Journey broken(int breakKind, String departure, String arrival, Step... steps)
+  {
+    return new Journey(at(departure), at(arrival), breakKind, steps, new StopBoard.Alert[0]);
   }
 
   private static JourneysView view(int kind, String asked, Journey... journeys)
@@ -111,8 +123,8 @@ public class JourneyFormatterTest
 
   private static JourneysView view(int kind, long asked, Journey... journeys)
   {
-    return new JourneysView(JourneysView.STATUS_READY, JourneysView.STATUS_READY, kind, asked, journeys, 0, false, null,
-                            journeys.length > 0, 0);
+    return new JourneysView(JourneysView.STATUS_READY, JourneysView.STATUS_READY, true, kind, asked, journeys, 0, false,
+                            null, journeys.length > 0, 0, new StopBoard.Expired[0], new String[0], false, 0);
   }
 
   private JourneyFormatter.Row row(Journey journey)
@@ -168,7 +180,7 @@ public class JourneyFormatterTest
   @Test
   public void durationIsThatOfTheTimesShown()
   {
-    final JourneyFormatter.Row row = row(new Journey(at("14:07") + 50, at("14:41") + 10, false, new Step[0]));
+    final JourneyFormatter.Row row = row(journey(at("14:07") + 50, at("14:41") + 10));
     assertEquals("14:07 → 14:41", row.ends());
     assertEquals("34 min", row.duration());
   }
@@ -204,14 +216,13 @@ public class JourneyFormatterTest
   public void otherDays()
   {
     final LocalDate tomorrow = TODAY.plusDays(1);
-    final Journey early = new Journey(at(tomorrow, "06:12"), at(tomorrow, "06:40"), false, new Step[0]);
+    final Journey early = journey(at(tomorrow, "06:12"), at(tomorrow, "06:40"));
     assertEquals("Demain 06:12 → 06:40", row(early).ends());
-    final Journey overnight = new Journey(at("23:50"), at(tomorrow, "00:20"), false, new Step[0]);
+    final Journey overnight = journey(at("23:50"), at(tomorrow, "00:20"));
     assertEquals("23:50 → demain 00:20", row(overnight).ends());
     assertEquals("30 min", row(overnight).duration());
     assertEquals("De 23:50 à demain 00:20, 30 min", row(overnight).spoken());
-    final Journey late =
-        new Journey(at(TODAY.plusDays(2), "06:12"), at(TODAY.plusDays(2), "06:40"), false, new Step[0]);
+    final Journey late = journey(at(TODAY.plusDays(2), "06:12"), at(TODAY.plusDays(2), "06:40"));
     assertEquals("mer. 30 déc. 06:12 → 06:40", row(late).ends());
     assertEquals("Demain 06:12", mFormatter.time(at(tomorrow, "06:12"), at("14:00")));
     assertEquals("16:40", mFormatter.time(at("16:40"), at("14:00")));
@@ -222,15 +233,11 @@ public class JourneyFormatterTest
   {
     final LocalDate tomorrow = TODAY.plusDays(1);
     final LocalDate later = TODAY.plusDays(2);
-    assertEquals("Demain 23:50 → mer. 30 déc. 00:20",
-                 row(new Journey(at(tomorrow, "23:50"), at(later, "00:20"), false, new Step[0])).ends());
-    assertEquals("13:26 → mer. 30 déc. 09:13",
-                 row(new Journey(at("13:26"), at(later, "09:13"), false, new Step[0])).ends());
+    assertEquals("Demain 23:50 → mer. 30 déc. 00:20", row(journey(at(tomorrow, "23:50"), at(later, "00:20"))).ends());
+    assertEquals("13:26 → mer. 30 déc. 09:13", row(journey(at("13:26"), at(later, "09:13"))).ends());
     // It left yesterday: a time alone would be of the same day.
-    assertEquals(
-        "dim. 27 déc. 23:50 → lun. 28 déc. 00:20",
-        mFormatter.row(new Journey(at(TODAY.minusDays(1), "23:50"), at("00:20"), false, new Step[0]), at("00:05"))
-            .ends());
+    assertEquals("dim. 27 déc. 23:50 → lun. 28 déc. 00:20",
+                 mFormatter.row(journey(at(TODAY.minusDays(1), "23:50"), at("00:20")), at("00:05")).ends());
   }
 
   @Test
@@ -263,8 +270,7 @@ public class JourneyFormatterTest
   @Test
   public void firstDepartureTomorrow()
   {
-    final Journey early =
-        new Journey(at(TODAY.plusDays(1), "06:12"), at(TODAY.plusDays(1), "06:40"), false, new Step[0]);
+    final Journey early = journey(at(TODAY.plusDays(1), "06:12"), at(TODAY.plusDays(1), "06:40"));
     assertEquals("Pas de trajet avant demain 06:12",
                  mFormatter.noneBefore(view(TransitJourneys.KIND_NOW, "22:00", early), at("22:00")));
   }
@@ -274,8 +280,8 @@ public class JourneyFormatterTest
   {
     final Journey selected = journey("14:18", "14:43");
     final LocalDate tomorrow = TODAY.plusDays(1);
-    final Journey first = new Journey(at(tomorrow, "05:18"), at(tomorrow, "05:40"), false, new Step[0]);
-    final Journey second = new Journey(at(tomorrow, "05:28"), at(tomorrow, "05:50"), false, new Step[0]);
+    final Journey first = journey(at(tomorrow, "05:18"), at(tomorrow, "05:40"));
+    final Journey second = journey(at(tomorrow, "05:28"), at(tomorrow, "05:50"));
     assertEquals("Pas de trajet avant demain 05:18",
                  mFormatter.noneBefore(
                      view(TransitJourneys.KIND_DEPART, at(tomorrow, "02:00"), selected, first, second), at("14:19")));
@@ -293,12 +299,12 @@ public class JourneyFormatterTest
   {
     final JourneyFormatter.Texts texts =
         new JourneyFormatter.Texts("min", "h", "Tomorrow", "walk %s", "No journey before %s", "Real time", "", "", "",
-                                   "", "", "", stops -> "", meters -> "");
+                                   "", "", "", "", "", stops -> "", meters -> "");
     final DateFormat day = new SimpleDateFormat("EEE d MMM", Locale.ENGLISH);
     day.setTimeZone(TimeZone.getTimeZone(ZONE));
     final JourneyFormatter english = new JourneyFormatter(texts, format("HH:mm"), day, false);
     final LocalDate later = TODAY.plusDays(2);
-    final Journey first = new Journey(at(later, "06:12"), at(later, "06:40"), false, new Step[0]);
+    final Journey first = journey(at(later, "06:12"), at(later, "06:40"));
     final JourneysView view = view(TransitJourneys.KIND_NOW, "22:00", first);
     assertEquals("No journey before Wed 30 Dec 06:12", english.noneBefore(view, at("22:00")));
     assertEquals("No journey before tomorrow 06:12", english.noneBefore(view, at(TODAY.plusDays(1), "22:00")));
@@ -307,7 +313,7 @@ public class JourneyFormatterTest
   @Test
   public void firstDepartureAfterABrokenJourney()
   {
-    final Journey broken = new Journey(at("14:50"), at("15:10"), true, new Step[0]);
+    final Journey broken = broken(JourneysView.BREAK_CANCELLED, "14:50", "15:10");
     assertEquals(
         "Pas de trajet avant 16:45",
         mFormatter.noneBefore(view(TransitJourneys.KIND_NOW, "14:40", broken, journey("16:45", "17:00")), at("14:40")));
@@ -363,6 +369,20 @@ public class JourneyFormatterTest
   }
 
   @Test
+  public void brokenJourneySaysWhy()
+  {
+    final Step[] steps = {walk(4), scheduled("B", "14:12")};
+    final JourneyFormatter.Row missed = row(broken(JourneysView.BREAK_MISSED_CONNECTION, "14:07", "14:41", steps));
+    assertEquals("Correspondance manquée", missed.broken());
+    assertEquals("Correspondance manquée, De 14:07 à 14:41, 34 min, marche 4 min, B 14:12", missed.spoken());
+    assertEquals("14:07 → 14:41", missed.ends());
+    final JourneyFormatter.Row cancelled = row(broken(JourneysView.BREAK_CANCELLED, "14:07", "14:41", steps));
+    assertEquals("Course annulée", cancelled.broken());
+    assertEquals("Course annulée, De 14:07 à 14:41, 34 min, marche 4 min, B 14:12", cancelled.spoken());
+    assertEquals("", row(journey("14:07", "14:41", steps)).broken());
+  }
+
+  @Test
   public void stepsOfAJourney()
   {
     final Journey journey =
@@ -411,7 +431,7 @@ public class JourneyFormatterTest
     final Ride night =
         new Ride("tisseo", "N1", "", METRO_YELLOW, BLACK, "Gare", "Palais", "Carmes", 3, at(tomorrow, "00:10"),
                  at(tomorrow, "00:09"), at(tomorrow, "00:20"), at(tomorrow, "00:20"), true, false, false, true);
-    final Journey journey = new Journey(at("23:35"), at(tomorrow, "00:24"), false, new Step[] {evening, night});
+    final Journey journey = journey(at("23:35"), at(tomorrow, "00:24"), evening, night);
     assertEquals(List.of("23:40  [B] Jean Jaurès → direction Ramonville", //
                          "       5 arrêts, 10 min", //
                          "23:50  Descendre à Palais", //

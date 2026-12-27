@@ -2,6 +2,7 @@
 
 #include "app/organicmaps/sdk/Framework.hpp"
 #include "app/organicmaps/sdk/core/jni_helper.hpp"
+#include "app/organicmaps/sdk/transit/JavaTransitMessages.hpp"
 #include "app/organicmaps/sdk/transit/JavaTransitText.hpp"
 
 #include "map/transit/journey_display.hpp"
@@ -79,9 +80,11 @@ jobject ToJavaRide(JNIEnv * env, timetable::JourneyRide const & ride, JourneyRid
 jobject ToJavaJourney(JNIEnv * env, TransitJourneys::Shown const & shown, JourneyNetworks const & networks)
 {
   static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/JourneysView$Journey");
-  static jmethodID const ctor =
-      jni::GetConstructorID(env, clazz, "(JJZ[Lapp/organicmaps/sdk/transit/JourneysView$Step;)V");
+  static jmethodID const ctor = jni::GetConstructorID(env, clazz,
+                                                      "(JJI[Lapp/organicmaps/sdk/transit/JourneysView$Step;"
+                                                      "[Lapp/organicmaps/sdk/transit/StopBoard$Alert;)V");
   static jclass const stepClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/JourneysView$Step");
+  static jclass const alertClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Alert");
 
   auto const & journey = shown.m_journey;
   struct Step
@@ -106,9 +109,10 @@ jobject ToJavaJourney(JNIEnv * env, TransitJourneys::Shown const & shown, Journe
     return step.m_walk ? ToJavaWalk(env, step.m_walk->m_sec, step.m_walk->m_distanceM, step.m_walk->m_estimated)
                        : ToJavaRide(env, *step.m_ride, *step.m_data, networks);
   }));
+  jni::TScopedLocalObjectArrayRef const alerts(env, jni::ToJavaArray(env, alertClazz, shown.m_alerts, ToJavaAlert));
   return env->NewObject(clazz, ctor, static_cast<jlong>(journey.m_departureUtc),
-                        static_cast<jlong>(journey.m_arrivalUtc),
-                        static_cast<jboolean>(shown.m_break != timetable::JourneyBreak::None), jSteps.get());
+                        static_cast<jlong>(journey.m_arrivalUtc), static_cast<jint>(shown.m_break), jSteps.get(),
+                        alerts.get());
 }
 
 jint ToJavaTimeKind(TransitJourneys::View const & view)
@@ -122,9 +126,12 @@ jobject ToJavaJourneysView(JNIEnv * env, TransitJourneys::View const & view)
 {
   static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/JourneysView");
   static jmethodID const ctor = jni::GetConstructorID(env, clazz,
-                                                      "(IIIJ[Lapp/organicmaps/sdk/transit/JourneysView$Journey;IZ"
-                                                      "Lapp/organicmaps/sdk/transit/JourneysView$Walk;ZI)V");
+                                                      "(IIZIJ[Lapp/organicmaps/sdk/transit/JourneysView$Journey;IZ"
+                                                      "Lapp/organicmaps/sdk/transit/JourneysView$Walk;ZI"
+                                                      "[Lapp/organicmaps/sdk/transit/StopBoard$Expired;"
+                                                      "[Ljava/lang/String;ZJ)V");
   static jclass const journeyClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/JourneysView$Journey");
+  static jclass const expiredClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Expired");
 
   auto const found = view.m_untoldResult == TransitJourneys::Status::Idle ? view.m_found : view.m_untoldResult;
   jni::TScopedLocalObjectArrayRef const journeys(
@@ -133,11 +140,16 @@ jobject ToJavaJourneysView(JNIEnv * env, TransitJourneys::View const & view)
   { return ToJavaJourney(env, shown, view.m_networks); }));
   jni::TScopedLocalRef const walkOnly(
       env, view.m_walkOnly ? ToJavaWalk(env, view.m_walkOnly->m_sec, view.m_walkOnly->m_distanceM, false) : nullptr);
-  return env->NewObject(clazz, ctor, static_cast<jint>(view.m_status), static_cast<jint>(found), ToJavaTimeKind(view),
-                        static_cast<jlong>(view.m_time.m_utc), journeys.get(), static_cast<jint>(view.m_selected),
-                        static_cast<jboolean>(view.m_isSelectedByUser), walkOnly.get(),
-                        static_cast<jboolean>(view.m_hasNext),
-                        static_cast<jint>(view.m_lastDay ? view.m_lastDay->ToDays() : 0));
+  jni::TScopedLocalObjectArrayRef const expired(env,
+                                                jni::ToJavaArray(env, expiredClazz, view.m_expired, ToJavaExpired));
+  jni::TScopedLocalObjectArrayRef const maps(env, jni::ToJavaStringArray(env, view.m_mapsWithSuggestions));
+  return env->NewObject(clazz, ctor, static_cast<jint>(view.m_status), static_cast<jint>(found),
+                        static_cast<jboolean>(view.m_found != TransitJourneys::Status::NoTimetable),
+                        ToJavaTimeKind(view), static_cast<jlong>(view.m_time.m_utc), journeys.get(),
+                        static_cast<jint>(view.m_selected), static_cast<jboolean>(view.m_isSelectedByUser),
+                        walkOnly.get(), static_cast<jboolean>(view.m_hasNext),
+                        static_cast<jint>(view.m_lastDay ? view.m_lastDay->ToDays() : 0), expired.get(), maps.get(),
+                        static_cast<jboolean>(view.m_manualRefresh), static_cast<jlong>(view.m_realtimeAtUtc));
 }
 }  // namespace
 

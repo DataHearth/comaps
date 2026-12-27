@@ -13,6 +13,7 @@ public final class TransitDepartures
   /// Real-time feeds are downloaded only for the stop of an open card: true while the card shows the selection.
   public static native void nativeWatchSelection(boolean open);
 
-  /// Downloads now the feeds of the watched stop that are not refreshed automatically.
+  /// Downloads now the feeds of the watched stop, and of the journeys of an open panel, that are not refreshed
+  /// automatically.
   public static native void nativeRefreshRealtime();
 }

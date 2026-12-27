@@ -1,7 +1,6 @@
 package app.organicmaps.downloader;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.text.TextUtils;
 import android.view.View;
 import androidx.annotation.NonNull;
@@ -52,12 +51,7 @@ final class TransitSuggestion
   {
     // A download ends while the user looks elsewhere: the message waits for them instead of timing out.
     final Snackbar snackbar = Snackbar.make(anchor, R.string.transit_networks_available, Snackbar.LENGTH_INDEFINITE);
-    snackbar.setAction(R.string.transit_networks_view, v -> {
-      final Intent intent = new Intent(activity, SettingsActivity.class);
-      intent.putExtra(SettingsActivity.EXTRA_OPEN_TRANSIT_NETWORKS, true);
-      intent.putExtra(SettingsActivity.EXTRA_TRANSIT_MAP, countryId);
-      activity.startActivity(intent);
-    });
+    snackbar.setAction(R.string.transit_networks_view, v -> SettingsActivity.openTransitNetworks(activity, countryId));
     // Swiping it away only works inside a CoordinatorLayout, which the downloads screen is not.
     snackbar.getView().setOnClickListener(v -> snackbar.dismiss());
     snackbar.show();

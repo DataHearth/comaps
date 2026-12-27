@@ -1,7 +1,10 @@
 package app.organicmaps.settings;
 
+import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.preference.Preference;
@@ -14,9 +17,17 @@ public class SettingsActivity
     extends BaseToolbarActivity implements PreferenceFragmentCompat.OnPreferenceStartFragmentCallback,
                                            PreferenceFragmentCompat.OnPreferenceStartScreenCallback
 {
-  public static final String EXTRA_OPEN_TRANSIT_NETWORKS = "open_transit_networks";
-  /// With EXTRA_OPEN_TRANSIT_NETWORKS: country id of the map whose networks the list opens on.
-  public static final String EXTRA_TRANSIT_MAP = "transit_map";
+  private static final String EXTRA_OPEN_TRANSIT_NETWORKS = "open_transit_networks";
+  private static final String EXTRA_TRANSIT_MAP = "transit_map";
+
+  /// map is the country id of the map whose networks the list opens on.
+  public static void openTransitNetworks(@NonNull Activity activity, @Nullable String map)
+  {
+    final Intent intent = new Intent(activity, SettingsActivity.class);
+    intent.putExtra(EXTRA_OPEN_TRANSIT_NETWORKS, true);
+    intent.putExtra(EXTRA_TRANSIT_MAP, map);
+    activity.startActivity(intent);
+  }
 
   @Override
   protected void onSafeCreate(@Nullable Bundle savedInstanceState)

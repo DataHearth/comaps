@@ -2,6 +2,7 @@
 
 #include "app/organicmaps/sdk/Framework.hpp"
 #include "app/organicmaps/sdk/core/jni_helper.hpp"
+#include "app/organicmaps/sdk/transit/JavaTransitMessages.hpp"
 #include "app/organicmaps/sdk/transit/JavaTransitText.hpp"
 #include "app/organicmaps/sdk/transit/JavaUtcOffset.hpp"
 
@@ -37,36 +38,14 @@ jobject ToJavaRow(JNIEnv * env, timetable::BoardRow const & row)
   static jclass const departureClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Departure");
 
   jni::TScopedLocalRef const networkId(env, jni::ToJavaString(env, row.m_networkId));
-  jni::TScopedLocalRef const shortName(env, jni::ToJavaString(env, row.m_route.m_shortName));
-  jni::TScopedLocalRef const longName(env, jni::ToJavaString(env, row.m_route.m_longName));
-  jni::TScopedLocalRef const headsign(env, jni::ToJavaString(env, row.m_headsign));
+  jni::TScopedLocalRef const shortName(env, ToJavaName(env, row.m_route.m_shortName));
+  jni::TScopedLocalRef const longName(env, ToJavaName(env, row.m_route.m_longName));
+  jni::TScopedLocalRef const headsign(env, ToJavaName(env, row.m_headsign));
   jni::TScopedLocalObjectArrayRef const departures(
       env, jni::ToJavaArray(env, departureClazz, row.m_departures, ToJavaDeparture));
   return env->NewObject(clazz, ctor, networkId.get(), shortName.get(), longName.get(), ToJavaColor(row.m_route.m_color),
                         ToJavaColor(row.m_route.m_textColor), headsign.get(), departures.get(),
                         static_cast<jboolean>(row.m_nextDay));
-}
-
-jobject ToJavaExpired(JNIEnv * env, timetable::ExpiredNetwork const & expired)
-{
-  static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Expired");
-  static jmethodID const ctor = jni::GetConstructorID(env, clazz, "(Ljava/lang/String;Ljava/lang/String;I)V");
-
-  jni::TScopedLocalRef const id(env, jni::ToJavaString(env, expired.m_networkId));
-  jni::TScopedLocalRef const name(env, jni::ToJavaString(env, expired.m_networkName));
-  return env->NewObject(clazz, ctor, id.get(), name.get(), static_cast<jint>(expired.m_validTo.ToDays()));
-}
-
-jobject ToJavaAlert(JNIEnv * env, timetable::BoardAlert const & alert)
-{
-  static jclass const clazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Alert");
-  static jmethodID const ctor =
-      jni::GetConstructorID(env, clazz, "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
-
-  jni::TScopedLocalRef const networkId(env, jni::ToJavaString(env, alert.m_networkId));
-  jni::TScopedLocalRef const title(env, jni::ToJavaString(env, alert.m_title));
-  jni::TScopedLocalRef const text(env, jni::ToJavaString(env, alert.m_text));
-  return env->NewObject(clazz, ctor, networkId.get(), title.get(), text.get());
 }
 
 jobject ToJavaStopBoard(JNIEnv * env, TransitNetworksManager::Board const & board)
