@@ -70,6 +70,8 @@ struct PlanResult
     Cancelled     // the rest is empty
   };
   Status m_status = Status::NoTimetable;
+  // As the crow flies, whatever the streets say: when they are not on the device, the map is what is missing.
+  bool m_hasStopsNearEnds = false;
   // Three at most, sorted by departure. Every walk is routed, or estimated outside the maps.
   std::vector<Journey> m_journeys;
   // The whole way on foot, when it is short or faster than the journeys.

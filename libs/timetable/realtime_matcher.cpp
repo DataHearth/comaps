@@ -304,6 +304,17 @@ std::string DebugPrint(BoardAlert::Scope scope)
   UNREACHABLE();
 }
 
+void ArrangeAlerts(std::vector<BoardAlert> & alerts)
+{
+  std::ranges::stable_sort(alerts, {}, &BoardAlert::m_scope);
+  std::vector<BoardAlert> unique;
+  for (BoardAlert & alert : alerts)
+    if (std::ranges::none_of(unique, [&](BoardAlert const & kept)
+    { return kept.m_title == alert.m_title && kept.m_text == alert.m_text; }))
+      unique.push_back(std::move(alert));
+  alerts = std::move(unique);
+}
+
 RealtimeIndex::RealtimeIndex(RtFeed feed, int64_t fetchedAtUtc)
   : m_feed(std::move(feed))
   , m_timestampUtc(m_feed.m_timestampUtc != 0 ? m_feed.m_timestampUtc : fetchedAtUtc)

@@ -17,6 +17,7 @@ set(SRC
   get_altitude_test.cpp
   guides_tests.cpp
   pedestrian_route_test.cpp
+  pedestrian_walk_router_tests.cpp
   road_graph_tests.cpp
   roundabouts_tests.cpp
   route_test.cpp

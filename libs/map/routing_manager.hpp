@@ -62,6 +62,7 @@ class CountryInfoGetter;
 
 namespace routing
 {
+class IndexRouter;
 class NumMwmIds;
 using NumMwmId = std::uint16_t;
 RouterType GetLastUsedRouter();
@@ -350,6 +351,10 @@ public:
   void SetPreviewedTurnChangedCallback(PreviewedTurnChangedCallback callback);
 
   routing::RouterType GetCurrentRouterType() const { return m_currentRouterType; }
+
+  // On the maps of the device, for a use of its own. Callable from any thread after Init(); the router must be used on
+  // a single one, and not after the manager is destroyed.
+  std::unique_ptr<routing::IndexRouter> MakeIndexRouter(routing::VehicleType type);
 
   m2::PointD GetJunctionPointForUpcomingTurn(uint32_t segmentIndex) const;
   double GetDirectionForUpcomingTurn(uint32_t segmentIndex) const;

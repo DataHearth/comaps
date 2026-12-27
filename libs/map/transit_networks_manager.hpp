@@ -98,6 +98,32 @@ public:
     int64_t m_realtimeAtUtc = 0;
   };
 
+  struct LoadedTimetable
+  {
+    explicit LoadedTimetable(timetable::Timetable && tt)
+      : m_timetable(std::move(tt))
+      , m_locator(m_timetable)
+      , m_ids(m_timetable)
+    {}
+
+    timetable::Timetable m_timetable;
+    // Refer to m_timetable: declared after it.
+    timetable::StopLocator m_locator;
+    timetable::TimetableIds m_ids;
+  };
+
+  // A network for the search of journeys, which may keep it after it is updated or removed.
+  struct JourneyNetwork
+  {
+    std::string m_id, m_name;
+    std::shared_ptr<LoadedTimetable const> m_timetable;
+    // Those fresh enough to be used.
+    std::vector<std::shared_ptr<timetable::RealtimeIndex const>> m_feeds;
+    // As in Board.
+    bool m_manualRefresh = false;
+    int64_t m_realtimeAtUtc = 0;
+  };
+
   using Listener = std::function<void()>;
   using LocalMapsFn = std::function<std::vector<std::string>()>;
 
@@ -119,13 +145,20 @@ public:
   Board GetBoard(MapStop const & stop, int64_t nowUtc, timetable::UtcOffsetFn const & offset,
                  std::string_view lang = {}) const;
 
+  // True from the start until the installed timetables can be used. The listeners fire then.
+  bool IsLoading() const;
+  // The loaded networks, always in the same order as long as they are the same.
+  std::vector<JourneyNetwork> GetJourneyNetworks(int64_t nowUtc) const;
+
   void SetRealtimePolicy(bool enabled, bool saveData);
   // An empty |secret| erases the key.
   void SetRealtimeKey(std::string const & id, timetable::RealtimeFeed::Access access, std::string const & user,
                       std::string const & secret);
   // nullopt: no stop card is open.
   void WatchStop(std::optional<MapStop> const & stop);
-  // Downloads now the feeds of the watched stop that are not refreshed automatically.
+  // Feeds followed on top of those of the open stop card. Empty: none.
+  void WatchNetworks(std::vector<std::string> ids);
+  // Downloads now the watched feeds that are not refreshed automatically.
   void RefreshRealtime();
 
   void Install(std::string const & id);
@@ -146,22 +179,10 @@ public:
 
   // Called on the gui thread after every state change.
   void SetListener(Listener listener);
+  // The same, for TransitJourneys: SetListener belongs to the user interface.
+  void SetJourneysListener(Listener listener);
 
 private:
-  struct LoadedTimetable
-  {
-    explicit LoadedTimetable(timetable::Timetable && tt)
-      : m_timetable(std::move(tt))
-      , m_locator(m_timetable)
-      , m_ids(m_timetable)
-    {}
-
-    timetable::Timetable m_timetable;
-    // Refer to m_timetable: declared after it.
-    timetable::StopLocator m_locator;
-    timetable::TimetableIds m_ids;
-  };
-
   // Immutable once built, so that a snapshot taken by the gui thread stays valid while |m_thread| builds the next.
   struct Loaded
   {
@@ -202,6 +223,8 @@ private:
   // Those of the directory when it knows the network, else those written in the manifest at install time.
   std::vector<timetable::RealtimeFeed> const & RealtimeFeedsOf(timetable::NetworkInfo const & info) const;
   bool IsExpired(std::string const & id, int64_t nowUtc) const;
+  // Empty for a network that was removed or has expired.
+  TransitRealtime::NetworkState RealtimeOf(std::string const & id, int64_t nowUtc) const;
   struct StopSource
   {
     Loaded::Network const * m_network;
@@ -232,8 +255,10 @@ private:
   std::map<std::string, timetable::NetworkInfo, std::less<>> m_customRequests;
   std::vector<std::string> m_removedWithMaps;
   std::shared_ptr<Loaded const> m_loaded = std::make_shared<Loaded const>();
-  Listener m_listener;
+  bool m_isLoading = true;
+  Listener m_listener, m_journeysListener;
   std::optional<MapStop> m_watchedStop;
+  std::vector<std::string> m_watchedNetworks;
   std::function<int64_t()> m_nowUtc;
 
   ThreadChecker m_threadChecker;

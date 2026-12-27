@@ -39,6 +39,8 @@ set(SRC
   isolines_manager.hpp
   mwm_url.cpp
   mwm_url.hpp
+  pedestrian_walk_router.cpp
+  pedestrian_walk_router.hpp
   place_page_info.cpp
   place_page_info.hpp
   position_provider.hpp
@@ -69,6 +71,8 @@ set(SRC
   transit/transit_reader.hpp
   transit_feature_modes.cpp
   transit_feature_modes.hpp
+  transit_journeys.cpp
+  transit_journeys.hpp
   transit_networks_manager.cpp
   transit_networks_manager.hpp
   transit_realtime.cpp

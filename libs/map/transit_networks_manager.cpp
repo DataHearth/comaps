@@ -6,6 +6,7 @@
 
 #include "base/assert.hpp"
 #include "base/logging.hpp"
+#include "base/stl_helpers.hpp"
 #include "base/string_utils.hpp"
 #include "base/timer.hpp"
 
@@ -161,27 +162,42 @@ TransitNetworksManager::Board TransitNetworksManager::GetBoard(MapStop const & s
   {
     timetable::BoardSource source{network->m_id, network->m_name, &network->m_timetable->m_timetable, std::move(stops),
                                   stop.m_modes};
-    auto const * installed = FindInstalled(network->m_id);
-    if (installed && !IsExpired(network->m_id, nowUtc))
+    auto state = RealtimeOf(network->m_id, nowUtc);
+    if (!state.m_fresh.empty())
     {
-      auto state = m_realtime.Get({network->m_id, RealtimeFeedsOf(installed->m_info)});
-      if (!state.m_fresh.empty())
-      {
-        realtime.push_back(std::make_unique<timetable::NetworkRealtime>(
-            network->m_timetable->m_timetable, network->m_timetable->m_ids, std::move(state.m_fresh), nowUtc, offset));
-        source.m_realtime = realtime.back().get();
-        source.m_alertSource = realtime.back().get();
-      }
-      board.m_manualRefresh = board.m_manualRefresh || state.m_manual;
-      if (state.m_manualAtUtc != 0 && (board.m_realtimeAtUtc == 0 || state.m_manualAtUtc < board.m_realtimeAtUtc))
-        board.m_realtimeAtUtc = state.m_manualAtUtc;
+      realtime.push_back(std::make_unique<timetable::NetworkRealtime>(
+          network->m_timetable->m_timetable, network->m_timetable->m_ids, std::move(state.m_fresh), nowUtc, offset));
+      source.m_realtime = realtime.back().get();
+      source.m_alertSource = realtime.back().get();
     }
+    board.m_manualRefresh = board.m_manualRefresh || state.m_manual;
+    if (state.m_manualAtUtc != 0 && (board.m_realtimeAtUtc == 0 || state.m_manualAtUtc < board.m_realtimeAtUtc))
+      board.m_realtimeAtUtc = state.m_manualAtUtc;
     sources.push_back(std::move(source));
   }
 
   board.m_board = timetable::BuildStopBoard(sources, nowUtc, offset, kBoardDeparturesPerRow, lang);
   board.m_suggestInstall = sources.empty() && HasSuggestionsFor(stop.m_map);
   return board;
+}
+
+bool TransitNetworksManager::IsLoading() const
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  return m_isLoading;
+}
+
+std::vector<TransitNetworksManager::JourneyNetwork> TransitNetworksManager::GetJourneyNetworks(int64_t nowUtc) const
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  std::vector<JourneyNetwork> networks;
+  for (auto const & network : m_loaded->m_networks)
+  {
+    auto state = RealtimeOf(network.m_id, nowUtc);
+    networks.push_back({network.m_id, network.m_name, network.m_timetable, std::move(state.m_fresh), state.m_manual,
+                        state.m_manualAtUtc});
+  }
+  return networks;
 }
 
 void TransitNetworksManager::SetRealtimePolicy(bool enabled, bool saveData)
@@ -201,6 +217,13 @@ void TransitNetworksManager::WatchStop(std::optional<MapStop> const & stop)
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
   m_watchedStop = stop;
+  UpdateWatch();
+}
+
+void TransitNetworksManager::WatchNetworks(std::vector<std::string> ids)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  m_watchedNetworks = std::move(ids);
   UpdateWatch();
 }
 
@@ -393,6 +416,12 @@ void TransitNetworksManager::SetListener(Listener listener)
   m_listener = std::move(listener);
 }
 
+void TransitNetworksManager::SetJourneysListener(Listener listener)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  m_journeysListener = std::move(listener);
+}
+
 bool TransitNetworksManager::IsBusy(std::string const & id) const
 {
   auto const it = m_status.find(id);
@@ -420,6 +449,14 @@ bool TransitNetworksManager::IsExpired(std::string const & id, int64_t nowUtc) c
   return installed && installed->m_validTo != timetable::Date{} && installed->m_validTo < today;
 }
 
+TransitRealtime::NetworkState TransitNetworksManager::RealtimeOf(std::string const & id, int64_t nowUtc) const
+{
+  auto const * installed = FindInstalled(id);
+  if (!installed || IsExpired(id, nowUtc))
+    return {};
+  return m_realtime.Get({id, RealtimeFeedsOf(installed->m_info)});
+}
+
 std::vector<TransitNetworksManager::StopSource> TransitNetworksManager::SourcesAt(MapStop const & stop) const
 {
   std::vector<StopSource> sources;
@@ -439,20 +476,22 @@ std::vector<TransitNetworksManager::StopSource> TransitNetworksManager::SourcesA
 
 void TransitNetworksManager::UpdateWatch()
 {
-  std::vector<TransitRealtime::Watched> watched;
+  auto ids = m_watchedNetworks;
   if (m_watchedStop)
-  {
-    auto const nowUtc = m_nowUtc();
     for (auto const & source : SourcesAt(*m_watchedStop))
-    {
-      auto const & id = source.m_network->m_id;
-      auto const * installed = FindInstalled(id);
-      if (!installed || IsExpired(id, nowUtc))
-        continue;
-      auto const & feeds = RealtimeFeedsOf(installed->m_info);
-      if (!feeds.empty())
-        watched.push_back({id, feeds});
-    }
+      if (!base::IsExist(ids, source.m_network->m_id))
+        ids.push_back(source.m_network->m_id);
+
+  std::vector<TransitRealtime::Watched> watched;
+  auto const nowUtc = m_nowUtc();
+  for (auto const & id : ids)
+  {
+    auto const * installed = FindInstalled(id);
+    if (!installed || IsExpired(id, nowUtc))
+      continue;
+    auto const & feeds = RealtimeFeedsOf(installed->m_info);
+    if (!feeds.empty())
+      watched.push_back({id, feeds});
   }
   m_realtime.Watch(std::move(watched));
 }
@@ -532,6 +571,7 @@ void TransitNetworksManager::LoadTimetables()
   PostToGui([this, loaded = std::shared_ptr<Loaded const>(std::move(loaded))]() mutable
   {
     m_loaded = std::move(loaded);
+    m_isLoading = false;
     UpdateWatch();
     Notify();
   });
@@ -570,7 +610,9 @@ void TransitNetworksManager::OnFinished(std::string const & id, timetable::Insta
 
 void TransitNetworksManager::Notify() const
 {
-  // A copy, since the listener may replace itself.
+  // Copies, since a listener may replace itself.
+  if (auto const listener = m_journeysListener)
+    listener();
   if (auto const listener = m_listener)
     listener();
 }

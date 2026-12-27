@@ -15,6 +15,7 @@
 
 #include "routing_common/vehicle_model.hpp"
 
+#include "geometry/latlon.hpp"
 #include "geometry/point2d.hpp"
 #include "geometry/tree4d.hpp"
 
@@ -116,12 +117,27 @@ public:
   /// \returns walking seconds between |point| and each of |stops|, in the same order; nullopt when it takes more than
   /// |maxSec|, when no loaded map covers the stop or when it has no road within
   /// FeaturesRoadGraph::kClosestEdgesRadiusM. One wave for all the stops.
-  /// \note Leaves the last route and the guides as they are. Keeps the loaded graph for the next calls: use
-  /// ClearState() to free it, and when the set of maps has changed.
+  /// \note Leaves the last route and the guides as they are. Keeps the loaded graph, and the roads to avoid with it,
+  /// for the next calls of this method and of CalculateWalkRoute(): use ClearState() to free it, and when the set of
+  /// maps has changed.
   std::vector<std::optional<uint32_t>> CalculateWalkTimes(m2::PointD const & point,
                                                           std::vector<m2::PointD> const & stops, uint32_t maxSec,
                                                           WalkDirection direction,
                                                           base::Cancellable const & cancellable);
+
+  struct WalkRoute
+  {
+    // Rounded up, like the times of CalculateWalkTimes().
+    uint32_t m_sec = 0;
+    double m_distanceM = 0.0;
+    std::vector<ms::LatLon> m_points;
+  };
+
+  /// \returns the route of CalculateRoute() without its directions; nullopt when there is none, when no loaded map
+  /// covers it or when it is cancelled.
+  /// \note Shares the graph and the notes of CalculateWalkTimes(). Never logs a position.
+  std::optional<WalkRoute> CalculateWalkRoute(m2::PointD const & from, m2::PointD const & to,
+                                              base::Cancellable const & cancellable);
 
   bool GetBestOutgoingEdges(m2::PointD const & checkpoint, WorldGraph & graph, std::vector<Edge> & edges);
 
@@ -342,6 +358,5 @@ private:
 
   // Loading the graph of a map takes longer than a wave in it, see CalculateWalkTimes().
   std::unique_ptr<WorldGraph> m_walkWorldGraph;
-  RoutingOptions m_walkRoutingOptions;
 };
 }  // namespace routing

@@ -221,6 +221,11 @@ vector<RouteMarkData> DeserializeRoutePoints(string const & data)
   }
 }
 
+bool HasAltitudes(VehicleType type)
+{
+  return type != VehicleType::Car && type != VehicleType::Decoder;
+}
+
 VehicleType GetVehicleType(RouterType routerType)
 {
   switch (routerType)
@@ -612,11 +617,20 @@ void RoutingManager::Init(std::shared_ptr<routing::NumMwmIds> ptr)
   SetRouterImpl(GetLastUsedRouter());
 }
 
+std::unique_ptr<IndexRouter> RoutingManager::MakeIndexRouter(VehicleType type)
+{
+  return make_unique<IndexRouter>(type, HasAltitudes(type), m_callbacks.m_countryParentNameGetterFn,
+                                  [this](m2::PointD const & p)
+  { return m_callbacks.m_countryInfoGetter().GetRegionCountryId(p); }, [this](string const & countryId)
+  { return m_callbacks.m_countryInfoGetter().GetLimitRectForLeaf(countryId); }, m_numMwmIDs, m_numMwmTree,
+                                  m_routingSession, m_callbacks.m_dataSourceGetter());
+}
+
 void RoutingManager::SetRouterImpl(RouterType type)
 {
   VehicleType const vehicleType = GetVehicleType(type);
 
-  m_loadAltitudes = (vehicleType != VehicleType::Car) && (vehicleType != VehicleType::Decoder);
+  m_loadAltitudes = HasAltitudes(vehicleType);
 
   std::unique_ptr<IRouter> router;
   std::unique_ptr<AbsentRegionsFinder> absentFinder;
@@ -645,12 +659,7 @@ void RoutingManager::SetRouterImpl(RouterType type)
       return mwmId.IsAlive();
     };
 
-    auto const getMwmRectByName = [this](string const & countryId)
-    { return m_callbacks.m_countryInfoGetter().GetLimitRectForLeaf(countryId); };
-
-    router = make_unique<IndexRouter>(vehicleType, m_loadAltitudes, m_callbacks.m_countryParentNameGetterFn,
-                                      countryFileGetter, getMwmRectByName, m_numMwmIDs, m_numMwmTree, m_routingSession,
-                                      dataSource);
+    router = MakeIndexRouter(vehicleType);
     absentFinder = make_unique<AbsentRegionsFinder>(countryFileGetter, localFileChecker, m_numMwmIDs, dataSource);
   }
 

@@ -37,6 +37,9 @@ struct BoardAlert
 
 std::string DebugPrint(BoardAlert::Scope scope);
 
+// Those of one or several networks, for the user to read: the most precise scope first, one per title and text.
+void ArrangeAlerts(std::vector<BoardAlert> & alerts);
+
 // A trip departing on the board.
 struct BoardTrip
 {

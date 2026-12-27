@@ -1026,4 +1026,57 @@ UNIT_TEST(TransitNetworksManager_ManualRefreshOnBoard)
   manager.SetRealtimePolicy(false /* enabled */, false /* saveData */);
   TEST(!HasRealtime(BoardAtA(manager)), ());
 }
+
+UNIT_TEST(TransitNetworksManager_JourneyNetworks)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  auto const validTo = Date::FromDays(Today().ToDays() + 60);
+  fetcher.m_remotes[kTisseoUrl] = {ws.Feed("tisseo", validTo), "etag:1"};
+  fetcher.m_remotes[kLioUrl] = {ws.Feed("lio", Date::FromDays(Today().ToDays() - 2)), "etag:1"};
+  FakeRealtimeFetcher rtFetcher;
+  rtFetcher.m_remotes[kTisseoRtUrl] = {200, DelayFeed()};
+  rtFetcher.m_remotes[kLioRtUrl] = {200, DelayFeed()};
+  Maps maps = {"HG"};
+  Platform::ThreadRunner runner;
+  TransitNetworksManager manager(ws.StoreDir(), RealtimeDirectoryJson(R"("access": "open")"), fetcher,
+                                 [&maps] { return maps; }, rtFetcher, RealtimeEnv());
+  auto const networks = [&manager]
+  { return manager.GetJourneyNetworks(static_cast<int64_t>(base::SecondsSinceEpoch())); };
+
+  TEST(manager.IsLoading(), ());
+  TEST(networks().empty(), ());
+  WaitUntil(manager, [&manager](std::vector<Item> const &) { return !manager.IsLoading(); });
+  TEST(networks().empty(), ());
+
+  int notified = 0;
+  manager.SetJourneysListener([&notified] { ++notified; });
+  InstallAndWait(manager, "lio");
+  manager.Install("tisseo");
+  WaitUntil(manager, [&](std::vector<Item> const &) { return networks().size() == 2; });
+  TEST_GREATER(notified, 0, ("next to the listener of the user interface"));
+
+  auto const before = networks();
+  auto const tisseo = before[0].m_id == "tisseo" ? 0 : 1;
+  TEST_EQUAL(before[tisseo].m_name, "Tisséo", ());
+  TEST_EQUAL(before[tisseo].m_timetable->m_timetable.ValidTo(), validTo, ());
+  TEST(before[tisseo].m_feeds.empty(), ());
+
+  // The expired one is there for the past, without real time.
+  manager.WatchNetworks({"lio", "tisseo", "unknown"});
+  WaitUntil(manager, [&](std::vector<Item> const &) { return !networks()[tisseo].m_feeds.empty(); });
+  TEST_EQUAL(Gets(rtFetcher, kLioRtUrl), 0, ());
+  TEST_EQUAL(Gets(rtFetcher, kTisseoRtUrl), 1, ());
+  TEST(networks()[tisseo].m_timetable == before[tisseo].m_timetable, ("the same object"));
+
+  // One download for the stop card and the journeys together.
+  manager.WatchStop(kStopA);
+  manager.WatchNetworks({});
+  manager.WatchNetworks({"tisseo"});
+  manager.WatchStop(std::nullopt);
+  manager.Remove("tisseo");
+  WaitUntil(manager, [&](std::vector<Item> const &) { return networks().size() == 1; });
+  TEST_EQUAL(Gets(rtFetcher, kTisseoRtUrl), 1, ());
+  TEST_EQUAL(before[tisseo].m_timetable->m_timetable.StopCount(), 2, ("still readable"));
+}
 }  // namespace transit_networks_manager_tests

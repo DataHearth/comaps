@@ -17,6 +17,7 @@ set(SRC
   search_api_tests.cpp
   elevation_info_tests.cpp
   track_statistics_tests.cpp
+  transit_journeys_tests.cpp
   transit_networks_manager_tests.cpp
   transit_realtime_tests.cpp
 )

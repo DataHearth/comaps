@@ -99,7 +99,8 @@ public:
   {
     PlanResult result;
     result.m_expired = ExpiredNearPoints();
-    if (!HasStopsNear(m_points.front()) || !HasStopsNear(m_points.back()))
+    result.m_hasStopsNearEnds = HasStopsNear(m_points.front()) && HasStopsNear(m_points.back());
+    if (!result.m_hasStopsNearEnds)
       return result;
 
     for (uint32_t repeat = 0;; ++repeat)

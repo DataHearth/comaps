@@ -77,13 +77,7 @@ StopBoard BuildStopBoard(std::vector<BoardSource> const & sources, int64_t nowUt
     }
   }
 
-  std::ranges::stable_sort(board.m_alerts, {}, &BoardAlert::m_scope);
-  std::vector<BoardAlert> unique;
-  for (BoardAlert & alert : board.m_alerts)
-    if (std::ranges::none_of(unique, [&](BoardAlert const & kept)
-    { return kept.m_title == alert.m_title && kept.m_text == alert.m_text; }))
-      unique.push_back(std::move(alert));
-  board.m_alerts = std::move(unique);
+  ArrangeAlerts(board.m_alerts);
 
   auto const firstTime = [](BoardRow const & row)
   {

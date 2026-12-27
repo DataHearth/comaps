@@ -749,12 +749,8 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
 
 WorldGraph & IndexRouter::GetWalkWorldGraph()
 {
-  auto const routingOptions = GetRoutingOptions();
-  if (!m_walkWorldGraph || m_walkRoutingOptions.GetOptions() != routingOptions.GetOptions())
-  {
+  if (!m_walkWorldGraph)
     m_walkWorldGraph = MakeWorldGraph();
-    m_walkRoutingOptions = routingOptions;
-  }
   return *m_walkWorldGraph;
 }
 
@@ -1143,6 +1139,68 @@ vector<Segment> ProcessJoints(vector<JointSegment> const & jointsPath,
   }
 
   return path;
+}
+
+optional<IndexRouter::WalkRoute> IndexRouter::CalculateWalkRoute(m2::PointD const & from, m2::PointD const & to,
+                                                                 base::Cancellable const & cancellable)
+{
+  if (cancellable.IsCancelled())
+    return {};
+
+  try
+  {
+    WorldGraph & graph = GetWalkWorldGraph();
+    FakeEnding startEnding, finishEnding;
+    bool startIsCodirectional = false;
+    PointsOnEdgesSnapping snapping(*this, graph);
+    if (snapping.Snap(from, to, {} /* direction */, startEnding, finishEnding, startIsCodirectional) != 0)
+      return {};
+
+    IndexGraphStarter starter(startEnding, finishEnding, 0 /* fakeNumerationStart */, startIsCodirectional, graph);
+    vector<Segment> segments;
+    {
+      auto const mode = graph.GetMode();
+      graph.SetMode(WorldGraphMode::Joints);
+      SCOPE_GUARD(restoreMode, [&] { graph.SetMode(mode); });
+
+      using JointsStarter = IndexGraphStarterJoints<IndexGraphStarter>;
+      using Algorithm = AStarAlgorithm<JointsStarter::Vertex, JointsStarter::Edge, JointsStarter::Weight>;
+      JointsStarter jointStarter(starter, starter.GetStartSegment(), starter.GetFinishSegment());
+      Algorithm::Params<astar::DefaultVisitor, AStarLengthChecker> params(
+          jointStarter, jointStarter.GetStartJoint(), jointStarter.GetFinishJoint(), cancellable,
+          astar::DefaultVisitor(), AStarLengthChecker(starter));
+      RoutingResult<JointsStarter::Vertex, JointsStarter::Weight> result;
+      if (Algorithm().FindPathBidirectional(params, result) != Algorithm::Result::OK)
+        return {};
+      segments = ProcessJoints(result.m_path, jointStarter);
+    }
+
+    WalkRoute route;
+    double seconds = starter.CalculateETAWithoutPenalty(segments.front());
+    for (size_t i = 1; i < segments.size(); ++i)
+      seconds += starter.CalculateETA(segments[i - 1], segments[i]);
+    route.m_sec = static_cast<uint32_t>(ceil(seconds));
+
+    for (size_t i = 0; i <= segments.size(); ++i)
+    {
+      auto const & point = starter.GetRouteJunction(segments, i).GetLatLon();
+      if (!route.m_points.empty())
+      {
+        if (point == route.m_points.back())
+          continue;
+        route.m_distanceM += ms::DistanceOnEarth(route.m_points.back(), point);
+      }
+      route.m_points.push_back(point);
+    }
+    return route;
+  }
+  catch (RootException const & e)
+  {
+    ClearState();
+    // No coordinates here either.
+    LOG(LERROR, ("Can't calculate a walking route:", e.what()));
+    return {};
+  }
 }
 
 RouterResultCode IndexRouter::CalculateSubroute(Checkpoints const & checkpoints, size_t subrouteIdx,

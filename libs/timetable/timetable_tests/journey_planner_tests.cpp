@@ -207,7 +207,9 @@ UNIT_TEST(JourneyPlanner_AccessLimits)
   TEST_EQUAL(world.m_walk.m_walkTimesCalls, std::vector<uint32_t>({1200, 2400, 1200}), ());
 
   world.m_walk.m_walkTimes[{world.m_start, kPosA}] = 41 * 60;
-  TEST_EQUAL(world.Plan().m_status, Status::NoTimetable, ());
+  result = world.Plan();
+  TEST_EQUAL(result.m_status, Status::NoTimetable, ());
+  TEST(result.m_hasStopsNearEnds, ("the streets do not count"));
 
   world.m_start = Away(kPosA, -25 * 60);
   TEST_EQUAL(world.Plan().m_journeys.size(), 1, ());
@@ -218,7 +220,8 @@ UNIT_TEST(JourneyPlanner_NoStopNear)
   World world(Direct({Sec(8, 0)}));
   auto const isNoTimetable = [&]
   {
-    bool const isCrowFlies = world.Plan().m_status == Status::NoTimetable;
+    auto const result = world.Plan();
+    bool const isCrowFlies = result.m_status == Status::NoTimetable && !result.m_hasStopsNearEnds;
     return isCrowFlies && world.m_walk.m_walkTimesCalls.empty() && world.m_walk.m_routeCalls.empty();
   };
   world.m_start = Away(kPosA, -45 * 60);
