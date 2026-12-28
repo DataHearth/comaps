@@ -1,0 +1,713 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 54;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		049234ECDFF82B987ABDA35A /* local_time_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CC238E3B20C4527853AF9883 /* local_time_tests.cpp */; };
+		061B2FFF27BA7199920036FA /* realtime_policy.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 31B5DD5C4470D50C6524806A /* realtime_policy.cpp */; };
+		075022517828E7B587BFD18E /* siri_decoder_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6FD072A237CFC6FA95C01DE6 /* siri_decoder_tests.cpp */; };
+		081E50C49278902B31A1FAE2 /* journey_search.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 79E4DD1A57809395C785A943 /* journey_search.cpp */; };
+		0F1FA667E47AC085ED44D50A /* network_directory.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 5C61613C08EF81AB43AE8DEE /* network_directory.hpp */; };
+		13212B729E259E3EBEDD3B45 /* journey_planner_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3C6B13027B5E009034DA649A /* journey_planner_tests.cpp */; };
+		18F77B085191A12F8467C8DE /* transit_mode_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 93E17E4A63AA9376D23C8A44 /* transit_mode_tests.cpp */; };
+		202471D8147F1AF0EFB851B2 /* departures.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 0F8242B6B91C58A09194BBBD /* departures.hpp */; };
+		2294A1E8E4EF419D64DE1E27 /* trip_times.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BD646BF5A9D61F8B9B54A80A /* trip_times.cpp */; };
+		236FFB11B55F71E416E1DCDC /* timetable_serdes.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4BC8C75CB4CFA3CD4DB375FB /* timetable_serdes.cpp */; };
+		258A44063558C04DA09BA834 /* timetable.hpp in Headers */ = {isa = PBXBuildFile; fileRef = EF49EDB4A9DF819CF5B9D473 /* timetable.hpp */; };
+		2661BC4C47D7F11DC9E1A871 /* local_time.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 5DB166B1DA31908617F58E20 /* local_time.hpp */; };
+		292B04A6D40B42D9E8E43FE4 /* netex_importer_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EF030BACFA99A5039C3B694E /* netex_importer_tests.cpp */; };
+		2B18D87AFA0B45E12C833203 /* realtime_matcher.hpp in Headers */ = {isa = PBXBuildFile; fileRef = F315F1D038E2D8EDDDF07454 /* realtime_matcher.hpp */; };
+		2D33ED5DB0DE80A690C08381 /* timetable_serdes_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 66DC5BCB264DB892916395DD /* timetable_serdes_tests.cpp */; };
+		2DB239723F19B5C633DBE37A /* stop_locator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F32771A39B2F6298A0F96C2D /* stop_locator.cpp */; };
+		321863F718705A5B87A166C2 /* transit_mode.hpp in Headers */ = {isa = PBXBuildFile; fileRef = ACD1802DC47826EB80464000 /* transit_mode.hpp */; };
+		328F1D1F0B8BB22022186F5E /* departures.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D686BFEC11FF3AC0634166CE /* departures.cpp */; };
+		34072DB0D09C243E6B723BF9 /* libcppjansson.a in Frameworks */ = {isa = PBXBuildFile; fileRef = C00562DA02407AF2B21D1893 /* libcppjansson.a */; };
+		3459D77D969D9FF310DAEFE5 /* network_name.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5EB0BAA720A81F36D642409B /* network_name.cpp */; };
+		4DED7B057C668E8580A65478 /* timetable_serdes.hpp in Headers */ = {isa = PBXBuildFile; fileRef = A724B377576EAB1771EBA88E /* timetable_serdes.hpp */; };
+		507600C5F361E8ED44033A24 /* libgeometry.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE1D59BD3179C2D3FE79A6AA /* libgeometry.a */; };
+		539989925998308F64C53422 /* realtime_fetcher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D91D9834E766C7A92011B6A1 /* realtime_fetcher.cpp */; };
+		547921FD06DE036B5D5F5238 /* realtime_feed.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E8BFB1AE76FF52D3EE2BE13E /* realtime_feed.cpp */; };
+		56DB14A892EF7FCCA531492F /* journey_check.hpp in Headers */ = {isa = PBXBuildFile; fileRef = BB3ABBD96D0479876BF0E191 /* journey_check.hpp */; };
+		572786FBF29C5A9226DD36E6 /* name_match_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 9F82945A002B17BE02AFDD82 /* name_match_tests.cpp */; };
+		57EA4A34DCB72BCCC463B522 /* journey_planner.hpp in Headers */ = {isa = PBXBuildFile; fileRef = DE75A3B36CA5C05218CA1623 /* journey_planner.hpp */; };
+		5A1F81C7CB6A09799319E2A3 /* csv_stream_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1C026D0793FDA7DF741B9CA1 /* csv_stream_tests.cpp */; };
+		5A8502999280FB4E31B5370C /* transit_mode.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 4401414F18DD17F772DD136C /* transit_mode.cpp */; };
+		5C14910458C102FCE9846D18 /* libplatform.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 6D6BFE539C2F39908E2C5DCA /* libplatform.a */; };
+		5D735C7A38E8EFE86E368E87 /* stop_locator.hpp in Headers */ = {isa = PBXBuildFile; fileRef = CCCDD04D2AD7BA25C50DF14A /* stop_locator.hpp */; };
+		6547C2C08365CA1F210AD373 /* realtime_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F771F93F262ED352E068F7ED /* realtime_tests.cpp */; };
+		69D830999A5468E803029A03 /* csv_stream.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B00EE9F71018C14F65A8C637 /* csv_stream.cpp */; };
+		6B3EA684C9AA866A7F9113DE /* name_match.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6B7BF6A9106497525BE6BD67 /* name_match.cpp */; };
+		6CBB1DF4F3E8CEEF4D1DC1B1 /* libexpat.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 769CA8992E316211623C46E0 /* libexpat.a */; };
+		6D13B452ED8FD700F59689C6 /* realtime_matcher_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E5B4C14C66DBC45E77411FDB /* realtime_matcher_tests.cpp */; };
+		71EB68DA3850A3C17EF61E48 /* local_time.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C2DE5C99F726E5D3FFFF9959 /* local_time.cpp */; };
+		72C9855B3D1F557416A714C8 /* journey_choice.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 8FDCCDB1B07640CA6904311B /* journey_choice.hpp */; };
+		7358C39885A56D614D10D2CD /* shape_simplifier.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 8BDE214519D6A61633DF61E4 /* shape_simplifier.hpp */; };
+		73E5DAF7DAA7FAF6AC224CFE /* gtfs_rt_decoder.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C6D2CB40EF569A8B65828BD4 /* gtfs_rt_decoder.cpp */; };
+		7706831D5FA58C8FA7739CE7 /* realtime_fetcher_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = ECE502808D12FFB8595475B4 /* realtime_fetcher_tests.cpp */; };
+		77D962736535F16C5AE77691 /* minizip.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DD73D5FE100AD4A8B6060079 /* minizip.framework */; };
+		7BA8375AA4C17067080062F2 /* realtime_policy_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 112526C4BE71AEA264509C1B /* realtime_policy_tests.cpp */; };
+		7FD4512E9449EEB8466A4C95 /* network_directory_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B67A4B66CAA34A7A8171EB97 /* network_directory_tests.cpp */; };
+		82267A5190E45144C8EF7461 /* timetable.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 048629B293C39E3E9F200E70 /* timetable.cpp */; };
+		86698FD34F38AFAB46B03233 /* shape_simplifier.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A31C62329CFE88A0FBAC3443 /* shape_simplifier.cpp */; };
+		89DD9956E497C5C4D684BF50 /* journey_check.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1E6E07CCDAFFFE04B1C518E2 /* journey_check.cpp */; };
+		8C68F98B3AE0A130B96F56FD /* journey_planner.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 59973C6E8C23C1053A3EB6FE /* journey_planner.cpp */; };
+		8DB049496F47A9A73DEA792A /* http_fetcher.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 1B44BF0EBFE318DCF8C01E43 /* http_fetcher.hpp */; };
+		8DCDAE077C3DF90672D03F96 /* gtfs_rt_decoder_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 79AC593C3F8942B264357AC6 /* gtfs_rt_decoder_tests.cpp */; };
+		9215522356BB3D783CB99EA5 /* siri_decoder.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 3E9F6570A57B3FCCFB469A68 /* siri_decoder.cpp */; };
+		929B14E7A3A07A0B8F9B3F64 /* realtime.hpp in Headers */ = {isa = PBXBuildFile; fileRef = E563B0D9C485EE7A3EB78811 /* realtime.hpp */; };
+		979494C517488A022F3459CE /* timetable_builder.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D0105E0B5A981AAEFD2D21CA /* timetable_builder.cpp */; };
+		9A4977E673B794B05F926A2B /* network_name_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6C2A28FBCB535D907D372E97 /* network_name_tests.cpp */; };
+		9CA16CB07F4A828CBD358DD2 /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 0ED400FD02C447A496CB48C3 /* libz.tbd */; };
+		9F0E0B21C1C7145EFA8CB2DF /* string_pool.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 0B5FD8728A6E9028E21CEE69 /* string_pool.hpp */; };
+		9F34DDB09ABBA44C5BB6430A /* stop_links_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 56998014D17F7282FC655499 /* stop_links_tests.cpp */; };
+		9FAC71468489FF9D17BC786E /* journey_search.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 9359961DA7FBF5087A4C6EC4 /* journey_search.hpp */; };
+		A10CA22C5999C22A495DFA6A /* realtime_feed.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 607376E1F747A8172D7F3BEB /* realtime_feed.hpp */; };
+		A1AD7AD51C7AAE024BF210D4 /* stop_links.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 799CDE755A797F8A2C8D33D2 /* stop_links.cpp */; };
+		A2C631C3C12B6FC801CB7C9A /* stop_locator_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 586BD7A9E2F2C846535E267B /* stop_locator_tests.cpp */; };
+		A4572FED784F5B850F1FB599 /* timetable_builder.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 36362A527FFF28566C466E06 /* timetable_builder.hpp */; };
+		A5A00DDBABFEB26393958554 /* network_store_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 650DFF7ACD73F63D62631BE1 /* network_store_tests.cpp */; };
+		A92AC456AD55588A28B980C4 /* stop_board.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D1ECB6913AAEAA5F9ACC7F93 /* stop_board.cpp */; };
+		AB581C6AB9FBBABB6BD74104 /* gtfs_importer.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 04EE2116284EF89929B1FDF8 /* gtfs_importer.hpp */; };
+		B110BF01273632705CF73228 /* realtime_policy.hpp in Headers */ = {isa = PBXBuildFile; fileRef = C28B2F3F0A9DF837A9FBCD30 /* realtime_policy.hpp */; };
+		B4AC315C2D4A9EB1A211CE0C /* realtime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 23DBD9C5E218635F42ECF47A /* realtime.cpp */; };
+		B576393557248D08002F477E /* journey_check_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5786736F0F4C69040AE4571F /* journey_check_tests.cpp */; };
+		B57EF0325B3135181E59294F /* timetable_builder_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6FAC9DE20EA165971404185D /* timetable_builder_tests.cpp */; };
+		B5803C87071BB535DE6CCE95 /* libbase.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 61CB9F2D7E5160BD989D97E4 /* libbase.a */; };
+		B5B0CD4B1FDD22163011449B /* shape_simplifier_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 388804E6B4F554A5E9BF545E /* shape_simplifier_tests.cpp */; };
+		B647CFE052869968DAEF097E /* gtfs_importer_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = CDE1DE0D4DB4E763491158B6 /* gtfs_importer_tests.cpp */; };
+		B9C8FA03D4B98EB495701ECB /* date_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 63699EC4210025F26BA60252 /* date_tests.cpp */; };
+		BA6B5184B424E79A1409B8CE /* date.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 234B7F8A165D6EC7CB59F62D /* date.cpp */; };
+		BED5216F0DFBF3FE3D4A094C /* stop_board.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 990C15DF1028E6770A9A17E5 /* stop_board.hpp */; };
+		C2329D65F638944065FFE4E5 /* journey.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 96D65A3AEC5710CB3FE10C12 /* journey.hpp */; };
+		C6B2F6DEA58B2E8A50000863 /* libcoding.a in Frameworks */ = {isa = PBXBuildFile; fileRef = EC4F0667983D91CBA999F3A9 /* libcoding.a */; };
+		C6D237FAEA9FADAAB40B8364 /* network_name.hpp in Headers */ = {isa = PBXBuildFile; fileRef = BFF78EFA3D8033D4259F83B1 /* network_name.hpp */; };
+		C9EEC85B323FEDB4AF21B6CC /* gtfs_rt_decoder.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 19BDCB06937112FAE0336513 /* gtfs_rt_decoder.hpp */; };
+		CBF01EB02E6C176DC7AB6FFD /* http_fetcher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 656EF943C97B424E618CCC2E /* http_fetcher.cpp */; };
+		D2A26682DC291670B292B724 /* departures_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B88BA8C64A6D058AD8E4D740 /* departures_tests.cpp */; };
+		D2ACB5D4F11E5BE3E5827771 /* network_store.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 577ABB48375B09FD99FD9C1C /* network_store.hpp */; };
+		D2B2C646A0BB0673DFEC1848 /* journey_choice.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 87035578BA341DC2410E50C0 /* journey_choice.cpp */; };
+		D96BD81B5B981D50CE373C3B /* netex_importer.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 7A8AD9BB00143EC942A61D93 /* netex_importer.hpp */; };
+		D975590EF8FC2FCDA0D7AA51 /* gtfs_importer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F502B0C4F71126A56663EB34 /* gtfs_importer.cpp */; };
+		DACA17390EB72E16673E7BB1 /* import_report.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 38E79B797DC336A8B5C10904 /* import_report.cpp */; };
+		DD356C594C0E9530A9C2B674 /* journey_search_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 65BB9EA409C1F4E31A398D07 /* journey_search_tests.cpp */; };
+		E2DEEB2D5BEA15E4EBFF9CEB /* stop_board_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 730F8F3F8B0C028290B1C1C3 /* stop_board_tests.cpp */; };
+		E2F8855B4C9B15E0E12ABA95 /* stop_links.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 1BD40462E3C9DCB92B50B942 /* stop_links.hpp */; };
+		E4B1F02869478B7EA6C08F11 /* siri_decoder.hpp in Headers */ = {isa = PBXBuildFile; fileRef = C80DFD014A3D1A5AED891B17 /* siri_decoder.hpp */; };
+		E50A8DFEF55C0BE2005FDDA1 /* libtimetable.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 0AB92931E1211805D5B56CA1 /* libtimetable.a */; };
+		E7CF939CB1BA0E287B051009 /* realtime_fetcher.hpp in Headers */ = {isa = PBXBuildFile; fileRef = C70DF0B128322B82B17625F1 /* realtime_fetcher.hpp */; };
+		ECB7F4FDDA613295E3D6B464 /* realtime_matcher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F22355C31C748B58EA2365D6 /* realtime_matcher.cpp */; };
+		F40FADC0D0B5408E062AD160 /* name_match.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 43DAB3AC35596565681E0655 /* name_match.hpp */; };
+		F69991150809D31DBC265CB2 /* date.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 107F8FE8A56D83C82659EFBF /* date.hpp */; };
+		F74B1EA6D2EBC72235625784 /* journey_choice_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6C558B44C973B6C635DF8C9B /* journey_choice_tests.cpp */; };
+		F7E24A8E06E2F435216E7D44 /* testingmain.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 097115069AC140457FF3B32B /* testingmain.cpp */; };
+		F913E1F665823A226B98357A /* trip_times.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 715B8E5E67E32E45005836FB /* trip_times.hpp */; };
+		F91437A79C2BB9C277241EC0 /* network_store.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 738F34C5982E59057E82BCC4 /* network_store.cpp */; };
+		FB03E12F370CFEE6A5B2965D /* csv_stream.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 86C61E27EEA57247827F3D95 /* csv_stream.hpp */; };
+		FE464F2AB4B6D07FEAC7C3A9 /* import_report.hpp in Headers */ = {isa = PBXBuildFile; fileRef = C28682E388ADFCAA5ABA3F92 /* import_report.hpp */; };
+		FE81AFA1C263D7B82C544138 /* netex_importer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 648A16A977ADE51614504ECF /* netex_importer.cpp */; };
+		FF9E9FB0009A4FF23F907B6C /* network_directory.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F74332C352D6B626C4A58FE9 /* network_directory.cpp */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		048629B293C39E3E9F200E70 /* timetable.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = timetable.cpp; sourceTree = "<group>"; };
+		04EE2116284EF89929B1FDF8 /* gtfs_importer.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = gtfs_importer.hpp; sourceTree = "<group>"; };
+		097115069AC140457FF3B32B /* testingmain.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = testingmain.cpp; path = ../../../libs/testing/testingmain.cpp; sourceTree = "<group>"; };
+		0AB92931E1211805D5B56CA1 /* libtimetable.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libtimetable.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		0B5FD8728A6E9028E21CEE69 /* string_pool.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = string_pool.hpp; sourceTree = "<group>"; };
+		0ED400FD02C447A496CB48C3 /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
+		0F8242B6B91C58A09194BBBD /* departures.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = departures.hpp; sourceTree = "<group>"; };
+		107F8FE8A56D83C82659EFBF /* date.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = date.hpp; sourceTree = "<group>"; };
+		112526C4BE71AEA264509C1B /* realtime_policy_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = realtime_policy_tests.cpp; sourceTree = "<group>"; };
+		19BDCB06937112FAE0336513 /* gtfs_rt_decoder.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = gtfs_rt_decoder.hpp; sourceTree = "<group>"; };
+		1B44BF0EBFE318DCF8C01E43 /* http_fetcher.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = http_fetcher.hpp; sourceTree = "<group>"; };
+		1BD40462E3C9DCB92B50B942 /* stop_links.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = stop_links.hpp; sourceTree = "<group>"; };
+		1C026D0793FDA7DF741B9CA1 /* csv_stream_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = csv_stream_tests.cpp; sourceTree = "<group>"; };
+		1E6E07CCDAFFFE04B1C518E2 /* journey_check.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = journey_check.cpp; sourceTree = "<group>"; };
+		234B7F8A165D6EC7CB59F62D /* date.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = date.cpp; sourceTree = "<group>"; };
+		23CB5A2EB950779EC78C1119 /* common-debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "common-debug.xcconfig"; path = "../common-debug.xcconfig"; sourceTree = "<group>"; };
+		23DBD9C5E218635F42ECF47A /* realtime.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = realtime.cpp; sourceTree = "<group>"; };
+		27595EE0937CDAF613744D31 /* journey_network.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = journey_network.hpp; sourceTree = "<group>"; };
+		31B5DD5C4470D50C6524806A /* realtime_policy.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = realtime_policy.cpp; sourceTree = "<group>"; };
+		36362A527FFF28566C466E06 /* timetable_builder.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = timetable_builder.hpp; sourceTree = "<group>"; };
+		388804E6B4F554A5E9BF545E /* shape_simplifier_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = shape_simplifier_tests.cpp; sourceTree = "<group>"; };
+		38E79B797DC336A8B5C10904 /* import_report.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = import_report.cpp; sourceTree = "<group>"; };
+		3C6B13027B5E009034DA649A /* journey_planner_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = journey_planner_tests.cpp; sourceTree = "<group>"; };
+		3D3836FF4770D933AC894FD3 /* netex_feed.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = netex_feed.hpp; sourceTree = "<group>"; };
+		3E9F6570A57B3FCCFB469A68 /* siri_decoder.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = siri_decoder.cpp; sourceTree = "<group>"; };
+		3F3939C9DEC907CDCEEA77E9 /* fake_realtime_fetcher.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = fake_realtime_fetcher.hpp; sourceTree = "<group>"; };
+		43DAB3AC35596565681E0655 /* name_match.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = name_match.hpp; sourceTree = "<group>"; };
+		4401414F18DD17F772DD136C /* transit_mode.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = transit_mode.cpp; sourceTree = "<group>"; };
+		4BC8C75CB4CFA3CD4DB375FB /* timetable_serdes.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = timetable_serdes.cpp; sourceTree = "<group>"; };
+		56998014D17F7282FC655499 /* stop_links_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = stop_links_tests.cpp; sourceTree = "<group>"; };
+		577ABB48375B09FD99FD9C1C /* network_store.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = network_store.hpp; sourceTree = "<group>"; };
+		5786736F0F4C69040AE4571F /* journey_check_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = journey_check_tests.cpp; sourceTree = "<group>"; };
+		586BD7A9E2F2C846535E267B /* stop_locator_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = stop_locator_tests.cpp; sourceTree = "<group>"; };
+		58C376EBF1979020F51EFB73 /* naive_journeys.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = naive_journeys.hpp; sourceTree = "<group>"; };
+		59973C6E8C23C1053A3EB6FE /* journey_planner.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = journey_planner.cpp; sourceTree = "<group>"; };
+		5C61613C08EF81AB43AE8DEE /* network_directory.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = network_directory.hpp; sourceTree = "<group>"; };
+		5DB166B1DA31908617F58E20 /* local_time.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = local_time.hpp; sourceTree = "<group>"; };
+		5EB0BAA720A81F36D642409B /* network_name.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = network_name.cpp; sourceTree = "<group>"; };
+		607376E1F747A8172D7F3BEB /* realtime_feed.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = realtime_feed.hpp; sourceTree = "<group>"; };
+		61CB9F2D7E5160BD989D97E4 /* libbase.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libbase.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		63699EC4210025F26BA60252 /* date_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = date_tests.cpp; sourceTree = "<group>"; };
+		648A16A977ADE51614504ECF /* netex_importer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = netex_importer.cpp; sourceTree = "<group>"; };
+		650DFF7ACD73F63D62631BE1 /* network_store_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = network_store_tests.cpp; sourceTree = "<group>"; };
+		656EF943C97B424E618CCC2E /* http_fetcher.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = http_fetcher.cpp; sourceTree = "<group>"; };
+		65BB9EA409C1F4E31A398D07 /* journey_search_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = journey_search_tests.cpp; sourceTree = "<group>"; };
+		66DC5BCB264DB892916395DD /* timetable_serdes_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = timetable_serdes_tests.cpp; sourceTree = "<group>"; };
+		6B7BF6A9106497525BE6BD67 /* name_match.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = name_match.cpp; sourceTree = "<group>"; };
+		6C2A28FBCB535D907D372E97 /* network_name_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = network_name_tests.cpp; sourceTree = "<group>"; };
+		6C558B44C973B6C635DF8C9B /* journey_choice_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = journey_choice_tests.cpp; sourceTree = "<group>"; };
+		6D6BFE539C2F39908E2C5DCA /* libplatform.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libplatform.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		6FAC9DE20EA165971404185D /* timetable_builder_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = timetable_builder_tests.cpp; sourceTree = "<group>"; };
+		6FD072A237CFC6FA95C01DE6 /* siri_decoder_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = siri_decoder_tests.cpp; sourceTree = "<group>"; };
+		715B8E5E67E32E45005836FB /* trip_times.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = trip_times.hpp; sourceTree = "<group>"; };
+		730F8F3F8B0C028290B1C1C3 /* stop_board_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = stop_board_tests.cpp; sourceTree = "<group>"; };
+		738F34C5982E59057E82BCC4 /* network_store.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = network_store.cpp; sourceTree = "<group>"; };
+		769CA8992E316211623C46E0 /* libexpat.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libexpat.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		799CDE755A797F8A2C8D33D2 /* stop_links.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = stop_links.cpp; sourceTree = "<group>"; };
+		79AC593C3F8942B264357AC6 /* gtfs_rt_decoder_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = gtfs_rt_decoder_tests.cpp; sourceTree = "<group>"; };
+		79E4DD1A57809395C785A943 /* journey_search.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = journey_search.cpp; sourceTree = "<group>"; };
+		7A8AD9BB00143EC942A61D93 /* netex_importer.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = netex_importer.hpp; sourceTree = "<group>"; };
+		7CCB673AB1DDF92484EE4BE5 /* realtime_bytes.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = realtime_bytes.hpp; sourceTree = "<group>"; };
+		86C61E27EEA57247827F3D95 /* csv_stream.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = csv_stream.hpp; sourceTree = "<group>"; };
+		87035578BA341DC2410E50C0 /* journey_choice.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = journey_choice.cpp; sourceTree = "<group>"; };
+		8BDE214519D6A61633DF61E4 /* shape_simplifier.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = shape_simplifier.hpp; sourceTree = "<group>"; };
+		8FDCCDB1B07640CA6904311B /* journey_choice.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = journey_choice.hpp; sourceTree = "<group>"; };
+		9359961DA7FBF5087A4C6EC4 /* journey_search.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = journey_search.hpp; sourceTree = "<group>"; };
+		93E17E4A63AA9376D23C8A44 /* transit_mode_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = transit_mode_tests.cpp; sourceTree = "<group>"; };
+		96D65A3AEC5710CB3FE10C12 /* journey.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = journey.hpp; sourceTree = "<group>"; };
+		990C15DF1028E6770A9A17E5 /* stop_board.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = stop_board.hpp; sourceTree = "<group>"; };
+		9F82945A002B17BE02AFDD82 /* name_match_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = name_match_tests.cpp; sourceTree = "<group>"; };
+		9FA966C4E1ED1F33A118D628 /* fake_fetcher.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = fake_fetcher.hpp; sourceTree = "<group>"; };
+		A31C62329CFE88A0FBAC3443 /* shape_simplifier.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = shape_simplifier.cpp; sourceTree = "<group>"; };
+		A724B377576EAB1771EBA88E /* timetable_serdes.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = timetable_serdes.hpp; sourceTree = "<group>"; };
+		ACD1802DC47826EB80464000 /* transit_mode.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = transit_mode.hpp; sourceTree = "<group>"; };
+		AEE9F55775E7EC8B2FB284B5 /* gtfs_feed.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = gtfs_feed.hpp; sourceTree = "<group>"; };
+		B00EE9F71018C14F65A8C637 /* csv_stream.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = csv_stream.cpp; sourceTree = "<group>"; };
+		B67A4B66CAA34A7A8171EB97 /* network_directory_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = network_directory_tests.cpp; sourceTree = "<group>"; };
+		B88BA8C64A6D058AD8E4D740 /* departures_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = departures_tests.cpp; sourceTree = "<group>"; };
+		BB3ABBD96D0479876BF0E191 /* journey_check.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = journey_check.hpp; sourceTree = "<group>"; };
+		BD646BF5A9D61F8B9B54A80A /* trip_times.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = trip_times.cpp; sourceTree = "<group>"; };
+		BFF78EFA3D8033D4259F83B1 /* network_name.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = network_name.hpp; sourceTree = "<group>"; };
+		C00562DA02407AF2B21D1893 /* libcppjansson.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libcppjansson.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		C28682E388ADFCAA5ABA3F92 /* import_report.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = import_report.hpp; sourceTree = "<group>"; };
+		C28B2F3F0A9DF837A9FBCD30 /* realtime_policy.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = realtime_policy.hpp; sourceTree = "<group>"; };
+		C2DE5C99F726E5D3FFFF9959 /* local_time.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = local_time.cpp; sourceTree = "<group>"; };
+		C6D2CB40EF569A8B65828BD4 /* gtfs_rt_decoder.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = gtfs_rt_decoder.cpp; sourceTree = "<group>"; };
+		C70DF0B128322B82B17625F1 /* realtime_fetcher.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = realtime_fetcher.hpp; sourceTree = "<group>"; };
+		C80DFD014A3D1A5AED891B17 /* siri_decoder.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = siri_decoder.hpp; sourceTree = "<group>"; };
+		CC238E3B20C4527853AF9883 /* local_time_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = local_time_tests.cpp; sourceTree = "<group>"; };
+		CCBCB8251BB8BBB84E4BC30B /* common-release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "common-release.xcconfig"; path = "../common-release.xcconfig"; sourceTree = "<group>"; };
+		CCCDD04D2AD7BA25C50DF14A /* stop_locator.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = stop_locator.hpp; sourceTree = "<group>"; };
+		CDE1DE0D4DB4E763491158B6 /* gtfs_importer_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = gtfs_importer_tests.cpp; sourceTree = "<group>"; };
+		CE1D59BD3179C2D3FE79A6AA /* libgeometry.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libgeometry.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		D0105E0B5A981AAEFD2D21CA /* timetable_builder.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = timetable_builder.cpp; sourceTree = "<group>"; };
+		D192E39D29D08ADFC14408A2 /* fake_walk_router.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = fake_walk_router.hpp; sourceTree = "<group>"; };
+		D1ECB6913AAEAA5F9ACC7F93 /* stop_board.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = stop_board.cpp; sourceTree = "<group>"; };
+		D686BFEC11FF3AC0634166CE /* departures.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = departures.cpp; sourceTree = "<group>"; };
+		D7641EA99BF8239F9446638A /* timetable_tests.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = timetable_tests.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D91D9834E766C7A92011B6A1 /* realtime_fetcher.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = realtime_fetcher.cpp; sourceTree = "<group>"; };
+		DD73D5FE100AD4A8B6060079 /* minizip.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = minizip.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		DE75A3B36CA5C05218CA1623 /* journey_planner.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = journey_planner.hpp; sourceTree = "<group>"; };
+		E563B0D9C485EE7A3EB78811 /* realtime.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = realtime.hpp; sourceTree = "<group>"; };
+		E5B4C14C66DBC45E77411FDB /* realtime_matcher_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = realtime_matcher_tests.cpp; sourceTree = "<group>"; };
+		E8BFB1AE76FF52D3EE2BE13E /* realtime_feed.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = realtime_feed.cpp; sourceTree = "<group>"; };
+		EC4F0667983D91CBA999F3A9 /* libcoding.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libcoding.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		ECE502808D12FFB8595475B4 /* realtime_fetcher_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = realtime_fetcher_tests.cpp; sourceTree = "<group>"; };
+		EF030BACFA99A5039C3B694E /* netex_importer_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = netex_importer_tests.cpp; sourceTree = "<group>"; };
+		EF49EDB4A9DF819CF5B9D473 /* timetable.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = timetable.hpp; sourceTree = "<group>"; };
+		F07F49B9477FF0A31B780D24 /* fake_realtime_lookup.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = fake_realtime_lookup.hpp; sourceTree = "<group>"; };
+		F22355C31C748B58EA2365D6 /* realtime_matcher.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = realtime_matcher.cpp; sourceTree = "<group>"; };
+		F315F1D038E2D8EDDDF07454 /* realtime_matcher.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = realtime_matcher.hpp; sourceTree = "<group>"; };
+		F32771A39B2F6298A0F96C2D /* stop_locator.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = stop_locator.cpp; sourceTree = "<group>"; };
+		F502B0C4F71126A56663EB34 /* gtfs_importer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = gtfs_importer.cpp; sourceTree = "<group>"; };
+		F74332C352D6B626C4A58FE9 /* network_directory.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = network_directory.cpp; sourceTree = "<group>"; };
+		F771F93F262ED352E068F7ED /* realtime_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = realtime_tests.cpp; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7AAD63692F15F128A21B16FE /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F4E1A6C29D87F5A14D5E372C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B5803C87071BB535DE6CCE95 /* libbase.a in Frameworks */,
+				C6B2F6DEA58B2E8A50000863 /* libcoding.a in Frameworks */,
+				34072DB0D09C243E6B723BF9 /* libcppjansson.a in Frameworks */,
+				6CBB1DF4F3E8CEEF4D1DC1B1 /* libexpat.a in Frameworks */,
+				507600C5F361E8ED44033A24 /* libgeometry.a in Frameworks */,
+				5C14910458C102FCE9846D18 /* libplatform.a in Frameworks */,
+				E50A8DFEF55C0BE2005FDDA1 /* libtimetable.a in Frameworks */,
+				77D962736535F16C5AE77691 /* minizip.framework in Frameworks */,
+				9CA16CB07F4A828CBD358DD2 /* libz.tbd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		17FB8D50860AEC9820A942A0 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0AB92931E1211805D5B56CA1 /* libtimetable.a */,
+				D7641EA99BF8239F9446638A /* timetable_tests.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		49630C88741275A9A82C40E6 /* timetable_tests */ = {
+			isa = PBXGroup;
+			children = (
+				1C026D0793FDA7DF741B9CA1 /* csv_stream_tests.cpp */,
+				63699EC4210025F26BA60252 /* date_tests.cpp */,
+				B88BA8C64A6D058AD8E4D740 /* departures_tests.cpp */,
+				CDE1DE0D4DB4E763491158B6 /* gtfs_importer_tests.cpp */,
+				79AC593C3F8942B264357AC6 /* gtfs_rt_decoder_tests.cpp */,
+				5786736F0F4C69040AE4571F /* journey_check_tests.cpp */,
+				6C558B44C973B6C635DF8C9B /* journey_choice_tests.cpp */,
+				3C6B13027B5E009034DA649A /* journey_planner_tests.cpp */,
+				65BB9EA409C1F4E31A398D07 /* journey_search_tests.cpp */,
+				CC238E3B20C4527853AF9883 /* local_time_tests.cpp */,
+				9F82945A002B17BE02AFDD82 /* name_match_tests.cpp */,
+				EF030BACFA99A5039C3B694E /* netex_importer_tests.cpp */,
+				B67A4B66CAA34A7A8171EB97 /* network_directory_tests.cpp */,
+				6C2A28FBCB535D907D372E97 /* network_name_tests.cpp */,
+				650DFF7ACD73F63D62631BE1 /* network_store_tests.cpp */,
+				ECE502808D12FFB8595475B4 /* realtime_fetcher_tests.cpp */,
+				E5B4C14C66DBC45E77411FDB /* realtime_matcher_tests.cpp */,
+				112526C4BE71AEA264509C1B /* realtime_policy_tests.cpp */,
+				F771F93F262ED352E068F7ED /* realtime_tests.cpp */,
+				388804E6B4F554A5E9BF545E /* shape_simplifier_tests.cpp */,
+				6FD072A237CFC6FA95C01DE6 /* siri_decoder_tests.cpp */,
+				730F8F3F8B0C028290B1C1C3 /* stop_board_tests.cpp */,
+				56998014D17F7282FC655499 /* stop_links_tests.cpp */,
+				586BD7A9E2F2C846535E267B /* stop_locator_tests.cpp */,
+				097115069AC140457FF3B32B /* testingmain.cpp */,
+				6FAC9DE20EA165971404185D /* timetable_builder_tests.cpp */,
+				66DC5BCB264DB892916395DD /* timetable_serdes_tests.cpp */,
+				93E17E4A63AA9376D23C8A44 /* transit_mode_tests.cpp */,
+			);
+			name = timetable_tests;
+			path = ../../libs/timetable/timetable_tests;
+			sourceTree = "<group>";
+		};
+		7898C28F2992B6FFF453CC5A = {
+			isa = PBXGroup;
+			children = (
+				23CB5A2EB950779EC78C1119 /* common-debug.xcconfig */,
+				CCBCB8251BB8BBB84E4BC30B /* common-release.xcconfig */,
+				C4E8CFAFC7BD1A456D00CC24 /* timetable */,
+				49630C88741275A9A82C40E6 /* timetable_tests */,
+				C13915673E6C80FAC723A722 /* timetable_tests_support */,
+				17FB8D50860AEC9820A942A0 /* Products */,
+				C5E7F239341B77F72D2F4766 /* Frameworks */,
+			);
+			indentWidth = 2;
+			sourceTree = "<group>";
+			tabWidth = 2;
+		};
+		C13915673E6C80FAC723A722 /* timetable_tests_support */ = {
+			isa = PBXGroup;
+			children = (
+				9FA966C4E1ED1F33A118D628 /* fake_fetcher.hpp */,
+				3F3939C9DEC907CDCEEA77E9 /* fake_realtime_fetcher.hpp */,
+				F07F49B9477FF0A31B780D24 /* fake_realtime_lookup.hpp */,
+				D192E39D29D08ADFC14408A2 /* fake_walk_router.hpp */,
+				AEE9F55775E7EC8B2FB284B5 /* gtfs_feed.hpp */,
+				27595EE0937CDAF613744D31 /* journey_network.hpp */,
+				58C376EBF1979020F51EFB73 /* naive_journeys.hpp */,
+				3D3836FF4770D933AC894FD3 /* netex_feed.hpp */,
+				7CCB673AB1DDF92484EE4BE5 /* realtime_bytes.hpp */,
+			);
+			name = timetable_tests_support;
+			path = ../../libs/timetable/timetable_tests_support;
+			sourceTree = "<group>";
+		};
+		C4E8CFAFC7BD1A456D00CC24 /* timetable */ = {
+			isa = PBXGroup;
+			children = (
+				B00EE9F71018C14F65A8C637 /* csv_stream.cpp */,
+				86C61E27EEA57247827F3D95 /* csv_stream.hpp */,
+				234B7F8A165D6EC7CB59F62D /* date.cpp */,
+				107F8FE8A56D83C82659EFBF /* date.hpp */,
+				D686BFEC11FF3AC0634166CE /* departures.cpp */,
+				0F8242B6B91C58A09194BBBD /* departures.hpp */,
+				F502B0C4F71126A56663EB34 /* gtfs_importer.cpp */,
+				04EE2116284EF89929B1FDF8 /* gtfs_importer.hpp */,
+				C6D2CB40EF569A8B65828BD4 /* gtfs_rt_decoder.cpp */,
+				19BDCB06937112FAE0336513 /* gtfs_rt_decoder.hpp */,
+				656EF943C97B424E618CCC2E /* http_fetcher.cpp */,
+				1B44BF0EBFE318DCF8C01E43 /* http_fetcher.hpp */,
+				38E79B797DC336A8B5C10904 /* import_report.cpp */,
+				C28682E388ADFCAA5ABA3F92 /* import_report.hpp */,
+				96D65A3AEC5710CB3FE10C12 /* journey.hpp */,
+				1E6E07CCDAFFFE04B1C518E2 /* journey_check.cpp */,
+				BB3ABBD96D0479876BF0E191 /* journey_check.hpp */,
+				87035578BA341DC2410E50C0 /* journey_choice.cpp */,
+				8FDCCDB1B07640CA6904311B /* journey_choice.hpp */,
+				59973C6E8C23C1053A3EB6FE /* journey_planner.cpp */,
+				DE75A3B36CA5C05218CA1623 /* journey_planner.hpp */,
+				79E4DD1A57809395C785A943 /* journey_search.cpp */,
+				9359961DA7FBF5087A4C6EC4 /* journey_search.hpp */,
+				C2DE5C99F726E5D3FFFF9959 /* local_time.cpp */,
+				5DB166B1DA31908617F58E20 /* local_time.hpp */,
+				6B7BF6A9106497525BE6BD67 /* name_match.cpp */,
+				43DAB3AC35596565681E0655 /* name_match.hpp */,
+				648A16A977ADE51614504ECF /* netex_importer.cpp */,
+				7A8AD9BB00143EC942A61D93 /* netex_importer.hpp */,
+				F74332C352D6B626C4A58FE9 /* network_directory.cpp */,
+				5C61613C08EF81AB43AE8DEE /* network_directory.hpp */,
+				5EB0BAA720A81F36D642409B /* network_name.cpp */,
+				BFF78EFA3D8033D4259F83B1 /* network_name.hpp */,
+				738F34C5982E59057E82BCC4 /* network_store.cpp */,
+				577ABB48375B09FD99FD9C1C /* network_store.hpp */,
+				23DBD9C5E218635F42ECF47A /* realtime.cpp */,
+				E563B0D9C485EE7A3EB78811 /* realtime.hpp */,
+				E8BFB1AE76FF52D3EE2BE13E /* realtime_feed.cpp */,
+				607376E1F747A8172D7F3BEB /* realtime_feed.hpp */,
+				D91D9834E766C7A92011B6A1 /* realtime_fetcher.cpp */,
+				C70DF0B128322B82B17625F1 /* realtime_fetcher.hpp */,
+				F22355C31C748B58EA2365D6 /* realtime_matcher.cpp */,
+				F315F1D038E2D8EDDDF07454 /* realtime_matcher.hpp */,
+				31B5DD5C4470D50C6524806A /* realtime_policy.cpp */,
+				C28B2F3F0A9DF837A9FBCD30 /* realtime_policy.hpp */,
+				A31C62329CFE88A0FBAC3443 /* shape_simplifier.cpp */,
+				8BDE214519D6A61633DF61E4 /* shape_simplifier.hpp */,
+				3E9F6570A57B3FCCFB469A68 /* siri_decoder.cpp */,
+				C80DFD014A3D1A5AED891B17 /* siri_decoder.hpp */,
+				D1ECB6913AAEAA5F9ACC7F93 /* stop_board.cpp */,
+				990C15DF1028E6770A9A17E5 /* stop_board.hpp */,
+				799CDE755A797F8A2C8D33D2 /* stop_links.cpp */,
+				1BD40462E3C9DCB92B50B942 /* stop_links.hpp */,
+				F32771A39B2F6298A0F96C2D /* stop_locator.cpp */,
+				CCCDD04D2AD7BA25C50DF14A /* stop_locator.hpp */,
+				0B5FD8728A6E9028E21CEE69 /* string_pool.hpp */,
+				048629B293C39E3E9F200E70 /* timetable.cpp */,
+				EF49EDB4A9DF819CF5B9D473 /* timetable.hpp */,
+				D0105E0B5A981AAEFD2D21CA /* timetable_builder.cpp */,
+				36362A527FFF28566C466E06 /* timetable_builder.hpp */,
+				4BC8C75CB4CFA3CD4DB375FB /* timetable_serdes.cpp */,
+				A724B377576EAB1771EBA88E /* timetable_serdes.hpp */,
+				4401414F18DD17F772DD136C /* transit_mode.cpp */,
+				ACD1802DC47826EB80464000 /* transit_mode.hpp */,
+				BD646BF5A9D61F8B9B54A80A /* trip_times.cpp */,
+				715B8E5E67E32E45005836FB /* trip_times.hpp */,
+			);
+			name = timetable;
+			path = ../../libs/timetable;
+			sourceTree = "<group>";
+		};
+		C5E7F239341B77F72D2F4766 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				61CB9F2D7E5160BD989D97E4 /* libbase.a */,
+				EC4F0667983D91CBA999F3A9 /* libcoding.a */,
+				C00562DA02407AF2B21D1893 /* libcppjansson.a */,
+				769CA8992E316211623C46E0 /* libexpat.a */,
+				CE1D59BD3179C2D3FE79A6AA /* libgeometry.a */,
+				6D6BFE539C2F39908E2C5DCA /* libplatform.a */,
+				DD73D5FE100AD4A8B6060079 /* minizip.framework */,
+				0ED400FD02C447A496CB48C3 /* libz.tbd */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXHeadersBuildPhase section */
+		0BC11B9274BCE56947B52CAF /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FB03E12F370CFEE6A5B2965D /* csv_stream.hpp in Headers */,
+				F69991150809D31DBC265CB2 /* date.hpp in Headers */,
+				202471D8147F1AF0EFB851B2 /* departures.hpp in Headers */,
+				AB581C6AB9FBBABB6BD74104 /* gtfs_importer.hpp in Headers */,
+				C9EEC85B323FEDB4AF21B6CC /* gtfs_rt_decoder.hpp in Headers */,
+				8DB049496F47A9A73DEA792A /* http_fetcher.hpp in Headers */,
+				FE464F2AB4B6D07FEAC7C3A9 /* import_report.hpp in Headers */,
+				C2329D65F638944065FFE4E5 /* journey.hpp in Headers */,
+				56DB14A892EF7FCCA531492F /* journey_check.hpp in Headers */,
+				72C9855B3D1F557416A714C8 /* journey_choice.hpp in Headers */,
+				57EA4A34DCB72BCCC463B522 /* journey_planner.hpp in Headers */,
+				9FAC71468489FF9D17BC786E /* journey_search.hpp in Headers */,
+				2661BC4C47D7F11DC9E1A871 /* local_time.hpp in Headers */,
+				F40FADC0D0B5408E062AD160 /* name_match.hpp in Headers */,
+				D96BD81B5B981D50CE373C3B /* netex_importer.hpp in Headers */,
+				0F1FA667E47AC085ED44D50A /* network_directory.hpp in Headers */,
+				C6D237FAEA9FADAAB40B8364 /* network_name.hpp in Headers */,
+				D2ACB5D4F11E5BE3E5827771 /* network_store.hpp in Headers */,
+				929B14E7A3A07A0B8F9B3F64 /* realtime.hpp in Headers */,
+				A10CA22C5999C22A495DFA6A /* realtime_feed.hpp in Headers */,
+				E7CF939CB1BA0E287B051009 /* realtime_fetcher.hpp in Headers */,
+				2B18D87AFA0B45E12C833203 /* realtime_matcher.hpp in Headers */,
+				B110BF01273632705CF73228 /* realtime_policy.hpp in Headers */,
+				7358C39885A56D614D10D2CD /* shape_simplifier.hpp in Headers */,
+				E4B1F02869478B7EA6C08F11 /* siri_decoder.hpp in Headers */,
+				BED5216F0DFBF3FE3D4A094C /* stop_board.hpp in Headers */,
+				E2F8855B4C9B15E0E12ABA95 /* stop_links.hpp in Headers */,
+				5D735C7A38E8EFE86E368E87 /* stop_locator.hpp in Headers */,
+				9F0E0B21C1C7145EFA8CB2DF /* string_pool.hpp in Headers */,
+				258A44063558C04DA09BA834 /* timetable.hpp in Headers */,
+				A4572FED784F5B850F1FB599 /* timetable_builder.hpp in Headers */,
+				4DED7B057C668E8580A65478 /* timetable_serdes.hpp in Headers */,
+				321863F718705A5B87A166C2 /* transit_mode.hpp in Headers */,
+				F913E1F665823A226B98357A /* trip_times.hpp in Headers */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXHeadersBuildPhase section */
+
+/* Begin PBXNativeTarget section */
+		BEFE13E49620EF4D3F356905 /* timetable_tests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F4C0B4474EA1751051242734 /* Build configuration list for PBXNativeTarget "timetable_tests" */;
+			buildPhases = (
+				6628846E1B215CC5A54B32D0 /* Sources */,
+				F4E1A6C29D87F5A14D5E372C /* Frameworks */,
+				EC329C6CFB247FECA0AA6AE2 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = timetable_tests;
+			productName = timetable_tests;
+			productReference = D7641EA99BF8239F9446638A /* timetable_tests.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E38D588CA2A1103295937FE7 /* timetable */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 53E12636D4A56C16ED9F56AF /* Build configuration list for PBXNativeTarget "timetable" */;
+			buildPhases = (
+				76EA87FA5FCDB66118EBB9D1 /* Sources */,
+				7AAD63692F15F128A21B16FE /* Frameworks */,
+				0BC11B9274BCE56947B52CAF /* Headers */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = timetable;
+			productName = timetable;
+			productReference = 0AB92931E1211805D5B56CA1 /* libtimetable.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5A75B9715EEDD248AAFF4AA9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				DefaultBuildSystemTypeForWorkspace = Latest;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					BEFE13E49620EF4D3F356905 = {
+						ProvisioningStyle = Automatic;
+					};
+					E38D588CA2A1103295937FE7 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D580EB0381143965397FA514 /* Build configuration list for PBXProject "timetable" */;
+			compatibilityVersion = "Xcode 12.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 7898C28F2992B6FFF453CC5A;
+			productRefGroup = 17FB8D50860AEC9820A942A0 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E38D588CA2A1103295937FE7 /* timetable */,
+				BEFE13E49620EF4D3F356905 /* timetable_tests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		EC329C6CFB247FECA0AA6AE2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		6628846E1B215CC5A54B32D0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A1F81C7CB6A09799319E2A3 /* csv_stream_tests.cpp in Sources */,
+				B9C8FA03D4B98EB495701ECB /* date_tests.cpp in Sources */,
+				D2A26682DC291670B292B724 /* departures_tests.cpp in Sources */,
+				B647CFE052869968DAEF097E /* gtfs_importer_tests.cpp in Sources */,
+				8DCDAE077C3DF90672D03F96 /* gtfs_rt_decoder_tests.cpp in Sources */,
+				B576393557248D08002F477E /* journey_check_tests.cpp in Sources */,
+				F74B1EA6D2EBC72235625784 /* journey_choice_tests.cpp in Sources */,
+				13212B729E259E3EBEDD3B45 /* journey_planner_tests.cpp in Sources */,
+				DD356C594C0E9530A9C2B674 /* journey_search_tests.cpp in Sources */,
+				049234ECDFF82B987ABDA35A /* local_time_tests.cpp in Sources */,
+				572786FBF29C5A9226DD36E6 /* name_match_tests.cpp in Sources */,
+				292B04A6D40B42D9E8E43FE4 /* netex_importer_tests.cpp in Sources */,
+				7FD4512E9449EEB8466A4C95 /* network_directory_tests.cpp in Sources */,
+				9A4977E673B794B05F926A2B /* network_name_tests.cpp in Sources */,
+				A5A00DDBABFEB26393958554 /* network_store_tests.cpp in Sources */,
+				7706831D5FA58C8FA7739CE7 /* realtime_fetcher_tests.cpp in Sources */,
+				6D13B452ED8FD700F59689C6 /* realtime_matcher_tests.cpp in Sources */,
+				7BA8375AA4C17067080062F2 /* realtime_policy_tests.cpp in Sources */,
+				6547C2C08365CA1F210AD373 /* realtime_tests.cpp in Sources */,
+				B5B0CD4B1FDD22163011449B /* shape_simplifier_tests.cpp in Sources */,
+				075022517828E7B587BFD18E /* siri_decoder_tests.cpp in Sources */,
+				E2DEEB2D5BEA15E4EBFF9CEB /* stop_board_tests.cpp in Sources */,
+				9F34DDB09ABBA44C5BB6430A /* stop_links_tests.cpp in Sources */,
+				A2C631C3C12B6FC801CB7C9A /* stop_locator_tests.cpp in Sources */,
+				F7E24A8E06E2F435216E7D44 /* testingmain.cpp in Sources */,
+				B57EF0325B3135181E59294F /* timetable_builder_tests.cpp in Sources */,
+				2D33ED5DB0DE80A690C08381 /* timetable_serdes_tests.cpp in Sources */,
+				18F77B085191A12F8467C8DE /* transit_mode_tests.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		76EA87FA5FCDB66118EBB9D1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				69D830999A5468E803029A03 /* csv_stream.cpp in Sources */,
+				BA6B5184B424E79A1409B8CE /* date.cpp in Sources */,
+				328F1D1F0B8BB22022186F5E /* departures.cpp in Sources */,
+				D975590EF8FC2FCDA0D7AA51 /* gtfs_importer.cpp in Sources */,
+				73E5DAF7DAA7FAF6AC224CFE /* gtfs_rt_decoder.cpp in Sources */,
+				CBF01EB02E6C176DC7AB6FFD /* http_fetcher.cpp in Sources */,
+				DACA17390EB72E16673E7BB1 /* import_report.cpp in Sources */,
+				89DD9956E497C5C4D684BF50 /* journey_check.cpp in Sources */,
+				D2B2C646A0BB0673DFEC1848 /* journey_choice.cpp in Sources */,
+				8C68F98B3AE0A130B96F56FD /* journey_planner.cpp in Sources */,
+				081E50C49278902B31A1FAE2 /* journey_search.cpp in Sources */,
+				71EB68DA3850A3C17EF61E48 /* local_time.cpp in Sources */,
+				6B3EA684C9AA866A7F9113DE /* name_match.cpp in Sources */,
+				FE81AFA1C263D7B82C544138 /* netex_importer.cpp in Sources */,
+				FF9E9FB0009A4FF23F907B6C /* network_directory.cpp in Sources */,
+				3459D77D969D9FF310DAEFE5 /* network_name.cpp in Sources */,
+				F91437A79C2BB9C277241EC0 /* network_store.cpp in Sources */,
+				B4AC315C2D4A9EB1A211CE0C /* realtime.cpp in Sources */,
+				547921FD06DE036B5D5F5238 /* realtime_feed.cpp in Sources */,
+				539989925998308F64C53422 /* realtime_fetcher.cpp in Sources */,
+				ECB7F4FDDA613295E3D6B464 /* realtime_matcher.cpp in Sources */,
+				061B2FFF27BA7199920036FA /* realtime_policy.cpp in Sources */,
+				86698FD34F38AFAB46B03233 /* shape_simplifier.cpp in Sources */,
+				9215522356BB3D783CB99EA5 /* siri_decoder.cpp in Sources */,
+				A92AC456AD55588A28B980C4 /* stop_board.cpp in Sources */,
+				A1AD7AD51C7AAE024BF210D4 /* stop_links.cpp in Sources */,
+				2DB239723F19B5C633DBE37A /* stop_locator.cpp in Sources */,
+				82267A5190E45144C8EF7461 /* timetable.cpp in Sources */,
+				979494C517488A022F3459CE /* timetable_builder.cpp in Sources */,
+				236FFB11B55F71E416E1DCDC /* timetable_serdes.cpp in Sources */,
+				5A8502999280FB4E31B5370C /* transit_mode.cpp in Sources */,
+				2294A1E8E4EF419D64DE1E27 /* trip_times.cpp in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1377EC25F9C2FE5A30BD5C29 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				PRODUCT_BUNDLE_IDENTIFIER = app.comaps.timetable_tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		160A9A3A77567280C186642A /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = CCBCB8251BB8BBB84E4BC30B /* common-release.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		24CD307818D3DDE3BA245A8F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		6747D502AC92CB390CDDC2C3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				PRODUCT_BUNDLE_IDENTIFIER = app.comaps.timetable_tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		87B1E47BA4E1BEC9A047F72A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		CBF801C94A756600072FC156 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 23CB5A2EB950779EC78C1119 /* common-debug.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		53E12636D4A56C16ED9F56AF /* Build configuration list for PBXNativeTarget "timetable" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				87B1E47BA4E1BEC9A047F72A /* Debug */,
+				24CD307818D3DDE3BA245A8F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D580EB0381143965397FA514 /* Build configuration list for PBXProject "timetable" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CBF801C94A756600072FC156 /* Debug */,
+				160A9A3A77567280C186642A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F4C0B4474EA1751051242734 /* Build configuration list for PBXNativeTarget "timetable_tests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6747D502AC92CB390CDDC2C3 /* Debug */,
+				1377EC25F9C2FE5A30BD5C29 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 5A75B9715EEDD248AAFF4AA9 /* Project object */;
+}

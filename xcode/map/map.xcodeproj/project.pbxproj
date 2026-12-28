@@ -7,7 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		078E493BDE7ADBB47AD4BAC8 /* journey_framing_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 9CD8DF9A1024B67BB2C1FD83 /* journey_framing_tests.cpp */; };
 		0831F23C200E53600034C365 /* bookmarks_search_params.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 0831F23B200E53600034C365 /* bookmarks_search_params.hpp */; };
+		095017389696828991BB7CEB /* journey_display.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 54BE5B38B8B0C9DCC3CB8D0F /* journey_display.hpp */; };
+		1805FFD7DEB29489B2AA5D8C /* libtimetable.a in Frameworks */ = {isa = PBXBuildFile; fileRef = F76E4010E7D410542D510F1A /* libtimetable.a */; };
+		1F3BC5BC90E15F4DF7ED1A13 /* transit_feature_modes.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C312DC85E2A4B871442E60DB /* transit_feature_modes.cpp */; };
 		34583BCF1C88556800F94664 /* place_page_info.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 34583BCD1C88556800F94664 /* place_page_info.cpp */; };
 		34583BD01C88556800F94664 /* place_page_info.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 34583BCE1C88556800F94664 /* place_page_info.hpp */; };
 		347B60761DD9926D0050FA24 /* traffic_manager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 347B60741DD9926D0050FA24 /* traffic_manager.cpp */; };
@@ -42,8 +46,10 @@
 		45F6EE9D1FB1C77600019892 /* search_api.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 45F6EE9A1FB1C77500019892 /* search_api.hpp */; };
 		45F6EE9E1FB1C77600019892 /* mwm_tree.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 45F6EE9B1FB1C77500019892 /* mwm_tree.hpp */; };
 		45F6EE9F1FB1C77600019892 /* search_api.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 45F6EE9C1FB1C77500019892 /* search_api.cpp */; };
+		4B2CA39288A907E2EAFA757F /* transit_networks_manager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5EBE835CF0762A7A32113C15 /* transit_networks_manager.cpp */; };
 		56C116602090E5670068BBC0 /* extrapolator.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 56C1165E2090E5670068BBC0 /* extrapolator.cpp */; };
 		56C116612090E5670068BBC0 /* extrapolator.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 56C1165F2090E5670068BBC0 /* extrapolator.hpp */; };
+		60C1B4C697A02B8B92C67AAD /* pedestrian_walk_router.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 34DC66BF1CC353A55945990D /* pedestrian_walk_router.hpp */; };
 		670E39401C46C5C700E9C0A6 /* gps_tracker.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 670E393E1C46C5C700E9C0A6 /* gps_tracker.cpp */; };
 		670E39411C46C5C700E9C0A6 /* gps_tracker.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 670E393F1C46C5C700E9C0A6 /* gps_tracker.hpp */; };
 		671ED38E20D403B300D4317E /* chart_generator_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 671ED38920D403B300D4317E /* chart_generator_tests.cpp */; };
@@ -77,7 +83,15 @@
 		67F183761BD5045700AB1840 /* bookmarks_test.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 674A29CB1B26FCFE001A525C /* bookmarks_test.cpp */; };
 		67F183791BD5045700AB1840 /* kmz_unarchive_test.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 674A29CE1B26FCFE001A525C /* kmz_unarchive_test.cpp */; };
 		67F1837A1BD5045700AB1840 /* mwm_url_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 674A29CF1B26FCFE001A525C /* mwm_url_tests.cpp */; };
+		6D491048E7E1DF7F4664350C /* transit_realtime.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 8670DF5A2FA36CBB32CEBCC9 /* transit_realtime.hpp */; };
 		8B47BCA74220D4C57106C546 /* speed_cameras_without_route_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = C9CEE64998FFC4081A863639 /* speed_cameras_without_route_tests.cpp */; };
+		975204E10FF02B4AADE2DCAD /* journey_framing.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 3AAF56B156A324E4C81F7CD0 /* journey_framing.hpp */; };
+		97A298ABD51DDC8661799F39 /* transit_journeys.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 1044006CDA223D5B16D4AA48 /* transit_journeys.hpp */; };
+		9E5EF909EB3FDA7AC3EE0B8D /* transit_realtime_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A8F2D92A8464550811BC7807 /* transit_realtime_tests.cpp */; };
+		A375CE9754746AF326C38F48 /* transit_journeys.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 87C8CD3E96667F5B3AD4DDA4 /* transit_journeys.cpp */; };
+		A6FC2473F1FE051FDAC6668B /* transit_networks_manager_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1DA42CAE212B4598FFFDA9D6 /* transit_networks_manager_tests.cpp */; };
+		AD91C89614E17D2AD224716D /* journey_display_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 74B434ED1D30E0CD2A4BBBCE /* journey_display_tests.cpp */; };
+		B7D5137F637471D3137EEDD7 /* transit_networks_manager.hpp in Headers */ = {isa = PBXBuildFile; fileRef = C24A8D75F66ADCFB92C561C6 /* transit_networks_manager.hpp */; };
 		BB1C0196241BF73C0067FD5C /* track_mark.hpp in Headers */ = {isa = PBXBuildFile; fileRef = BB1C0194241BF73C0067FD5C /* track_mark.hpp */; };
 		BB1C0197241BF73C0067FD5C /* track_mark.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BB1C0195241BF73C0067FD5C /* track_mark.cpp */; };
 		BB4E5F251FCC664A00A77250 /* transit_display.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BB4E5F211FCC664A00A77250 /* transit_display.cpp */; };
@@ -94,10 +108,15 @@
 		BBD9E2C71EE9D01900DF189A /* routing_mark.hpp in Headers */ = {isa = PBXBuildFile; fileRef = BBD9E2C51EE9D01900DF189A /* routing_mark.hpp */; };
 		BBFC7E3A202D29C000531BE7 /* user_mark_layer.cpp in Sources */ = {isa = PBXBuildFile; fileRef = BBFC7E38202D29BF00531BE7 /* user_mark_layer.cpp */; };
 		BBFC7E3B202D29C000531BE7 /* user_mark_layer.hpp in Headers */ = {isa = PBXBuildFile; fileRef = BBFC7E39202D29BF00531BE7 /* user_mark_layer.hpp */; };
+		C0C6B9FF84A6B1460EDB8D33 /* transit_realtime.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 11DE6CA46D18E01F86E3A4A4 /* transit_realtime.cpp */; };
+		D259750DBFFABCA90A2F8758 /* transit_journeys_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F1F01DDADD38F9B2AD704799 /* transit_journeys_tests.cpp */; };
+		D3DD6B7FFE2FA6DFE73174C6 /* journey_framing.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 943EB00EE004C8103BE61F1D /* journey_framing.cpp */; };
+		D6635E03514C58FDA88168FA /* transit_feature_modes.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 0715AB75079092D8BADC40C0 /* transit_feature_modes.hpp */; };
 		ED49D74C2CEF3D69004AF27E /* elevation_info_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = ED49D74B2CEF3CE3004AF27E /* elevation_info_tests.cpp */; };
 		ED85D1CC2D5F4B5B00D8075D /* track_statistics.hpp in Headers */ = {isa = PBXBuildFile; fileRef = ED85D1CB2D5F4B5B00D8075D /* track_statistics.hpp */; };
 		ED85D1CE2D5F4B7200D8075D /* track_statistics.cpp in Sources */ = {isa = PBXBuildFile; fileRef = ED85D1CD2D5F4B6600D8075D /* track_statistics.cpp */; };
 		ED85D1D02D5F508700D8075D /* track_statistics_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = ED85D1CF2D5F508700D8075D /* track_statistics_tests.cpp */; };
+		F26E53D34CADF307DBAC8BB6 /* journey_display.cpp in Sources */ = {isa = PBXBuildFile; fileRef = FE64BE0D0B57639BFECE70C4 /* journey_display.cpp */; };
 		F6B283031C1B03320081957A /* gps_track_collection.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F6B282FB1C1B03320081957A /* gps_track_collection.cpp */; };
 		F6B283041C1B03320081957A /* gps_track_collection.hpp in Headers */ = {isa = PBXBuildFile; fileRef = F6B282FC1C1B03320081957A /* gps_track_collection.hpp */; };
 		F6B283051C1B03320081957A /* gps_track_filter.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F6B282FD1C1B03320081957A /* gps_track_filter.cpp */; };
@@ -121,6 +140,7 @@
 		FAA8388426BB3CBE002E54C6 /* libcppjansson.a in Frameworks */ = {isa = PBXBuildFile; fileRef = FAA8388326BB3CBE002E54C6 /* libcppjansson.a */; };
 		FAA8388626BB3CC3002E54C6 /* libexpat.a in Frameworks */ = {isa = PBXBuildFile; fileRef = FAA8388526BB3CC3002E54C6 /* libexpat.a */; };
 		FAA8388A26BB3CE4002E54C6 /* libdrape.a in Frameworks */ = {isa = PBXBuildFile; fileRef = FAA8388926BB3CE4002E54C6 /* libdrape.a */; };
+		FDBB4620BC7D4CBBDE8A580D /* pedestrian_walk_router.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 8B6D0F54D1C2C310E33E03B6 /* pedestrian_walk_router.cpp */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -155,7 +175,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0715AB75079092D8BADC40C0 /* transit_feature_modes.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = transit_feature_modes.hpp; sourceTree = "<group>"; };
 		0831F23B200E53600034C365 /* bookmarks_search_params.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = bookmarks_search_params.hpp; sourceTree = "<group>"; };
+		1044006CDA223D5B16D4AA48 /* transit_journeys.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = transit_journeys.hpp; sourceTree = "<group>"; };
+		11DE6CA46D18E01F86E3A4A4 /* transit_realtime.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = transit_realtime.cpp; sourceTree = "<group>"; };
+		1DA42CAE212B4598FFFDA9D6 /* transit_networks_manager_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = transit_networks_manager_tests.cpp; sourceTree = "<group>"; };
 		34583BCD1C88556800F94664 /* place_page_info.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = place_page_info.cpp; sourceTree = "<group>"; };
 		34583BCE1C88556800F94664 /* place_page_info.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = place_page_info.hpp; sourceTree = "<group>"; };
 		347B60741DD9926D0050FA24 /* traffic_manager.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = traffic_manager.cpp; sourceTree = "<group>"; };
@@ -165,8 +189,10 @@
 		34921F611BFA0A6900737D6E /* api_mark_point.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = api_mark_point.hpp; sourceTree = "<group>"; };
 		34AF87E91DBE5AD000E5E7DC /* common-debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "common-debug.xcconfig"; path = "../common-debug.xcconfig"; sourceTree = "<group>"; };
 		34AF87EA1DBE5AD000E5E7DC /* common-release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "common-release.xcconfig"; path = "../common-release.xcconfig"; sourceTree = "<group>"; };
+		34DC66BF1CC353A55945990D /* pedestrian_walk_router.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = pedestrian_walk_router.hpp; sourceTree = "<group>"; };
 		39E3C60123312BA800FB0C37 /* features_fetcher.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = features_fetcher.hpp; sourceTree = "<group>"; };
 		39E3C60223312BA800FB0C37 /* features_fetcher.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = features_fetcher.cpp; sourceTree = "<group>"; };
+		3AAF56B156A324E4C81F7CD0 /* journey_framing.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = journey_framing.hpp; path = transit/journey_framing.hpp; sourceTree = "<group>"; };
 		3D4E99801FB462B60025B48C /* everywhere_search_params.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = everywhere_search_params.hpp; sourceTree = "<group>"; };
 		3D4E99811FB462B60025B48C /* viewport_search_params.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = viewport_search_params.hpp; sourceTree = "<group>"; };
 		3D62CBCB20F4DFD600E7BB6E /* search_product_info.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = search_product_info.hpp; sourceTree = "<group>"; };
@@ -194,9 +220,11 @@
 		45F6EE9A1FB1C77500019892 /* search_api.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = search_api.hpp; sourceTree = "<group>"; };
 		45F6EE9B1FB1C77500019892 /* mwm_tree.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = mwm_tree.hpp; sourceTree = "<group>"; };
 		45F6EE9C1FB1C77500019892 /* search_api.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = search_api.cpp; sourceTree = "<group>"; };
+		54BE5B38B8B0C9DCC3CB8D0F /* journey_display.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = journey_display.hpp; path = transit/journey_display.hpp; sourceTree = "<group>"; };
 		56C1165E2090E5670068BBC0 /* extrapolator.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = extrapolator.cpp; path = extrapolation/extrapolator.cpp; sourceTree = "<group>"; };
 		56C1165F2090E5670068BBC0 /* extrapolator.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; name = extrapolator.hpp; path = extrapolation/extrapolator.hpp; sourceTree = "<group>"; };
 		56D1C15D20A0AB9D005C689E /* extrapolator_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = extrapolator_tests.cpp; sourceTree = "<group>"; };
+		5EBE835CF0762A7A32113C15 /* transit_networks_manager.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = transit_networks_manager.cpp; sourceTree = "<group>"; };
 		670E393E1C46C5C700E9C0A6 /* gps_tracker.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = gps_tracker.cpp; sourceTree = "<group>"; };
 		670E393F1C46C5C700E9C0A6 /* gps_tracker.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = gps_tracker.hpp; sourceTree = "<group>"; };
 		671ED38920D403B300D4317E /* chart_generator_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = chart_generator_tests.cpp; sourceTree = "<group>"; };
@@ -231,6 +259,13 @@
 		679624A31D1017C200AE4E3C /* gps_track_storage_test.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = gps_track_storage_test.cpp; sourceTree = "<group>"; };
 		679624A41D1017C200AE4E3C /* gps_track_test.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = gps_track_test.cpp; sourceTree = "<group>"; };
 		679624A51D1017C200AE4E3C /* mwm_set_test.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = mwm_set_test.cpp; sourceTree = "<group>"; };
+		74B434ED1D30E0CD2A4BBBCE /* journey_display_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = journey_display_tests.cpp; sourceTree = "<group>"; };
+		8670DF5A2FA36CBB32CEBCC9 /* transit_realtime.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = transit_realtime.hpp; sourceTree = "<group>"; };
+		87C8CD3E96667F5B3AD4DDA4 /* transit_journeys.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = transit_journeys.cpp; sourceTree = "<group>"; };
+		8B6D0F54D1C2C310E33E03B6 /* pedestrian_walk_router.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = pedestrian_walk_router.cpp; sourceTree = "<group>"; };
+		943EB00EE004C8103BE61F1D /* journey_framing.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = journey_framing.cpp; path = transit/journey_framing.cpp; sourceTree = "<group>"; };
+		9CD8DF9A1024B67BB2C1FD83 /* journey_framing_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = journey_framing_tests.cpp; sourceTree = "<group>"; };
+		A8F2D92A8464550811BC7807 /* transit_realtime_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = transit_realtime_tests.cpp; sourceTree = "<group>"; };
 		BB1C0194241BF73C0067FD5C /* track_mark.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = track_mark.hpp; sourceTree = "<group>"; };
 		BB1C0195241BF73C0067FD5C /* track_mark.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = track_mark.cpp; sourceTree = "<group>"; };
 		BB4E5F211FCC664A00A77250 /* transit_display.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = transit_display.cpp; path = transit/transit_display.cpp; sourceTree = "<group>"; };
@@ -247,11 +282,14 @@
 		BBD9E2C51EE9D01900DF189A /* routing_mark.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = routing_mark.hpp; sourceTree = "<group>"; };
 		BBFC7E38202D29BF00531BE7 /* user_mark_layer.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = user_mark_layer.cpp; sourceTree = "<group>"; };
 		BBFC7E39202D29BF00531BE7 /* user_mark_layer.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = user_mark_layer.hpp; sourceTree = "<group>"; };
+		C24A8D75F66ADCFB92C561C6 /* transit_networks_manager.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = transit_networks_manager.hpp; sourceTree = "<group>"; };
+		C312DC85E2A4B871442E60DB /* transit_feature_modes.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = transit_feature_modes.cpp; sourceTree = "<group>"; };
 		C9CEE64998FFC4081A863639 /* speed_cameras_without_route_tests.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = speed_cameras_without_route_tests.cpp; sourceTree = "<group>"; };
 		ED49D74B2CEF3CE3004AF27E /* elevation_info_tests.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = elevation_info_tests.cpp; sourceTree = "<group>"; };
 		ED85D1CB2D5F4B5B00D8075D /* track_statistics.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = track_statistics.hpp; sourceTree = "<group>"; };
 		ED85D1CD2D5F4B6600D8075D /* track_statistics.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = track_statistics.cpp; sourceTree = "<group>"; };
 		ED85D1CF2D5F508700D8075D /* track_statistics_tests.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = track_statistics_tests.cpp; sourceTree = "<group>"; };
+		F1F01DDADD38F9B2AD704799 /* transit_journeys_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = transit_journeys_tests.cpp; sourceTree = "<group>"; };
 		F6B282FB1C1B03320081957A /* gps_track_collection.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = gps_track_collection.cpp; sourceTree = "<group>"; };
 		F6B282FC1C1B03320081957A /* gps_track_collection.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = gps_track_collection.hpp; sourceTree = "<group>"; };
 		F6B282FD1C1B03320081957A /* gps_track_filter.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = gps_track_filter.cpp; sourceTree = "<group>"; };
@@ -262,6 +300,7 @@
 		F6B283021C1B03320081957A /* gps_track.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = gps_track.hpp; sourceTree = "<group>"; };
 		F6D2CE7C1EDEB7F500636DFD /* routing_manager.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = routing_manager.cpp; sourceTree = "<group>"; };
 		F6D2CE7D1EDEB7F500636DFD /* routing_manager.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = routing_manager.hpp; sourceTree = "<group>"; };
+		F76E4010E7D410542D510F1A /* libtimetable.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libtimetable.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		FAA8387726BB3C92002E54C6 /* libbase.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libbase.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		FAA8387926BB3C92002E54C6 /* libcoding.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libcoding.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		FAA8387B26BB3C92002E54C6 /* libgeometry.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libgeometry.a; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -271,6 +310,7 @@
 		FAA8388326BB3CBE002E54C6 /* libcppjansson.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libcppjansson.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		FAA8388526BB3CC3002E54C6 /* libexpat.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libexpat.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		FAA8388926BB3CE4002E54C6 /* libdrape.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libdrape.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		FE64BE0D0B57639BFECE70C4 /* journey_display.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; name = journey_display.cpp; path = transit/journey_display.cpp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -296,6 +336,7 @@
 				FAA8388026BB3C92002E54C6 /* libplatform.a in Frameworks */,
 				FAA8388226BB3C92002E54C6 /* libprotobuf.a in Frameworks */,
 				674A2A2F1B26FF7B001A525C /* libmap.a in Frameworks */,
+				1805FFD7DEB29489B2AA5D8C /* libtimetable.a in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -321,6 +362,7 @@
 				FAA8387D26BB3C92002E54C6 /* libindexer.a */,
 				FAA8387F26BB3C92002E54C6 /* libplatform.a */,
 				FAA8388126BB3C92002E54C6 /* libprotobuf.a */,
+				F76E4010E7D410542D510F1A /* libtimetable.a */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -358,12 +400,17 @@
 				679624A21D1017C200AE4E3C /* gps_track_collection_test.cpp */,
 				679624A31D1017C200AE4E3C /* gps_track_storage_test.cpp */,
 				679624A41D1017C200AE4E3C /* gps_track_test.cpp */,
+				74B434ED1D30E0CD2A4BBBCE /* journey_display_tests.cpp */,
+				9CD8DF9A1024B67BB2C1FD83 /* journey_framing_tests.cpp */,
 				674A29CE1B26FCFE001A525C /* kmz_unarchive_test.cpp */,
 				679624A51D1017C200AE4E3C /* mwm_set_test.cpp */,
 				674A29CF1B26FCFE001A525C /* mwm_url_tests.cpp */,
 				40ACC79523191C2600238E21 /* power_manager_tests.cpp */,
 				671ED38A20D403B300D4317E /* search_api_tests.cpp */,
 				674A29EE1B26FD5F001A525C /* testingmain.cpp */,
+				F1F01DDADD38F9B2AD704799 /* transit_journeys_tests.cpp */,
+				1DA42CAE212B4598FFFDA9D6 /* transit_networks_manager_tests.cpp */,
+				A8F2D92A8464550811BC7807 /* transit_realtime_tests.cpp */,
 				674A2A351B27011A001A525C /* working_time_tests.cpp */,
 				ED49D74B2CEF3CE3004AF27E /* elevation_info_tests.cpp */,
 				ED85D1CF2D5F508700D8075D /* track_statistics_tests.cpp */,
@@ -445,6 +492,8 @@
 				675346051A4054E800A0A8C3 /* mwm_url.cpp */,
 				675346061A4054E800A0A8C3 /* mwm_url.hpp */,
 				674A2A371B2715FB001A525C /* osm_opening_hours.hpp */,
+				8B6D0F54D1C2C310E33E03B6 /* pedestrian_walk_router.cpp */,
+				34DC66BF1CC353A55945990D /* pedestrian_walk_router.hpp */,
 				34583BCD1C88556800F94664 /* place_page_info.cpp */,
 				34583BCE1C88556800F94664 /* place_page_info.hpp */,
 				3DF528D5237DC82E000ED0D5 /* position_provider.hpp */,
@@ -467,6 +516,14 @@
 				347B60741DD9926D0050FA24 /* traffic_manager.cpp */,
 				347B60751DD9926D0050FA24 /* traffic_manager.hpp */,
 				BB4E5F201FCC663700A77250 /* transit */,
+				C312DC85E2A4B871442E60DB /* transit_feature_modes.cpp */,
+				0715AB75079092D8BADC40C0 /* transit_feature_modes.hpp */,
+				87C8CD3E96667F5B3AD4DDA4 /* transit_journeys.cpp */,
+				1044006CDA223D5B16D4AA48 /* transit_journeys.hpp */,
+				5EBE835CF0762A7A32113C15 /* transit_networks_manager.cpp */,
+				C24A8D75F66ADCFB92C561C6 /* transit_networks_manager.hpp */,
+				11DE6CA46D18E01F86E3A4A4 /* transit_realtime.cpp */,
+				8670DF5A2FA36CBB32CEBCC9 /* transit_realtime.hpp */,
 				BBA014B020754996007402E4 /* user_mark_id_storage.cpp */,
 				BBA014AF20754996007402E4 /* user_mark_id_storage.hpp */,
 				BBFC7E38202D29BF00531BE7 /* user_mark_layer.cpp */,
@@ -484,6 +541,10 @@
 		BB4E5F201FCC663700A77250 /* transit */ = {
 			isa = PBXGroup;
 			children = (
+				FE64BE0D0B57639BFECE70C4 /* journey_display.cpp */,
+				54BE5B38B8B0C9DCC3CB8D0F /* journey_display.hpp */,
+				943EB00EE004C8103BE61F1D /* journey_framing.cpp */,
+				3AAF56B156A324E4C81F7CD0 /* journey_framing.hpp */,
 				BB4E5F211FCC664A00A77250 /* transit_display.cpp */,
 				BB4E5F221FCC664A00A77250 /* transit_display.hpp */,
 				BB4E5F241FCC664A00A77250 /* transit_reader.cpp */,
@@ -543,6 +604,13 @@
 				BBD9E2C71EE9D01900DF189A /* routing_mark.hpp in Headers */,
 				3DEE1ADE21EE03B400054A91 /* power_management_schemas.hpp in Headers */,
 				F6B283041C1B03320081957A /* gps_track_collection.hpp in Headers */,
+				60C1B4C697A02B8B92C67AAD /* pedestrian_walk_router.hpp in Headers */,
+				D6635E03514C58FDA88168FA /* transit_feature_modes.hpp in Headers */,
+				97A298ABD51DDC8661799F39 /* transit_journeys.hpp in Headers */,
+				B7D5137F637471D3137EEDD7 /* transit_networks_manager.hpp in Headers */,
+				6D491048E7E1DF7F4664350C /* transit_realtime.hpp in Headers */,
+				095017389696828991BB7CEB /* journey_display.hpp in Headers */,
+				975204E10FF02B4AADE2DCAD /* journey_framing.hpp in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -687,6 +755,11 @@
 				674A2A361B27011A001A525C /* working_time_tests.cpp in Sources */,
 				679624B11D1017DB00AE4E3C /* gps_track_test.cpp in Sources */,
 				8B47BCA74220D4C57106C546 /* speed_cameras_without_route_tests.cpp in Sources */,
+				AD91C89614E17D2AD224716D /* journey_display_tests.cpp in Sources */,
+				078E493BDE7ADBB47AD4BAC8 /* journey_framing_tests.cpp in Sources */,
+				D259750DBFFABCA90A2F8758 /* transit_journeys_tests.cpp in Sources */,
+				A6FC2473F1FE051FDAC6668B /* transit_networks_manager_tests.cpp in Sources */,
+				9E5EF909EB3FDA7AC3EE0B8D /* transit_realtime_tests.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -731,6 +804,13 @@
 				3DA5723220C195ED007BDE27 /* everywhere_search_callback.cpp in Sources */,
 				3DEE1AE121EE03B400054A91 /* power_management_schemas.cpp in Sources */,
 				BBD9E2C61EE9D01900DF189A /* routing_mark.cpp in Sources */,
+				FDBB4620BC7D4CBBDE8A580D /* pedestrian_walk_router.cpp in Sources */,
+				1F3BC5BC90E15F4DF7ED1A13 /* transit_feature_modes.cpp in Sources */,
+				A375CE9754746AF326C38F48 /* transit_journeys.cpp in Sources */,
+				4B2CA39288A907E2EAFA757F /* transit_networks_manager.cpp in Sources */,
+				C0C6B9FF84A6B1460EDB8D33 /* transit_realtime.cpp in Sources */,
+				F26E53D34CADF307DBAC8BB6 /* journey_display.cpp in Sources */,
+				D3DD6B7FFE2FA6DFE73174C6 /* journey_framing.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -228,6 +228,7 @@
 		833F71FB2E48DF27008F7617 /* road_penalty.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 833F71F92E48DF27008F7617 /* road_penalty.cpp */; };
 		833F71FD2E48E011008F7617 /* road_penalty_serialization.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 833F71FC2E48E010008F7617 /* road_penalty_serialization.hpp */; };
 		833F71FF2E48E02E008F7617 /* road_penalty_test.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 833F71FE2E48E02E008F7617 /* road_penalty_test.cpp */; };
+		94FA4980000857E6ADC0FCE8 /* walk_times_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = EA3852558BBB72430CB2581B /* walk_times_tests.cpp */; };
 		A120B3531B4A7C1C002F3808 /* astar_algorithm.hpp in Headers */ = {isa = PBXBuildFile; fileRef = A120B3521B4A7C1C002F3808 /* astar_algorithm.hpp */; };
 		A1616E2B1B6B60AB003F078E /* router_delegate.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A1616E291B6B60AB003F078E /* router_delegate.cpp */; };
 		A1616E2C1B6B60AB003F078E /* router_delegate.hpp in Headers */ = {isa = PBXBuildFile; fileRef = A1616E2A1B6B60AB003F078E /* router_delegate.hpp */; };
@@ -271,6 +272,7 @@
 		5CA0A1012EF5000100000010 /* speed_camera_tracker.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CA0A1012EF500010000000E /* speed_camera_tracker.cpp */; };
 		5CA0A1012EF5000100000013 /* speed_camera_matcher.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 5CA0A1012EF5000100000011 /* speed_camera_matcher.hpp */; };
 		5CA0A1012EF5000100000014 /* speed_camera_matcher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 5CA0A1012EF5000100000012 /* speed_camera_matcher.cpp */; };
+		DF91A385E15BE37E2E35DA2A /* pedestrian_walk_router_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = B7B44BECFA2909CFCFE269B8 /* pedestrian_walk_router_tests.cpp */; };
 		F6C3A1B621AC298F0060EEC8 /* speed_camera_manager.cpp in Sources */ = {isa = PBXBuildFile; fileRef = F6C3A1B421AC298F0060EEC8 /* speed_camera_manager.cpp */; };
 		FA853BA526BBEDD80026D455 /* index_graph_tools.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 56CA09E01E30E73B00D05C9A /* index_graph_tools.cpp */; };
 		FAA8389D26BB4ADD002E54C6 /* guides_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = D5208C632423681300A9A8B6 /* guides_tests.cpp */; };
@@ -557,6 +559,7 @@
 		AC53BEEE282BE95B00E6DE59 /* turns_generator_utils.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = turns_generator_utils.hpp; sourceTree = "<group>"; };
 		AC53BEEF282BE95B00E6DE59 /* turns_generator_utils.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = turns_generator_utils.cpp; sourceTree = "<group>"; };
 		ACAE44A327426EDB0054DD15 /* junction_visitor.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = junction_visitor.cpp; sourceTree = "<group>"; };
+		B7B44BECFA2909CFCFE269B8 /* pedestrian_walk_router_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = pedestrian_walk_router_tests.cpp; sourceTree = "<group>"; };
 		D51A9C13242E379C00F750F8 /* fake_graph.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = fake_graph.cpp; sourceTree = "<group>"; };
 		D5208C632423681300A9A8B6 /* guides_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = guides_tests.cpp; sourceTree = "<group>"; };
 		D526BA75241FC5580076E0B0 /* guides_graph.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = guides_graph.cpp; sourceTree = "<group>"; };
@@ -589,6 +592,7 @@
 		5CA0A1012EF500010000000E /* speed_camera_tracker.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = speed_camera_tracker.cpp; sourceTree = "<group>"; };
 		5CA0A1012EF5000100000011 /* speed_camera_matcher.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = speed_camera_matcher.hpp; sourceTree = "<group>"; };
 		5CA0A1012EF5000100000012 /* speed_camera_matcher.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = speed_camera_matcher.cpp; sourceTree = "<group>"; };
+		EA3852558BBB72430CB2581B /* walk_times_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = walk_times_tests.cpp; sourceTree = "<group>"; };
 		F6C3A1B421AC298F0060EEC8 /* speed_camera_manager.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = speed_camera_manager.cpp; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -975,6 +979,7 @@
 				567E9F711F5850460064CB96 /* get_altitude_test.cpp */,
 				D563401E2423816C00FDE20A /* guides_tests.cpp */,
 				67BD35B01C69F086003AA26F /* pedestrian_route_test.cpp */,
+				B7B44BECFA2909CFCFE269B8 /* pedestrian_walk_router_tests.cpp */,
 				56CA63061F61206700E6681B /* road_graph_tests.cpp */,
 				567E9F701F5850460064CB96 /* route_test.cpp */,
 				67BD35B11C69F086003AA26F /* routing_test_tools.cpp */,
@@ -984,6 +989,7 @@
 				567E9F7A1F58506B0064CB96 /* street_names_test.cpp */,
 				44D1C41A229C59B8001A3CD2 /* transit_route_test.cpp */,
 				567E9F741F5850460064CB96 /* turn_test.cpp */,
+				EA3852558BBB72430CB2581B /* walk_times_tests.cpp */,
 				8BEA4CCA4791E812C786DD5D /* speed_camera_tracker_tests.cpp */,
 			);
 			name = routing_integration_tests;
@@ -1449,6 +1455,8 @@
 				56BC22CC1F6A501200B6426B /* street_names_test.cpp in Sources */,
 				FAA838B226BB4B64002E54C6 /* transit_route_test.cpp in Sources */,
 				B539439F7EB6ED15D3C4085F /* speed_camera_tracker_tests.cpp in Sources */,
+				DF91A385E15BE37E2E35DA2A /* pedestrian_walk_router_tests.cpp in Sources */,
+				94FA4980000857E6ADC0FCE8 /* walk_times_tests.cpp in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
