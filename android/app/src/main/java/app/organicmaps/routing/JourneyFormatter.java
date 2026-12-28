@@ -101,7 +101,8 @@ final class JourneyFormatter
         final String line = line(ride);
         final String time = departure(ride);
         pieces.add(new RidePiece(line, ride.color(), ride.textColor(), time, ride.realtimeDeparture()));
-        spoken.append(", ").append(line).append(' ').append(time);
+        spoken.append(", ").append(line).append(' ').append(
+            withDay(time, ride.departureUtc(), journey, nowUtcSec, tomorrowInASentence()));
         if (ride.realtimeDeparture())
           spoken.append(' ').append(mTexts.realtime());
       }

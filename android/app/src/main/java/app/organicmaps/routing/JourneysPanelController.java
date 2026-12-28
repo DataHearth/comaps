@@ -50,6 +50,9 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
   // Of the height of the screen; the rest of the list scrolls.
   private static final float LIST_MAX_PART = 0.28f;
   private static final float LIST_WITH_STEPS_MAX_PART = 0.42f;
+  // Only for a name in very wide characters: what the end of the text says must stay in sight, and JourneySuggestions
+  // bounds the name.
+  private static final int NOTICE_MAX_LINES = 12;
 
   private static final String STATE_OPEN_JOURNEY = "open_journey";
 
@@ -111,6 +114,8 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
       };
   @NonNull
   private final JourneyDetail mDetail = new JourneyDetail();
+  @NonNull
+  private final JourneyNetworks mNetworks = new JourneyNetworks();
 
   private boolean mIsStarted;
   private boolean mIsOpen;
@@ -142,6 +147,9 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
 
     ViewCompat.setAccessibilityHeading(mTime, true);
     ViewCompat.setAccessibilityLiveRegion(mMessageText, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
+    final MaterialTextView noticeText = mNoticeMessage.findViewById(R.id.transit_message_text);
+    noticeText.setMaxLines(NOTICE_MAX_LINES);
+    noticeText.setEllipsize(TextUtils.TruncateAt.END);
     final MaterialButton download = mMessage.findViewById(R.id.transit_message_action);
     download.setText(R.string.download);
     // A route that is built again asks for its maps.
@@ -324,6 +332,8 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
     UiUtils.showIf(message != null, mMessage);
     UiUtils.showIf(isMapMissing, mMessage, R.id.transit_message_action);
 
+    if (mNetworks.update(view))
+      mRealtime.reset();
     mRealtime.show(view.manualRefresh, view.realtimeAtUtc);
     showRows(view, formatter, nowUtcSec);
 
@@ -346,26 +356,26 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
     mIsSearching = isSearching;
   }
 
-  // One at a time, for want of room: journeys may be missing because of an expired network, the other networks are only
-  // an offer.
   private boolean showNotice(@NonNull JourneysView view)
   {
-    final boolean isExpired = view.expired.length > 0;
-    // The maps are known before the timetables near the ends are.
-    final String map = isExpired || view.found == JourneysView.STATUS_IDLE ? null : mSuggestions.mapToSuggest(view);
-    if (isExpired)
-      TransitMessages.showExpired(mNoticeMessage, view.expired[0], TransitNetworks.nativeGetNetworks());
-    else if (map != null)
+    final JourneySuggestions.Notice notice = mSuggestions.notice(view);
+    boolean canClose = false;
+    if (notice instanceof JourneySuggestions.Expired expired)
+      TransitMessages.showExpired(mNoticeMessage, expired.network(), TransitNetworks.nativeGetNetworks());
+    else if (notice instanceof JourneySuggestions.Suggestion suggestion)
+    {
       TransitMessages.show(mNoticeMessage, mActivity.getString(R.string.transit_journey_suggest),
-                           R.string.transit_networks_view, v -> SettingsActivity.openTransitNetworks(mActivity, map));
-    if (map != null)
+                           R.string.transit_networks_view,
+                           v -> SettingsActivity.openTransitNetworks(mActivity, suggestion.map()));
       mNoticeClose.setOnClickListener(v -> {
-        mSuggestions.close(map);
+        mSuggestions.close(suggestion.map());
         onJourneysChanged();
       });
-    UiUtils.showIf(map != null && JourneySuggestions.canClose(view), mNoticeClose);
-    UiUtils.showIf(isExpired || map != null, mNotice);
-    return isExpired || map != null;
+      canClose = suggestion.canClose();
+    }
+    UiUtils.showIf(canClose, mNoticeClose);
+    UiUtils.showIf(notice != null, mNotice);
+    return notice != null;
   }
 
   private void showRows(@NonNull JourneysView view, @NonNull JourneyFormatter formatter, long nowUtcSec)

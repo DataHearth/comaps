@@ -47,8 +47,15 @@ public class MapPartTest
   public void nothingIsLeft()
   {
     final MapPart screen = new MapPart(0, 0, 1080, 2400);
-    final MapPart left = screen.without(new MapPart(-10, -10, 1090, 2410));
-    assertTrue(left.right() <= left.left() || left.bottom() <= left.top());
+    assertIsEmpty(screen.without(new MapPart(-10, -10, 1090, 2410)));
+    assertIsEmpty(screen.without(screen));
+    assertIsEmpty(screen.without(screen).without(new MapPart(0, 1500, 1080, 2400)));
+  }
+
+  private static void assertIsEmpty(MapPart part)
+  {
+    assertTrue(part.toString(), part.left() <= part.right() && part.top() <= part.bottom());
+    assertTrue(part.toString(), part.left() == part.right() || part.top() == part.bottom());
   }
 
   @Test

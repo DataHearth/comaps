@@ -369,6 +369,23 @@ public class JourneyFormatterTest
   }
 
   @Test
+  public void spokenRideOnAnotherDayThanTheDeparture()
+  {
+    final LocalDate tomorrow = TODAY.plusDays(1);
+    final Ride night = ride("N1", "", at(tomorrow, "00:17"), at(tomorrow, "00:15"), true, false);
+    final Ride later = ride("41", "", at(tomorrow, "06:10"), at(tomorrow, "06:10"), false, true);
+    final JourneyFormatter.Row row =
+        row(journey(at("23:35"), at(tomorrow, "06:30"), scheduled("B", "23:40"), night, later));
+    assertEquals("De 23:35 à demain 06:30, 6 h 55 min, B 23:40, N1 demain 00:17 (+2) Temps réel, 41 demain ~06:10",
+                 row.spoken());
+    assertEquals("[B] 23:40 · [N1] 00:17 (+2) ● · [41] ~06:10", text(row));
+
+    // Only the departure says the day that all of them have.
+    final Journey early = journey(at(tomorrow, "06:00"), at(tomorrow, "06:30"), later);
+    assertEquals("De Demain 06:00 à 06:30, 30 min, 41 ~06:10", row(early).spoken());
+  }
+
+  @Test
   public void brokenJourneySaysWhy()
   {
     final Step[] steps = {walk(4), scheduled("B", "14:12")};
