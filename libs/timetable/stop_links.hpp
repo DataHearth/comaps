@@ -33,7 +33,8 @@ struct StopLink
   bool m_isPublished = false;
 };
 
-// Real walking times found since: they replace the estimate, but not a published time. nullopt: no longer a link.
+// Real walking times found since: they replace the estimate, but not the m_connectionSec of a published link. nullopt:
+// no longer a link, unless it is published.
 using WalkOverrides = std::map<std::pair<StopRef, StopRef>, std::optional<uint32_t>>;
 
 // Transfers on foot between the stops of all networks. Only stops where a trip calls have links. What an operator

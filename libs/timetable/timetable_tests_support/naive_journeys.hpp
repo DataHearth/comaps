@@ -347,12 +347,13 @@ private:
         for (StopLink const & link : m_links.From(m_stops[i]))
         {
           uint32_t walkSec = link.m_walkSec, connectionSec = link.m_connectionSec;
-          if (auto const it = m_overrides.find({m_stops[i], link.m_to}); it != m_overrides.end() && !link.m_isPublished)
+          if (auto const it = m_overrides.find({m_stops[i], link.m_to}); it != m_overrides.end())
           {
-            if (!it->second)
+            if (!it->second && !link.m_isPublished)
               continue;
-            walkSec = *it->second;
-            connectionSec = walkSec + kBoardingMarginSec;
+            walkSec = it->second.value_or(walkSec);
+            if (!link.m_isPublished)
+              connectionSec = walkSec + kBoardingMarginSec;
           }
           Insert(ready[IndexOf(link.m_to)], {label.m_utc + connectionSec, label.m_walkSec + walkSec, label.m_ride});
         }

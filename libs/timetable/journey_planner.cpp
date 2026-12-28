@@ -424,7 +424,7 @@ private:
     std::vector<Journey> kept;
     auto const longerWithRides = std::ranges::partition(longer, [](Journey const & j) { return j.m_rides.empty(); });
     std::move(longerWithRides.begin(), longerWithRides.end(), std::back_inserter(kept));
-    kept = NonDominated(std::move(kept));
+    kept = LeaveOutDominated(std::move(kept));
     std::move(longer.begin(), longerWithRides.begin(), std::back_inserter(kept));
     return kept;
   }
@@ -517,19 +517,14 @@ private:
     return ChooseJourneys(std::move(journeys), m_time.m_kind, m_sources, count);
   }
 
-  std::vector<Journey> NonDominated(std::vector<Journey> journeys) const
-  {
-    size_t const count = journeys.size();
-    return Choose(std::move(journeys), count);
-  }
-
   // Those that nothing beats, not even the whole way on foot.
   std::vector<Journey> WorthTaking(std::vector<Journey> journeys,
                                    std::optional<WalkRouter::Path> const & walkOnly) const
   {
     if (walkOnly)
       std::erase_if(journeys, [&](Journey const & journey) { return IsWorseThanWalking(journey, walkOnly->m_sec); });
-    return NonDominated(std::move(journeys));
+    size_t const count = journeys.size();
+    return Choose(std::move(journeys), count);
   }
 
   std::vector<Journey> Offer(std::vector<Journey> journeys, std::optional<WalkRouter::Path> const & walkOnly) const
@@ -641,16 +636,15 @@ private:
       if (!walk)
         walk = StraightWalk(PositionOf(from), PositionOf(to), link.m_connectionSec);
       walk->m_sec = std::min(walk->m_sec, link.m_connectionSec);
-      return *walk;
     }
-    if (walk && walk->m_estimated)
-      return *walk;
-    bool const isShort = walk && walk->m_sec <= kMaxLinkWalkSec;
+    bool const isShort = walk && (link.m_isPublished || walk->m_sec <= kMaxLinkWalkSec);
     isWithinLimits = isWithinLimits && isShort;
     if ((!walk || walk->m_sec != link.m_walkSec) &&
         m_overrides.try_emplace({from, to}, isShort ? std::optional(walk->m_sec) : std::nullopt).second)
     {
       m_hasNewTimes = true;
+      // Even if the journey still holds, it may not beat all that it did.
+      m_mustRepeat = m_mustRepeat || !isShort || walk->m_sec > link.m_walkSec;
     }
     return walk.value_or(NoWalk());
   }

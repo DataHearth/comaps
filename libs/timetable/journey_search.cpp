@@ -493,8 +493,10 @@ private:
       std::pair const stops(from, link.m_to);
       while (it != m_overrides.end() && it->first < stops)
         ++it;
-      if (link.m_isPublished || it == m_overrides.end() || it->first != stops)
+      if (it == m_overrides.end() || it->first != stops)
         fn(link.m_to, link.m_walkSec, link.m_connectionSec);
+      else if (link.m_isPublished)
+        fn(link.m_to, it->second.value_or(link.m_walkSec), link.m_connectionSec);
       else if (it->second)
         fn(link.m_to, *it->second, *it->second + kBoardingMarginSec);
     }

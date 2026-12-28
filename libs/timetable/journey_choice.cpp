@@ -28,6 +28,17 @@ struct JourneyOption
            m_walkMinutes <= other.m_walkMinutes;
   }
 
+  // Unlike Mark(), it does not depend on the time of the request, and all of the walk counts.
+  int64_t Cost() const
+  {
+    return m_arrivalUtc - m_departureUtc + kTransferPenaltySec * m_rides + kWalkMinutePenaltySec * m_walkMinutes;
+  }
+
+  bool Beats(JourneyOption const & other) const
+  {
+    return m_departureUtc >= other.m_departureUtc && m_arrivalUtc <= other.m_arrivalUtc && Cost() < other.Cost();
+  }
+
   // The lowest is the best.
   int64_t TimeKey(JourneyTime::Kind kind) const
   {
@@ -58,6 +69,25 @@ std::vector<JourneyOption> NonDominated(std::vector<Journey> const & journeys)
   return kept;
 }
 
+std::vector<Journey> SortedByDeparture(std::vector<JourneyOption> options, std::vector<Journey> & journeys)
+{
+  std::ranges::sort(options, {}, [](JourneyOption const & o)
+  { return std::tuple(o.m_departureUtc, o.m_arrivalUtc, o.m_rides, o.m_walkMinutes); });
+  std::vector<Journey> result;
+  for (JourneyOption const & option : options)
+    result.push_back(std::move(journeys[option.m_index]));
+  return result;
+}
+
+// One of those with the best time is always left: what beats it has that time too.
+std::vector<JourneyOption> Unbeaten(std::vector<JourneyOption> const & options)
+{
+  std::vector<JourneyOption> kept;
+  std::ranges::copy_if(options, std::back_inserter(kept), [&options](JourneyOption const & option)
+  { return std::ranges::none_of(options, [&option](JourneyOption const & other) { return other.Beats(option); }); });
+  return kept;
+}
+
 bool TakeSameLines(Journey const & a, Journey const & b, std::vector<JourneySource> const & sources)
 {
   auto const lineOf = [&sources](JourneyRide const & ride)
@@ -81,7 +111,7 @@ std::vector<Journey> ChooseJourneys(std::vector<Journey> candidates, JourneyTime
                                     std::vector<JourneySource> const & sources, size_t count,
                                     std::function<bool(Journey const &)> const & isLastResort)
 {
-  auto ranked = NonDominated(candidates);
+  auto ranked = Unbeaten(NonDominated(candidates));
   if (ranked.empty() || count == 0)
     return {};
 
@@ -136,11 +166,11 @@ std::vector<Journey> ChooseJourneys(std::vector<Journey> candidates, JourneyTime
   chooseFrom(std::move(ranked));
   chooseFrom(std::move(lastResorts));
 
-  std::ranges::sort(chosen, {}, [](JourneyOption const & o)
-  { return std::tuple(o.m_departureUtc, o.m_arrivalUtc, o.m_rides, o.m_walkMinutes); });
-  std::vector<Journey> result;
-  for (JourneyOption const & option : chosen)
-    result.push_back(std::move(candidates[option.m_index]));
-  return result;
+  return SortedByDeparture(std::move(chosen), candidates);
+}
+
+std::vector<Journey> LeaveOutDominated(std::vector<Journey> journeys)
+{
+  return SortedByDeparture(NonDominated(journeys), journeys);
 }
 }  // namespace timetable

@@ -3,6 +3,8 @@
 #include "timetable/journey_choice.hpp"
 #include "timetable/timetable_tests_support/journey_network.hpp"
 
+#include "base/stl_helpers.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -144,12 +146,70 @@ UNIT_TEST(JourneyChoice_KeepsWhatIsBetterOnOnePoint)
   auto const base = MakeJourney(Sec(8, 0), Sec(8, 30), {{"1"}, {"1-CD"}}, 300);
   for (auto const & other : {MakeJourney(Sec(8, 0) + 1, Sec(8, 40), {{"2"}, {"2-CD"}, {"1"}}, 400),
                              MakeJourney(Sec(7, 50), Sec(8, 30) - 1, {{"2"}, {"2-CD"}, {"1"}}, 400),
-                             MakeJourney(Sec(7, 50), Sec(8, 40), {{"2"}}, 400),
-                             MakeJourney(Sec(7, 50), Sec(8, 40), {{"2"}, {"2-CD"}, {"1"}}, 240)})
+                             MakeJourney(Sec(7, 58), Sec(8, 31), {{"2"}}, 400),
+                             MakeJourney(Sec(8, 0), Sec(8, 30), {{"2"}, {"2-CD"}, {"1"}}, 0)})
   {
     TEST_EQUAL(Choose({base, other}).size(), 2, ());
     TEST_EQUAL(Choose({other, base}).size(), 2, ());
   }
+}
+
+// Seen from Capitole to Rangueil: line A the wrong way, line A back, then B, next to A then B with a minute more to
+// walk.
+UNIT_TEST(JourneyChoice_LeavesOutTheBeaten)
+{
+  auto const detour = [](uint32_t walkMinutes)
+  { return MakeJourney(Sec(13, 55), Sec(14, 28), {{"1"}, {"1-later"}, {"2"}}, walkMinutes * 60); };
+  auto const straight = [](uint32_t walkMinutes)
+  { return MakeJourney(Sec(13, 58), Sec(14, 22), {{"1"}, {"2"}}, walkMinutes * 60); };
+  Times const onlyStraight{Sec(13, 58)}, both{Sec(13, 55), Sec(13, 58)};
+  for (auto const kind : {Kind::DepartAt, Kind::ArriveBy})
+  {
+    TEST_EQUAL(Departures(Choose({detour(5), straight(6)}, kind)), onlyStraight, ());
+    TEST_EQUAL(Departures(Choose({straight(6), detour(5)}, kind)), onlyStraight, ());
+    // Nine minutes longer, with a ride more, is worth fourteen minutes of walk.
+    TEST_EQUAL(Departures(Choose({detour(0), straight(13)}, kind)), onlyStraight, ());
+    TEST_EQUAL(Departures(Choose({detour(0), straight(14)}, kind)), both, ("It costs as much"));
+    TEST_EQUAL(Departures(Choose({detour(0), straight(15)}, kind)), both, ());
+  }
+}
+
+UNIT_TEST(JourneyChoice_BeatenOnlyByWhatIsInTime)
+{
+  auto const costly = MakeJourney(Sec(8, 0), Sec(9, 0), {{"1"}, {"1-CD"}, {"2"}, {"2-CD"}});
+  auto const isKept = [&](Journey const & other)
+  {
+    return base::AnyOf(Choose({costly, other}),
+                       [&](Journey const & j) { return j.m_rides.size() == costly.m_rides.size(); });
+  };
+  TEST(!isKept(MakeJourney(Sec(8, 1), Sec(9, 0), {{"1"}}, 300)), ());
+  TEST(!isKept(MakeJourney(Sec(8, 0), Sec(8, 59), {{"1"}}, 300)), ());
+  TEST(isKept(MakeJourney(Sec(8, 1), Sec(9, 0) + 1, {{"1"}}, 300)), ("It arrives first"));
+  TEST(isKept(MakeJourney(Sec(8, 0) - 1, Sec(8, 10), {{"1"}}, 300)), ("It leaves last"));
+}
+
+UNIT_TEST(JourneyChoice_TheBestTimeIsNeverBeaten)
+{
+  // Cheap ones all around the costly one that arrives first, or leaves last.
+  std::vector<Ride> const costly{{"1"}, {"1-CD"}, {"2"}, {"2-CD"}};
+  auto const chosen =
+      Choose({MakeJourney(Sec(8, 0), Sec(9, 0), costly, 1800), MakeJourney(Sec(8, 40), Sec(9, 1), {{"1"}}),
+              MakeJourney(Sec(8, 45), Sec(9, 2), {{"2"}}), MakeJourney(Sec(8, 50), Sec(9, 3), {kOtherLine})});
+  TEST_EQUAL(Departures(chosen), Times({Sec(8, 0), Sec(8, 40), Sec(8, 45)}), ());
+  auto const arriveBy =
+      Choose({MakeJourney(Sec(8, 0), Sec(9, 0), costly, 1800), MakeJourney(Sec(7, 59), Sec(8, 10), {{"1"}}),
+              MakeJourney(Sec(7, 58), Sec(8, 9), {{"2"}}), MakeJourney(Sec(7, 57), Sec(8, 8), {kOtherLine})},
+             Kind::ArriveBy);
+  TEST_EQUAL(Departures(arriveBy), Times({Sec(7, 58), Sec(7, 59), Sec(8, 0)}), ());
+}
+
+UNIT_TEST(JourneyChoice_LeaveOutDominatedKeepsTheBeaten)
+{
+  std::vector const journeys{MakeJourney(Sec(13, 58), Sec(14, 22), {{"1"}, {"2"}}, 360),
+                             MakeJourney(Sec(13, 55), Sec(14, 28), {{"1"}, {"1-later"}, {"2"}}, 300),
+                             MakeJourney(Sec(13, 54), Sec(14, 28), {{"1"}, {"1-later"}, {"2"}}, 300)};
+  TEST_EQUAL(Departures(LeaveOutDominated(journeys)), Times({Sec(13, 55), Sec(13, 58)}), ());
+  TEST(LeaveOutDominated({}).empty(), ());
 }
 
 UNIT_TEST(JourneyChoice_KeepsTheFirstOfEqualOnes)
@@ -381,9 +441,13 @@ UNIT_TEST(JourneyChoice_LastResorts)
   auto const good = [](uint32_t i, std::vector<Ride> const & rides)
   { return MakeJourney(Sec(8, 0), Sec(9, i), rides, 600 - 60 * i); };
   auto const last = [](uint32_t i, std::vector<Ride> const & rides)
-  { return MakeJourney(Sec(8, 0), Sec(9, i, 1), rides, 600 - 60 * i); };
+  { return MakeJourney(Sec(8, 0, 1), Sec(9, i, 1), rides, 600 - 60 * i); };
   auto const arrivals = [](std::vector<Journey> const & candidates, size_t count = 3)
-  { return Arrivals(ChooseWithLastResorts(candidates, count)); };
+  {
+    auto times = Arrivals(ChooseWithLastResorts(candidates, count));
+    std::ranges::sort(times);
+    return times;
+  };
 
   // The places left go to other lines first, those of the others included.
   TEST_EQUAL(arrivals({good(0, line1), last(1, line1), last(2, line2), last(3, {kOtherLine})}),
@@ -404,12 +468,26 @@ UNIT_TEST(JourneyChoice_LastResorts)
   TEST_EQUAL(arrivals({last(0, line1), last(1, line2)}), Times({Sec(9, 0, 1), Sec(9, 1, 1)}), ("Nothing else"));
 }
 
+UNIT_TEST(JourneyChoice_LastResortsAreBeatenTheSameWay)
+{
+  std::vector<Ride> const twoRides{{"1"}, {"1-CD"}};
+  auto const departures = [](std::vector<Journey> const & candidates)
+  { return Departures(ChooseWithLastResorts(candidates)); };
+  Times const one{Sec(8, 10)};
+  TEST_EQUAL(
+      departures({MakeJourney(Sec(8, 0), Sec(9, 0, 1), twoRides), MakeJourney(Sec(8, 10), Sec(9, 0), {{"1"}}, 600)}),
+      one, ());
+  TEST_EQUAL(
+      departures({MakeJourney(Sec(8, 0), Sec(9, 0), twoRides), MakeJourney(Sec(8, 10), Sec(8, 59, 1), {{"1"}}, 600)}),
+      one, ());
+}
+
 UNIT_TEST(JourneyChoice_SortedByDepartureThenArrival)
 {
   // The best one comes first in the input and last in the result.
-  auto chosen = Choose({MakeJourney(Sec(8, 10), Sec(8, 30), {{"1"}, {"1-CD"}}),
-                        MakeJourney(Sec(8, 5), Sec(8, 45), {{"2"}}), MakeJourney(Sec(8, 0), Sec(8, 50), {})});
-  TEST_EQUAL(Departures(chosen), Times({Sec(8, 0), Sec(8, 5), Sec(8, 10)}), ());
+  auto chosen = Choose({MakeJourney(Sec(8, 10), Sec(8, 30), {{"1"}}, 600), MakeJourney(Sec(8, 9), Sec(8, 31), {{"2"}}),
+                        MakeJourney(Sec(8, 8), Sec(8, 32), {})});
+  TEST_EQUAL(Departures(chosen), Times({Sec(8, 8), Sec(8, 9), Sec(8, 10)}), ());
 
   chosen = Choose({MakeJourney(Sec(8, 0), Sec(8, 25), {{"1"}}), MakeJourney(Sec(8, 0), Sec(8, 20), {{"2"}, {"2-CD"}})},
                   Kind::ArriveBy);

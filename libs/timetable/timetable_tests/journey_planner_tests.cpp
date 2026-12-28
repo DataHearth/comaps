@@ -288,7 +288,7 @@ UNIT_TEST(JourneyPlanner_ThreeRepeatsAtMost)
     auto const stop = b.AddStop({"near" + std::to_string(i), "", stops.back()});
     AddRide(b, "near" + std::to_string(i), 1, stop, kStopD, Sec(8, 14), Sec(8, 30 + i));
   }
-  AddRide(b, "slow", 0, kStopA, kStopD, Sec(8, 0), Sec(9, 0));
+  AddRide(b, "slow", 0, kStopA, kStopD, Sec(8, 1), Sec(9, 0));
   World world(b.Build());
 
   for (uint32_t wrong = 0; wrong < kStopCount; ++wrong)
@@ -315,7 +315,7 @@ UNIT_TEST(JourneyPlanner_ReplacesWhatTurnsOutWorse)
   AddRide(b, "1", 0, kStopA, kStopB, Sec(8, 0), Sec(8, 10));
   AddRide(b, "1-on", 1, kStopC, kStopD, Sec(8, 13), Sec(8, 23));
   AddRide(b, "2", 0, kStopA, stopE, Sec(8, 0), Sec(8, 10));
-  AddRide(b, "2-on", 0, stopF, kStopD, Sec(8, 13), Sec(8, 40));
+  AddRide(b, "2-on", 0, stopF, kStopD, Sec(8, 13), Sec(8, 24));
   AddRide(b, "3", 0, kStopA, kStopD, Sec(8, 20), Sec(9, 40));
   AddRide(b, "4", 1, kStopA, kStopD, Sec(8, 40), Sec(10, 0));
   World world(b.Build());
@@ -323,6 +323,31 @@ UNIT_TEST(JourneyPlanner_ReplacesWhatTurnsOutWorse)
   TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"1", "2", "3"}), ());
   world.m_walk.m_routes[{kPosB, kPosC}] = 20;
   TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"1", "3", "4"}), ());
+}
+
+// With the estimated walk the journey with a transfer beats the direct one, which leaves before it and arrives after
+// it. With the real one it does not.
+UNIT_TEST(JourneyPlanner_LongerTransferNoLongerBeats)
+{
+  for (bool const isPublished : {false, true})
+  {
+    auto b = FarStops();
+    AddRide(b, "1", 0, kStopA, kStopB, Sec(8, 0), Sec(8, 10));
+    AddRide(b, "1-on", 1, kStopC, kStopD, Sec(8, 20), Sec(8, 30));
+    AddRide(b, "direct", 0, kStopA, kStopD, Sec(7, 56), Sec(8, 35));
+    if (isPublished)
+      b.AddTransfer(kStopB, kStopC, 590);
+    World world(b.Build());
+    for (bool const isArriveBy : {false, true})
+    {
+      world.m_kind = isArriveBy ? Kind::ArriveBy : Kind::DepartAt;
+      world.m_utc = JourneyUtc(kTuesday, isArriveBy ? Sec(8, 45) : Sec(7, 0));
+      world.m_walk.m_routes[{kPosB, kPosC}] = 76;
+      TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"1"}), (isPublished, isArriveBy));
+      world.m_walk.m_routes[{kPosB, kPosC}] = 540;
+      TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"direct", "1"}), (isPublished, isArriveBy));
+    }
+  }
 }
 
 UNIT_TEST(JourneyPlanner_TransferOverTenMinutes)
@@ -333,8 +358,16 @@ UNIT_TEST(JourneyPlanner_TransferOverTenMinutes)
   world.m_walk.m_routes[{kPosB, kPosC}] = 601;
   TEST_EQUAL(world.Plan().m_status, Status::NoJourney, ());
 
-  // There is time for the walk, and the three best journeys, each with other lines, need it.
   auto b = FarStops();
+  AddRide(b, "1", 0, kStopA, kStopB, Sec(8, 0), Sec(8, 10));
+  AddRide(b, "2", 1, kStopC, kStopD, Sec(8, 25), Sec(8, 35));
+  b.AddTransfer(kStopB, kStopC, 900);
+  World published(b.Build());
+  published.m_walk.m_routes[{kPosB, kPosC}] = 601;
+  TEST_EQUAL(published.Plan().m_journeys.at(0).m_walks[1].m_sec, 601, ());
+
+  // There is time for the walk, and the three best journeys, each with other lines, need it.
+  b = FarStops();
   for (uint32_t const minute : {0, 10, 20})
   {
     AddRide(b, "1-" + std::to_string(minute), minute == 10, kStopA, kStopB, Sec(8, minute), Sec(8, minute + 10));
@@ -456,7 +489,7 @@ UNIT_TEST(JourneyPlanner_ChangeAtTheSameStop)
     auto b = FarStops();
     AddRide(b, "1", 0, kStopA, kStopB, Sec(8, 0), Sec(8, 10));
     AddRide(b, "2", 1, kStopB, kStopD, Sec(8, 12), Sec(8, 22));
-    AddRide(b, "slow", 0, kStopA, kStopD, Sec(8, 0), Sec(9, 0));
+    AddRide(b, "slow", 0, kStopA, kStopD, Sec(8, 1), Sec(9, 0));
     if (publishedSec)
       b.AddTransfer(kStopB, kStopB, *publishedSec);
     World world(b.Build());
@@ -786,23 +819,23 @@ UNIT_TEST(JourneyPlanner_NightWaitsDoNotHideTheMorning)
 UNIT_TEST(JourneyPlanner_PlacesLeftToOtherLines)
 {
   auto b = FarStops();
-  AddRide(b, "5:20", 0, kStopA, kStopB, Sec(5, 20), Sec(5, 30));
-  AddRide(b, "5:20-on", 0, kStopB, kStopD, Sec(5, 35), Sec(5, 45));
-  // They arrive one after the other, always nearer to the destination.
+  AddRide(b, "evening", 0, kStopA, kStopB, Sec(23, 35), Sec(23, 45));
+  AddRide(b, "evening-on", 0, kStopB, kStopD, Sec(23, 50), Sec(23, 59));
+  // They leave and arrive one after the other.
   std::pair<RouteIdx, RouteIdx> constexpr kLines[] = {{0, 0}, {0, 1}, {1, 1}};
   for (uint32_t i = 0; i < 3; ++i)
   {
     auto const id = "night" + std::to_string(i);
     auto const far = b.AddStop({"far" + id, "", {43.6, 1.6 + 0.1 * i}});
     auto const nearer = b.AddStop({"near" + id, "", Away(kPosD, 60 * (i + 1))});
-    AddRide(b, id, kLines[i].first, kStopA, far, Sec(23, 40), Sec(23, 50));
+    AddRide(b, id, kLines[i].first, kStopA, far, Sec(23, 40 + i), Sec(23, 50));
     AddRide(b, id + "-on", kLines[i].second, far, nearer, Sec(6, 10 * i), Sec(6, 10 * i + 5));
   }
   World world(b.Build());
   world.m_start = kPosA;
   world.m_destination = Away(kPosD, 180);
   world.m_utc = JourneyUtc(kTuesday, Sec(23, 30));
-  TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"night1", "night2", "5:20"}), ());
+  TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"evening", "night1", "night2"}), ());
 }
 
 // The first departure of the morning takes the lines of the trip that waits all night. Two other ways have lines of
@@ -1057,6 +1090,20 @@ UNIT_TEST(JourneyPlanner_Via)
   TEST(journey.m_walks[0].m_vias.empty() && journey.m_walks[2].m_vias.empty(), ());
 }
 
+// Two rides lead to the intermediate point much sooner than one, but only to wait there for the same trip.
+UNIT_TEST(JourneyPlanner_ViaBestStartIsNotTheBestJourney)
+{
+  auto b = FarStops();
+  AddRide(b, "slow", 0, kStopA, kStopC, Sec(8, 0), Sec(8, 30));
+  AddRide(b, "fast-1", 1, kStopA, kStopD, Sec(8, 0), Sec(8, 5));
+  AddRide(b, "fast-2", 1, kStopD, kStopC, Sec(8, 8), Sec(8, 15));
+  AddRide(b, "on", 1, kStopC, kStopD, Sec(8, 40), Sec(8, 50));
+  ViaWorld world(b.Build());
+  auto const result = world.Plan();
+  TEST_EQUAL(result.m_journeys.size(), 1, ());
+  TEST_EQUAL(world.TripIds(result.m_journeys[0]), Ids({"slow", "on"}), ());
+}
+
 UNIT_TEST(JourneyPlanner_ViaArriveBy)
 {
   auto b = FarStops();
@@ -1101,8 +1148,8 @@ UNIT_TEST(JourneyPlanner_ViaExpressAfterTheWindow)
     if (withChange)
     {
       auto const stopE = b.AddStop({"E", "E", {43.65, 1.6}});
-      AddRide(b, "change", 0, kStopC, stopE, Sec(8, 30), Sec(8, 40));
-      AddRide(b, "changed", 1, stopE, kStopD, Sec(8, 50), Sec(9, 0));
+      AddRide(b, "change", 0, kStopC, stopE, Sec(8, 30), Sec(10, 30));
+      AddRide(b, "changed", 1, stopE, kStopD, Sec(10, 38), Sec(10, 48));
     }
     return b.Build();
   };
@@ -1111,7 +1158,7 @@ UNIT_TEST(JourneyPlanner_ViaExpressAfterTheWindow)
   TEST_EQUAL(result.m_journeys.size(), 1, ());
   TEST_EQUAL(world.TripIds(result.m_journeys[0]), Ids({"1", "express"}), ());
 
-  // It is no longer the first to arrive, but still better than the slow one, which has as many rides.
+  // It is no longer the first to arrive, but with a ride less, and still better than the slow one.
   world.m_timetables[0] = make(true);
   result = world.Plan();
   TEST_EQUAL(result.m_journeys.size(), 2, ());
@@ -1157,8 +1204,8 @@ UNIT_TEST(JourneyPlanner_LongWaitThatArrivesFirst)
   TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"wait", "610", "620"}), ());
   // Leaves before, but does not arrive after.
   world.m_timetables[0] =
-      WithLongWait({{Sec(9, 50), Sec(13, 10)}, {Sec(10, 20), Sec(13, 20)}, {Sec(10, 30), Sec(13, 30)}});
-  TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"590", "620", "630"}), ());
+      WithLongWait({{Sec(9, 56), Sec(13, 10)}, {Sec(10, 20), Sec(13, 20)}, {Sec(10, 30), Sec(13, 30)}});
+  TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"596", "620", "630"}), ());
 }
 
 // Neither the first to arrive nor needed, but better in every way than a journey with a shorter wait.
@@ -1180,10 +1227,10 @@ UNIT_TEST(JourneyPlanner_LongWaitBetterThanAShortOne)
 UNIT_TEST(JourneyPlanner_LongWaitThatLeavesFirst)
 {
   auto b = FarStops();
-  auto const stop2 = b.AddStop({"A2", "A2", Away(kPosA, 180)});
+  auto const stop2 = b.AddStop({"A2", "A2", Away(kPosA, 900)});
   AddRide(b, "wait", 0, kStopA, kStopB, Sec(10, 0), Sec(10, 10));
   AddRide(b, "waited", 0, kStopB, kStopD, Sec(13, 0), Sec(13, 10));
-  AddRide(b, "a2", 1, stop2, kStopD, Sec(10, 30), Sec(13, 5));
+  AddRide(b, "a2", 1, stop2, kStopD, Sec(10, 18), Sec(13, 5));
   World world(b.Build());
   world.m_utc = JourneyUtc(kTuesday, Sec(9, 30));
   TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"wait", "a2"}), ());
@@ -1196,7 +1243,7 @@ UNIT_TEST(JourneyPlanner_LongWaitThatLeavesLast)
   world.m_utc = JourneyUtc(kTuesday, Sec(14, 0));
   TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"590", "599", "wait"}), ());
   world.m_timetables[0] =
-      WithLongWait({{Sec(10, 0), Sec(13, 20)}, {Sec(9, 50), Sec(13, 0)}, {Sec(9, 40), Sec(12, 50)}});
+      WithLongWait({{Sec(10, 0), Sec(13, 14)}, {Sec(9, 50), Sec(13, 0)}, {Sec(9, 40), Sec(12, 50)}});
   TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"580", "590", "600"}), ());
 }
 

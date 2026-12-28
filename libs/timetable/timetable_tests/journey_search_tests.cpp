@@ -536,6 +536,28 @@ UNIT_TEST(JourneySearch_PublishedTransferTime)
   }
 }
 
+UNIT_TEST(JourneySearch_OverrideOfAPublishedTransfer)
+{
+  auto b = FourStops();
+  AddLine1(b);
+  AddLine2(b);
+  b.AddTransfer(kStopB, kStopC, 180);
+  auto const tt = b.Build();
+  auto const transferSec = [&tt](Query const & query = {})
+  {
+    auto const journeys = Search(tt, query);
+    TEST_EQUAL(journeys.size(), 1, ());
+    TEST_EQUAL(TripIdOf(tt, journeys[0].m_rides[1]), "2-0813", ());
+    return journeys[0].m_walks[1].m_sec;
+  };
+  uint32_t const estimatedSec = transferSec();
+  Query query;
+  auto & walkSec = query.m_overrides[{At(kStopB), At(kStopC)}];
+  TEST_EQUAL(transferSec(query), estimatedSec, ("The operator says that there is a way"));
+  walkSec = 170;
+  TEST_EQUAL(transferSec(query), 170, ("The time to change stays the same"));
+}
+
 UNIT_TEST(JourneySearch_PublishedTimeAtTheSameStop)
 {
   auto const search = [](std::optional<uint32_t> publishedSec)
