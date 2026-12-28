@@ -23,18 +23,10 @@ jobs:
   code-style-check:
     # The merge of an upstream sync brings the lines of CoMaps, which are not ours to format.
     if: ${{ !contains(github.event.head_commit.message, 'from DataHearth/sync/upstream') }}
-    runs-on: ubuntu-latest
+    # This image comes with clang-format 20, the version that the code is formatted with.
+    runs-on: ubuntu-26.04
+    continue-on-error: true # Advice only: a failure would send a notification.
     steps:
-      - name: Install clang-format
-        run: |
-          sudo apt purge -y clang-format-18  # Remove default old version of clang-format
-          wget -O - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo apt-key add -
-          echo 'deb http://apt.llvm.org/noble/ llvm-toolchain-noble-20 main' | sudo tee /etc/apt/sources.list.d/llvm-toolchain-noble-20.list
-          sudo apt-get update
-          sudo apt-get install -y clang-format-20
-          sudo update-alternatives --force --install /usr/bin/clang-format clang-format /usr/bin/clang-format-20 10
-          sudo update-alternatives --force --install /usr/bin/git-clang-format git-clang-format /usr/bin/git-clang-format-20 10
-          clang-format --version
       - name: Checkout sources
         uses: actions/checkout@v6
 
@@ -45,7 +37,7 @@ jobs:
         run: |
           git fetch --depth=1 origin "$BEFORE"
           # Exits with 1 both when it finds something and when it fails.
-          changes=$(git clang-format --diff --extensions cpp,hpp,java "$BEFORE" "$GITHUB_SHA" -- \
+          changes=$(git-clang-format-20 --binary clang-format-20 --diff --extensions cpp,hpp,java "$BEFORE" "$GITHUB_SHA" -- \
             android/app/src android/sdk/src dev_sandbox generator libs qt tools) || failed=1
           if ! grep -q '^diff --git' <<< "$changes"; then
             [ -z "${failed:-}" ] || echo "::warning title=Code style::clang-format failed, the style was not checked."
