@@ -67,6 +67,8 @@ set(SRC
   traffic_manager.hpp
   transit/journey_display.cpp
   transit/journey_display.hpp
+  transit/journey_framing.cpp
+  transit/journey_framing.hpp
   transit/transit_display.cpp
   transit/transit_display.hpp
   transit/transit_reader.cpp

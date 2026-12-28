@@ -11,10 +11,12 @@
 #include "timetable/timetable_tests_support/journey_network.hpp"
 
 #include "drape_frontend/color_constants.hpp"
+#include "drape_frontend/line_shape_helper.hpp"
 #include "drape_frontend/route_renderer.hpp"
 #include "drape_frontend/route_shape.hpp"
 
 #include "drape/color.hpp"
+#include "drape/glsl_func.hpp"
 
 #include "geometry/latlon.hpp"
 #include "geometry/mercator.hpp"
@@ -43,7 +45,7 @@ RouteIdx constexpr kPlainBus = 2;
 RouteIdx constexpr kBlackBus = 3;
 
 ms::LatLon constexpr kStart(43.5990, 1.4390);
-ms::LatLon constexpr kFinish(43.6210, 1.4420);
+ms::LatLon constexpr kFinish(43.6210, 1.4430);
 
 TimetableBuilder Lines()
 {
@@ -142,6 +144,26 @@ std::vector<std::string> NamesOf(JourneyDrawing const & drawing)
   for (auto const & mark : drawing.m_marks)
     names.push_back(NameOf(mark));
   return names;
+}
+
+// The styles are drawn one by one, and a join between two opposite segments of one is an error of the library.
+void TestIsDrawable(JourneyDrawing const & drawing)
+{
+  TEST_EQUAL(drawing.m_subroutes.size(), 1, ());
+  auto const & subroute = drawing.m_subroutes[0];
+  size_t start = 0;
+  for (auto const & style : subroute.m_style)
+  {
+    TEST_EQUAL(style.m_startIndex, start, ("the line has no hole"));
+    TEST_LESS(start, style.m_endIndex, ());
+    std::vector<df::LineSegment> segments;
+    df::ConstructLineSegments(subroute.m_polyline.ExtractSegment(start, style.m_endIndex), {}, segments);
+    for (size_t i = 1; i < segments.size(); ++i)
+      TEST_GREATER(glsl::dot(segments[i - 1].m_leftBaseNormal, segments[i].m_leftBaseNormal), -1.0f + 1e-5f,
+                   (start, i));
+    start = style.m_endIndex;
+  }
+  TEST_EQUAL(start + 1, subroute.m_polyline.GetSize(), ());
 }
 
 UNIT_TEST(JourneyDrawing_RgbColor)
@@ -302,6 +324,73 @@ UNIT_TEST(JourneyDrawing_TransferAtTheSameStop)
   journey.m_rides = {Ride(toBlack, 0, 1), Ride(black, 0, 1)};
   TEST_EQUAL(BuildJourneyDrawing(journey, networks).m_subroutes.at(0).m_markers.at(1).m_innerColor,
              df::GetRgbColorName(0x808080), ("white, then black"));
+}
+
+UNIT_TEST(JourneyDrawing_TurnsBack)
+{
+  auto b = Lines();
+  auto const metro = AddLine(b, kMetro, {kStopA, kStopB});
+  auto const bus = AddLine(b, kBus, {kStopB, kStopD});
+  auto const metroBack = AddLine(b, kMetro, {kStopB, kStopA});
+  auto const deadEnd = AddLine(b, kBus, {kStopA, kStopB, kStopD});
+  auto const plain = AddLine(b, kPlainBus, {kStopA, kStopC});
+  auto const plainBack = AddLine(b, kPlainBus, {kStopC, kStopA});
+  // On the street, next to the stop B.
+  ms::LatLon constexpr kStreet(43.6100, 1.4402);
+  TEST(b.SetPatternShape(metro, {{43.6000, 1.4402}, kStreet}, {0, 1}), ());
+  TEST(b.SetPatternShape(bus, {kStreet, {43.6200, 1.4402}}, {0, 1}), ());
+  TEST(b.SetPatternShape(metroBack, {kStreet, {43.6000, 1.4402}}, {0, 1}), ());
+  ms::LatLon constexpr kEnd(43.6100, 1.4500);
+  TEST(b.SetPatternShape(deadEnd, {{43.6000, 1.4402}, kStreet, kEnd, kStreet, {43.6200, 1.4402}}, {0, 2, 4}), ());
+  std::vector const networks = {Load(std::move(b))};
+  ms::LatLon constexpr kPosA(43.6000, 1.4400), kPosB(43.6100, 1.4400), kPosC(43.6100, 1.4410);
+
+  // To the stop and back to the street.
+  Journey journey;
+  journey.m_walks.resize(3);
+  journey.m_rides = {Ride(metro, 0, 1), Ride(bus, 0, 1)};
+  auto drawing = BuildJourneyDrawing(journey, networks);
+  TestIsDrawable(drawing);
+  TEST_EQUAL(drawing.m_subroutes[0].m_style.size(), 6, ());
+  TestIsRide(drawing, 1, 0xE2001A);
+  TestIsWalk(drawing, 2);
+  TestLine(drawing, 2, {kStreet, kPosB});
+  TestIsWalk(drawing, 3);
+  TestLine(drawing, 3, {kPosB, kStreet});
+  TestIsRide(drawing, 4, 0x00963F);
+  TEST_EQUAL(drawing.m_subroutes[0].m_markers.size(), 3, ());
+
+  // The same line in the other direction.
+  journey.m_rides = {Ride(metro, 0, 1), Ride(metroBack, 0, 1)};
+  TestIsDrawable(BuildJourneyDrawing(journey, networks));
+  journey.m_rides = {Ride(plain, 0, 1), Ride(plainBack, 0, 1)};
+  drawing = BuildJourneyDrawing(journey, networks);
+  TestIsDrawable(drawing);
+  TEST_EQUAL(drawing.m_subroutes[0].m_style.size(), 2, ());
+  TestLine(drawing, 0, {kPosA, kPosC});
+  TestLine(drawing, 1, {kPosC, kPosA});
+
+  // One line, into a dead end and out.
+  journey.m_walks.resize(2);
+  journey.m_rides = {Ride(deadEnd, 0, 2)};
+  drawing = BuildJourneyDrawing(journey, networks);
+  TestIsDrawable(drawing);
+  TEST_EQUAL(drawing.m_subroutes[0].m_style.size(), 4, ());
+  TestLine(drawing, 1, {{43.6000, 1.4402}, kStreet, kEnd});
+  TestLine(drawing, 2, {kEnd, kStreet, {43.6200, 1.4402}});
+
+  // On foot. The points closer than a metre are left out by the library.
+  journey.m_rides.clear();
+  journey.m_walks = {Walk({kStreet, kEnd, {43.610004, 1.4500}, kStreet, kPosA})};
+  drawing = BuildJourneyDrawing(journey, networks);
+  TestIsDrawable(drawing);
+  TEST_EQUAL(drawing.m_subroutes[0].m_style.size(), 2, ());
+  TestIsWalk(drawing, 0);
+  TestIsWalk(drawing, 1);
+
+  // A turn like any other.
+  journey.m_walks = {Walk({kPosA, kPosB, kPosC, {43.6000, 1.4410}, {43.6090, 1.4420}})};
+  TEST_EQUAL(BuildJourneyDrawing(journey, networks).m_subroutes[0].m_style.size(), 1, ());
 }
 
 // Of the circle where a line of the first color ends and one of the second begins.

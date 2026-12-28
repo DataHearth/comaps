@@ -539,7 +539,7 @@ void RoutingManager::OnJourneysChanged()
   auto & request = *m_journeysRequest;
   if (view.m_status == TransitJourneys::Status::Searching)
   {
-    request.m_mustFrame |= !request.m_isFramed;
+    request.m_framing.OnAsked();
     // The user may choose among the journeys of the previous answer, which are still offered.
     if (request.m_result)
       DrawJourney(BuildJourneyDrawing(view));
@@ -561,7 +561,7 @@ void RoutingManager::OnJourneysChanged()
     {
       if (m_journeyDrawing)
         RemoveRoute(true /* deactivateFollowing */);
-      request.m_rectToShow.reset();
+      request.m_framing.SetRect({});
       request.m_isSessionSearching = true;
       BuildSessionRoute(request.m_points, request.m_timeoutSec);
       return;
@@ -576,25 +576,29 @@ void RoutingManager::OnJourneysChanged()
     // The question brings nothing. What comes later, a network say, is not its answer, except the first route of the
     // session, which the user still waits for.
     if (!request.m_isSessionSearching)
-      request.m_mustFrame = false;
+      request.m_framing.OnAnswered();
     return;
   }
 
   auto drawing = BuildJourneyDrawing(view);
-  if (std::exchange(request.m_mustFrame, false) && !drawing.m_subroutes.empty())
+  if (drawing.m_subroutes.empty())
   {
-    request.m_isFramed = true;
+    request.m_framing.SetRect({});
+    // AnswerRequest() is only for the first answer of a kind.
+    request.m_framing.OnAnswered();
+  }
+  else if (request.m_points.size() == 2)
+  {
+    request.m_framing.SetRect(drawing.m_rect);
+  }
+  else if (request.m_framing.IsWanted())
+  {
     // As for a route with stops, see OnBuildRouteReady().
-    if (request.m_points.size() == 2)
-    {
-      request.m_rectToShow = drawing.m_rect;
-      request.m_mapPart.reset();
-    }
-    else
-      m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+    m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+    request.m_framing.OnFramed();
   }
   DrawJourney(std::move(drawing));
-  ShowJourneyRect();
+  ShowJourneyFrame();
 
   if (isNewKind)
     AnswerRequest(*result, storage::CountriesSet(view.m_missingMaps.begin(), view.m_missingMaps.end()));
@@ -632,27 +636,28 @@ void RoutingManager::ShowRouteRect(m2::RectD rect)
 
 void RoutingManager::FrameJourney(m2::RectD const & mapPart)
 {
-  if (!m_journeysRequest || !m_journeysRequest->m_rectToShow)
+  if (!m_journeysRequest)
     return;
-  m_journeysRequest->m_mapPart = mapPart;
-  ShowJourneyRect();
+  m_journeysRequest->m_framing.SetMapPart(mapPart);
+  ShowJourneyFrame();
 }
 
-void RoutingManager::ShowJourneyRect()
+void RoutingManager::ShowJourneyFrame()
 {
-  auto & request = *m_journeysRequest;
-  if (!m_drapeEngine || !request.m_rectToShow || !request.m_mapPart)
+  if (!m_drapeEngine)
     return;
-  auto rect = *std::exchange(request.m_rectToShow, std::nullopt);
-  double constexpr kMinSizePx = 100.0;
-  if (request.m_mapPart->SizeX() < kMinSizePx || request.m_mapPart->SizeY() < kMinSizePx)
+  auto const frame = m_journeysRequest->m_framing.TakeFrame();
+  if (!frame)
+    return;
+  if (!frame->m_mapPart)
   {
-    ShowRouteRect(rect);
+    ShowRouteRect(frame->m_rect);
     return;
   }
   m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+  auto rect = frame->m_rect;
   rect.Scale(kRouteScaleMultiplier);
-  m_drapeEngine.SafeCall(&df::DrapeEngine::SetModelViewRectInPart, rect, *request.m_mapPart);
+  m_drapeEngine.SafeCall(&df::DrapeEngine::SetModelViewRectInPart, rect, *frame->m_mapPart);
 }
 
 void RoutingManager::AnswerRequest(RouterResultCode code, storage::CountriesSet const & absentCountries)
@@ -661,7 +666,7 @@ void RoutingManager::AnswerRequest(RouterResultCode code, storage::CountriesSet 
   {
     m_journeysRequest->m_isSessionSearching = false;
     if (m_transitJourneys->Get().m_status != TransitJourneys::Status::Searching)
-      m_journeysRequest->m_mustFrame = false;
+      m_journeysRequest->m_framing.OnAnswered();
     bool const isRoute = code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings;
     if (m_journeysRequest->m_isRefreshed && !isRoute)
     {
@@ -696,7 +701,7 @@ void RoutingManager::OnBuildRouteReady(Route const & route, RouterResultCode cod
 
   // Validate route (in case of bicycle routing it can be invalid).
   ASSERT(route.IsValid(), ());
-  if (!m_journeysRequest || m_journeysRequest->m_mustFrame)
+  if (!m_journeysRequest || m_journeysRequest->m_framing.IsWanted())
   {
     // Do not show the full route if one or more stops were added, for easier multi-stop trip planning.
     if (route.IsValid() && route.GetSubrouteCount() < 2 && m_currentRouterType != routing::RouterType::Ruler)
@@ -704,7 +709,7 @@ void RoutingManager::OnBuildRouteReady(Route const & route, RouterResultCode cod
     else
       m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
     if (m_journeysRequest)
-      m_journeysRequest->m_isFramed = true;
+      m_journeysRequest->m_framing.OnFramed();
   }
 
   AnswerRequest(hasWarnings ? RouterResultCode::HasWarnings : code, storage::CountriesSet());

@@ -3,6 +3,7 @@
 #include "map/extrapolation/extrapolator.hpp"
 #include "map/routing_mark.hpp"
 #include "map/transit/journey_display.hpp"
+#include "map/transit/journey_framing.hpp"
 #include "map/transit/transit_display.hpp"
 
 #include "routing/route.hpp"
@@ -263,10 +264,15 @@ public:
   {
     OnDrapeEngineReady(std::move(sizes));
   }
-  // What the map should have been moved to, but for want of an engine.
+  // What FrameJourney() would move the map to, but for want of an engine.
   std::optional<m2::RectD> TakeRectToShowForTesting()
   {
-    return m_journeysRequest ? std::exchange(m_journeysRequest->m_rectToShow, std::nullopt) : std::nullopt;
+    if (!m_journeysRequest)
+      return {};
+    auto & framing = m_journeysRequest->m_framing;
+    framing.SetMapPart(m2::RectD(0.0, 0.0, 1000.0, 1000.0));
+    auto const frame = framing.TakeFrame();
+    return frame ? std::optional(frame->m_rect) : std::nullopt;
   }
   /// \brief Adds to @param notifications strings - notifications, which are ready to be
   /// pronounced to end user right now.
@@ -402,7 +408,7 @@ private:
   void DrawJourney(JourneyDrawing drawing);
   void ShowRouteRect(m2::RectD rect);
   // Once everything is there for it.
-  void ShowJourneyRect();
+  void ShowJourneyFrame();
   // Of a new engine, that has drawn nothing yet.
   void OnDrapeEngineReady(std::map<std::string, m2::PointF> transitSymbolSizes);
 
@@ -511,12 +517,8 @@ private:
     bool m_isRefreshed = false;
     // Since |m_result| became nullopt, and until the session has an answer, told or not.
     bool m_isSessionSearching = false;
-    // The next answer moves the map: the user asked for it, and has not seen any since BuildRoute().
-    bool m_mustFrame = true;
-    bool m_isFramed = false;
-    // As soon as there is an engine, and FrameJourney() was called since.
-    std::optional<m2::RectD> m_rectToShow;
-    std::optional<m2::RectD> m_mapPart;
+    // Of the route of the session too, when it comes instead of the journeys.
+    JourneyFraming m_framing;
   };
   TransitJourneys * m_transitJourneys = nullptr;
   std::optional<JourneysRequest> m_journeysRequest;

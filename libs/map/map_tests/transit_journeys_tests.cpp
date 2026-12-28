@@ -1272,6 +1272,76 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ManualRefresh)
   TEST_EQUAL(m_streets.m_made, made, ());
 }
 
+// Nothing tells that a feed is too old, and at a time that was chosen no search comes with the minutes.
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_OldEstimatesAtAChosenTime)
+{
+  // The feed is only read when the user asks for it.
+  m_connection = timetable::Connection::Mobile;
+  auto const publish = [this]
+  {
+    std::lock_guard lock(m_rtFetcher.m_mutex);
+    m_rtFetcher.m_remotes[kTisseoRtUrl] = {
+        200, RtFeed(m_nowUtc, {Late("1-0910", "B", 300)}) + Field(99, std::string(3 << 20, 'x'))};
+  };
+  // Enough for a search that was started, right or wrong.
+  auto const settle = [this]
+  {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    RunPendingGuiTasks();
+    RunPendingGuiTasks();
+  };
+  auto const minute = [&]
+  {
+    Advance(60);
+    settle();
+  };
+  auto const isRealtime = [this] { return Selected().m_journey.m_rides[0].m_realtimeArrival; };
+  auto const waitForTheTimetable = [&]
+  {
+    base::Timer const timer;
+    while (isRealtime() && timer.ElapsedSeconds() < 5)
+      settle();
+    TEST(!isRealtime(), ());
+  };
+
+  Install(kTisseo);
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)});
+  StartAndWait({kA, kC});
+  m_journeys->Select(0);
+  TEST_EQUAL(Departures()[0], At(9, 10), ());
+  publish();
+  m_journeys->SetPanelOpen(true);
+  WaitUntil(isRealtime);
+  TEST_EQUAL(Selected().m_break, JourneyBreak::MissedConnection, ());
+  TEST(Get().m_manualRefresh, ());
+
+  auto const made = m_streets.CountMade();
+  for (int i = 0; i < 5; ++i)
+    minute();
+  TEST(isRealtime(), ());
+  TEST_EQUAL(m_streets.CountMade(), made, ("the feed is still fresh"));
+  Advance(60);
+  waitForTheTimetable();
+  TEST_EQUAL(Selected().m_break, JourneyBreak::None, ());
+  TEST_EQUAL(Get().m_time.m_utc, At(9, 0), ());
+  for (int i = 0; i < 5; ++i)
+    minute();
+  TEST_EQUAL(m_streets.CountMade(), made + 1, ("one search for one change"));
+
+  publish();
+  m_manager->RefreshRealtime();
+  WaitUntil(isRealtime);
+  TEST_EQUAL(m_streets.CountMade(), made + 2, ());
+  m_journeys->SetPanelOpen(false);
+  for (int i = 0; i < 10; ++i)
+    minute();
+  TEST(isRealtime(), ());
+  TEST_EQUAL(m_streets.CountMade(), made + 2, ("the panel is closed"));
+  m_journeys->SetPanelOpen(true);
+  waitForTheTimetable();
+  TEST_EQUAL(m_streets.CountMade(), made + 3, ());
+}
+
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_NetworkRemoved)
 {
   Install(kTisseo);
@@ -2258,6 +2328,107 @@ UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_FramedOncePerRoute)
   TEST_EQUAL(Get().m_status, Status::Ready, ());
   TEST(!Marks().empty(), ());
   TEST(!IsFramed(), ("the route of the session was framed"));
+}
+
+// The panel was not laid out yet, or the engine was not there.
+UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_GoneBeforeTheyAreFramed)
+{
+  MakeEngine();
+  Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
+  Build(kA, kC);
+  WaitForAnswers(1);
+
+  // The session searches in their place, and they come back before it has a route.
+  Routing().RoutingSession().SetRouter(std::make_unique<EndlessRouter>(), nullptr);
+  Change([this] { m_manager->Remove(kTisseo); });
+  WaitForStatus(Status::NoTimetable);
+  TEST(!IsFramed(), ("nothing to show"));
+  Install(kTisseo);
+  WaitForStatus(Status::Ready);
+  TEST(IsFramed(), ());
+  AdvanceAndSearch(Get().m_time.m_utc + 60);
+  TEST(!IsFramed(), ("once"));
+
+  // The session has a route: it is framed instead.
+  Routing().BuildRoute();
+  WaitForStatus(Status::Ready);
+  std::atomic<bool> isHeld = false;
+  SCOPE_GUARD(stopRouter, [this] { Routing().CloseRouting(true /* removeRoutePoints */); });
+  Routing().RoutingSession().SetRouter(std::make_unique<HeldRouter>(isHeld), nullptr);
+  m_sessionAnswers = 0;
+  Change([this] { m_manager->Remove(kTisseo); });
+  WaitForSessionAnswers(1);
+  TEST(Routing().IsRoutingActive(), ());
+  Install(kTisseo);
+  WaitForStatus(Status::Ready);
+  TEST(!Marks().empty(), ());
+  TEST(!IsFramed(), ("the route of the session was framed"));
+
+  // No journey is left, but the network is still there.
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  Build(kA, kC);
+  WaitForStatus(Status::Ready);
+  m_journeys->SetPanelOpen(false);
+  Advance(At(14, 0) + 78 * 86400 - m_nowUtc);
+  WaitForSearch([this] { m_journeys->SetPanelOpen(true); });
+  TEST_EQUAL(Get().m_status, Status::NoJourney, ());
+  TEST(!IsFramed(), ("nothing to show"));
+}
+
+UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_NotFramedWhenTheyComeLater)
+{
+  MakeEngine();
+  m_journeys->SetPanelOpen(true);
+  Build(kA, kC);
+  WaitForSessionAnswers(1);
+  TEST(m_answers == std::vector<Answer>({kWithoutTimetables}), (m_answers));
+  Install(kTisseo);
+  WaitForStatus(Status::Ready);
+  TEST(!Marks().empty(), ());
+  TEST(!IsFramed(), ("the user was told that there is no route"));
+}
+
+// The second answer is the same as the first one, and is not told: it is an answer all the same.
+UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_NotFramedAfterTwoQuestionsWithoutAJourney)
+{
+  MakeEngine();
+  Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
+  int64_t const lastDay = 78 * 86400;
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(14, 0) + lastDay});
+  Build(kA, kC);
+  WaitForAnswers(1);
+  TEST_EQUAL(Get().m_status, Status::NoJourney, ());
+  WaitForSearch([&] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(15, 0) + lastDay}); });
+  TEST_EQUAL(Get().m_status, Status::NoJourney, ());
+  TEST_EQUAL(m_answers.size(), 1, (m_answers));
+
+  Publish(kTisseo, TwoLines(8 * 60, 18 * 60));
+  Change([this] { m_manager->Update(kTisseo); });
+  WaitForStatus(Status::Ready);
+  TEST(!Marks().empty(), ());
+  TEST(!IsFramed(), ("nobody asked"));
+}
+
+// The map moves to the journeys that are there when the panel is laid out.
+UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_ReplacedBeforeTheyAreFramed)
+{
+  MakeEngine();
+  auto files = TwoLines();
+  // Line 3 goes far to the west on its way to C.
+  files["stops.txt"] += "W,W,43.65,1.20\n";
+  files["trips.txt"] += "R3,WK,3-0812,\n";
+  files["stop_times.txt"] +=
+      "3-0812,08:12:00,08:12:00,A,1\n3-0812,08:20:00,08:20:00,W,2\n3-0812,08:25:00,08:25:00,C,3\n";
+  Publish(kTisseo, files);
+  Install(kTisseo);
+  m_journeys->SetPanelOpen(true);
+  Build(kA, kC);
+  WaitForAnswers(1);
+  SelectLine("3");
+  auto const rect = Routing().TakeRectToShowForTesting();
+  TEST(rect && rect->IsPointInside(mercator::FromLatLon({43.65, 1.20})), (rect));
 }
 
 UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_NothingStaysOfTheOtherDrawing)

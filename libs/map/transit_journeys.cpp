@@ -469,6 +469,8 @@ void TransitJourneys::OnMinute()
   ArmTimer(kRefreshSec);
   if (ForgetFrozenOnceArrived(m_env.m_nowUtc()))
     Publish();
+  // A feed that nobody reads again becomes too old, and nothing tells it.
+  OnNetworksChanged();
 }
 
 void TransitJourneys::OnNetworksChanged()

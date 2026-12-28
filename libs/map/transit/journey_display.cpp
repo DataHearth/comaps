@@ -167,6 +167,7 @@ public:
   {
     if (m_points.size() < 2)
       return {};
+    SplitWhereLineTurnsBack();
     m_subroute.m_routeType = df::RouteType::Transit;
     m_subroute.m_styleType = df::SubrouteStyleType::Multiple;
     m_subroute.m_polyline = m2::PolylineD(std::move(m_points));
@@ -200,6 +201,42 @@ private:
     style.m_startIndex = start;
     style.m_endIndex = m_points.size() - 1;
     m_subroute.AddStyle(style);
+  }
+
+  // Each style is drawn as a line of its own, which cannot be joined where it goes back over itself: to a stop beside
+  // the street and back to it, into a dead end and out.
+  void SplitWhereLineTurnsBack()
+  {
+    // With some margin over what df::GenerateJoinNormals() takes for a half-turn.
+    double constexpr kHalfTurnCos = -0.9999;
+    // The same points as df::ConstructLineSegments(), which leaves out the closer ones and works with floats.
+    float constexpr kMinDistance = 1.0E-5f;
+
+    std::vector<df::SubrouteStyle> styles;
+    for (auto style : m_subroute.m_style)
+    {
+      size_t const end = style.m_endIndex;
+      size_t last = style.m_startIndex;
+      std::optional<m2::PointD> direction;
+      for (size_t i = last + 1; i <= end; ++i)
+      {
+        m2::PointF const from(m_points[last]), to(m_points[i]);
+        if (from.EqualDxDy(to, kMinDistance))
+          continue;
+        auto const next = m2::PointD(to - from).Normalize();
+        if (direction && m2::DotProduct(*direction, next) < kHalfTurnCos)
+        {
+          style.m_endIndex = last;
+          styles.push_back(style);
+          style.m_startIndex = last;
+        }
+        direction = next;
+        last = i;
+      }
+      style.m_endIndex = end;
+      styles.push_back(std::move(style));
+    }
+    m_subroute.m_style = std::move(styles);
   }
 
   void AddMarker(m2::PointD const & point, RideLine const & line, float scale)
