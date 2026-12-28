@@ -482,6 +482,44 @@ UNIT_TEST(JourneyChoice_LastResortsAreBeatenTheSameWay)
       one, ());
 }
 
+UNIT_TEST(JourneyChoice_Next)
+{
+  auto const next = [](std::vector<Journey> candidates, Kind kind = Kind::DepartAt, size_t count = 3)
+  {
+    return Departures(ChooseNextJourneys(std::move(candidates), kind, count,
+                                         [](Journey const & journey) { return journey.m_arrivalUtc % 2 == 1; }));
+  };
+  TEST(next({}).empty(), ());
+
+  // One that leaves first arrives last, with the least walking. All are on the same line but the last one.
+  std::vector<Journey> candidates{
+      MakeJourney(Sec(8, 4), Sec(8, 26), {{"1-later"}}, 1200), MakeJourney(Sec(8, 0), Sec(8, 30), {{"1"}}),
+      MakeJourney(Sec(8, 2), Sec(8, 28), {{"1-CD"}}, 600), MakeJourney(Sec(8, 6), Sec(8, 50), {{"2"}}, 1200)};
+  TEST_EQUAL(next(candidates), Times({Sec(8, 0), Sec(8, 2), Sec(8, 4)}), ());
+  TEST_EQUAL(next(candidates, Kind::DepartAt, 2), Times({Sec(8, 0), Sec(8, 2)}), ());
+  TEST_EQUAL(next(candidates, Kind::DepartAt, 0), Times(), ());
+  TEST_EQUAL(next(candidates, Kind::ArriveBy), Times({Sec(8, 0), Sec(8, 2), Sec(8, 6)}), ("the latest arrivals"));
+  TEST_EQUAL(next(candidates, Kind::DepartAt, 4), Times({Sec(8, 0), Sec(8, 2), Sec(8, 4), Sec(8, 6)}), ());
+
+  // Worse than the one of 08:04.
+  candidates.push_back(MakeJourney(Sec(8, 1), Sec(8, 27), {{"2-CD"}}, 1200));
+  TEST_EQUAL(next(candidates), Times({Sec(8, 0), Sec(8, 2), Sec(8, 4)}), ("beaten"));
+
+  candidates.back() = MakeJourney(Sec(7, 50), Sec(8, 25, 1), {{"2-CD"}});
+  for (auto const kind : {Kind::DepartAt, Kind::ArriveBy})
+  {
+    TEST(!base::IsExist(next(candidates, kind), Sec(7, 50)), ("a last resort"));
+    TEST_EQUAL(next(candidates, kind, 5).size(), 5, ());
+  }
+
+  // Getting off later on the same trip saves a walk of 20 minutes, for 10 minutes more.
+  std::vector<Journey> const sameTrip{MakeJourney(Sec(8, 0), Sec(8, 30), {{"1-long", 0, 1}}, 1800),
+                                      MakeJourney(Sec(8, 0), Sec(8, 40), {{"1-long", 0, 2}}, 600),
+                                      MakeJourney(Sec(8, 10), Sec(8, 50), {{"2"}})};
+  auto const chosen = ChooseNextJourneys(sameTrip, Kind::DepartAt);
+  TEST_EQUAL(Arrivals(chosen), Times({Sec(8, 40), Sec(8, 50)}), ("the best one"));
+}
+
 UNIT_TEST(JourneyChoice_SortedByDepartureThenArrival)
 {
   // The best one comes first in the input and last in the result.

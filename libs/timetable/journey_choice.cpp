@@ -88,6 +88,15 @@ std::vector<JourneyOption> Unbeaten(std::vector<JourneyOption> const & options)
   return kept;
 }
 
+// Those that nothing beats, the best first. With equal marks, the shortest.
+std::vector<JourneyOption> Ranked(std::vector<Journey> const & candidates, JourneyTime::Kind kind)
+{
+  auto ranked = Unbeaten(NonDominated(candidates));
+  std::ranges::sort(ranked, {}, [kind](JourneyOption const & o)
+  { return std::tuple(o.Mark(kind), o.m_arrivalUtc - o.m_departureUtc, o.m_rides, o.m_walkMinutes); });
+  return ranked;
+}
+
 bool TakeSameLines(Journey const & a, Journey const & b, std::vector<JourneySource> const & sources)
 {
   auto const lineOf = [&sources](JourneyRide const & ride)
@@ -98,26 +107,16 @@ bool TakeSameLines(Journey const & a, Journey const & b, std::vector<JourneySour
   };
   return std::ranges::equal(a.m_rides, b.m_rides, {}, lineOf, lineOf);
 }
-
-bool TakeSameTrips(Journey const & a, Journey const & b)
-{
-  auto const tripOf = [](JourneyRide const & ride)
-  { return std::tuple(ride.m_network, ride.m_serviceDate, ride.m_pattern, ride.m_tripInPattern); };
-  return std::ranges::equal(a.m_rides, b.m_rides, {}, tripOf, tripOf);
-}
 }  // namespace
 
 std::vector<Journey> ChooseJourneys(std::vector<Journey> candidates, JourneyTime::Kind kind,
                                     std::vector<JourneySource> const & sources, size_t count,
                                     std::function<bool(Journey const &)> const & isLastResort)
 {
-  auto ranked = Unbeaten(NonDominated(candidates));
+  auto ranked = Ranked(candidates, kind);
   if (ranked.empty() || count == 0)
     return {};
 
-  // With equal marks, the shortest.
-  std::ranges::sort(ranked, {}, [kind](JourneyOption const & o)
-  { return std::tuple(o.Mark(kind), o.m_arrivalUtc - o.m_departureUtc, o.m_rides, o.m_walkMinutes); });
   auto const timeKey = [kind](JourneyOption const & o) { return o.TimeKey(kind); };
   auto const isOther = [&](JourneyOption const & o) { return !isLastResort || !isLastResort(candidates[o.m_index]); };
 
@@ -167,6 +166,31 @@ std::vector<Journey> ChooseJourneys(std::vector<Journey> candidates, JourneyTime
   chooseFrom(std::move(lastResorts));
 
   return SortedByDeparture(std::move(chosen), candidates);
+}
+
+std::vector<Journey> ChooseNextJourneys(std::vector<Journey> candidates, JourneyTime::Kind kind, size_t count,
+                                        std::function<bool(Journey const &)> const & isLastResort)
+{
+  std::vector<JourneyOption> chosen;
+  for (JourneyOption const & option : Ranked(candidates, kind))
+    if (std::ranges::none_of(chosen, [&](JourneyOption const & other)
+    { return TakeSameTrips(candidates[option.m_index], candidates[other.m_index]); }))
+      chosen.push_back(option);
+
+  std::ranges::stable_sort(chosen, {}, [&](JourneyOption const & o)
+  {
+    return std::pair(isLastResort && isLastResort(candidates[o.m_index]),
+                     kind == JourneyTime::Kind::ArriveBy ? -o.m_arrivalUtc : o.m_departureUtc);
+  });
+  chosen.resize(std::min(count, chosen.size()));
+  return SortedByDeparture(std::move(chosen), candidates);
+}
+
+bool TakeSameTrips(Journey const & a, Journey const & b)
+{
+  auto const tripOf = [](JourneyRide const & ride)
+  { return std::tuple(ride.m_network, ride.m_serviceDate, ride.m_pattern, ride.m_tripInPattern); };
+  return std::ranges::equal(a.m_rides, b.m_rides, {}, tripOf, tripOf);
 }
 
 std::vector<Journey> LeaveOutDominated(std::vector<Journey> journeys)

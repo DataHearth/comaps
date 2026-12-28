@@ -73,6 +73,8 @@ struct PlanRequest
   // At least two: the start, the intermediate points, the destination.
   std::vector<ms::LatLon> m_points;
   JourneyTime m_time;
+  // For the journeys that come after those of another answer: the next ones in order, whatever lines they take.
+  bool m_inOrder = false;
 };
 
 struct PlanResult
@@ -89,6 +91,10 @@ struct PlanResult
   bool m_hasStopsNearEnds = false;
   // Three at most, sorted by departure. Every walk is routed, or estimated outside the maps.
   std::vector<Journey> m_journeys;
+  // Set when journeys were left out, for want of room, after the first of m_journeys, up to the time of the last one:
+  // when the first of them leaves, or for ArriveBy when the last of them arrives. The next journeys are to be looked
+  // for from there. Long waits, and other stops of the same trips, do not count.
+  std::optional<int64_t> m_leftOutUtc;
   // The whole way on foot, when it is short or faster than the journeys, and takes two hours at most.
   std::optional<WalkRouter::Path> m_walkOnly;
   // Networks with stops near the points that end before the day of the request. Their last trips are still used, by

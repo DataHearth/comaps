@@ -20,6 +20,15 @@ std::vector<Journey> ChooseJourneys(std::vector<Journey> candidates, JourneyTime
                                     std::vector<JourneySource> const & sources, size_t count = 3,
                                     std::function<bool(Journey const &)> const & isLastResort = {});
 
+// The |count| journeys that come next for who goes through all of them: by departure, or for ArriveBy from the latest
+// arrival, whatever lines they take. What costs more than another one is left out as above. Only the best of those on
+// the same trips is there, and those for which |isLastResort| holds come after all the others. Sorted by departure.
+std::vector<Journey> ChooseNextJourneys(std::vector<Journey> candidates, JourneyTime::Kind kind, size_t count = 3,
+                                        std::function<bool(Journey const &)> const & isLastResort = {});
+
+// Wherever one gets on or off.
+bool TakeSameTrips(Journey const & a, Journey const & b);
+
 // Leaves out the ones that another one equals or betters on all of departure, arrival, rides and walk. Sorted by
 // departure. For journeys that are not complete: one that costs less may only be earlier for the same next ride.
 std::vector<Journey> LeaveOutDominated(std::vector<Journey> journeys);

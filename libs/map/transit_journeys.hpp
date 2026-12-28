@@ -112,8 +112,9 @@ public:
   void Stop();
   // nullopt: leave now. The journey that the user selected answered another question: it is forgotten.
   void SetTime(std::optional<timetable::JourneyTime> time);
-  // Later journeys than those of the last answer, or earlier ones with ArriveBy. The selected journey stays. Does
-  // nothing when it has none.
+  // Later journeys than those of the last answer, or earlier ones with ArriveBy: the next ones in order, whatever lines
+  // they take, until SetTime() or other points. Where some were left out before the last of those, it goes on from
+  // there, and a part of the answer may come again. The selected journey stays. Does nothing when the answer has none.
   void ShowNext();
   // By the user: the journey is frozen. It stays in the list, selected, until it arrives, another one is, or
   // SetTime().
@@ -153,6 +154,8 @@ private:
   {
     Status m_status = Status::NoTimetable;
     std::vector<Shown> m_journeys;
+    // As in timetable::PlanResult.
+    std::optional<int64_t> m_leftOutUtc;
     std::optional<timetable::WalkRouter::Path> m_walkOnly;
     std::vector<timetable::ExpiredNetwork> m_expired;
     std::optional<Shown> m_frozen;
@@ -187,7 +190,7 @@ private:
   };
 
   bool IsStarted() const { return !m_points.empty(); }
-  void AskAt(std::optional<timetable::JourneyTime> time);
+  void AskAt(std::optional<timetable::JourneyTime> time, bool isNext);
   // A new question of the user: the status is Searching until its answer.
   void Ask();
   // Takes the place of the search in progress.
@@ -226,6 +229,8 @@ private:
   std::vector<ms::LatLon> m_points;
   // nullopt: leave now.
   std::optional<timetable::JourneyTime> m_chosenTime;
+  // m_chosenTime comes from ShowNext(). See timetable::PlanRequest::m_inOrder.
+  bool m_isNext = false;
   bool m_isPanelOpen = false;
   std::optional<Frozen> m_frozen;
 

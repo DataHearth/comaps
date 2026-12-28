@@ -38,6 +38,7 @@
 #include "base/cancellable.hpp"
 #include "base/file_name_utils.hpp"
 #include "base/scope_guard.hpp"
+#include "base/stl_helpers.hpp"
 #include "base/timer.hpp"
 
 #include <algorithm>
@@ -190,6 +191,18 @@ struct Streets
   {
     std::unique_lock lock(m_mutex);
     TEST(m_changed.wait_for(lock, std::chrono::seconds(30), [this] { return m_waiting > 0; }), ());
+  }
+
+  // Runs |restart|, which takes the place of the search that is held, until the new one is held too. How many routers
+  // were made by then.
+  int RestartHeld(std::function<void()> const & restart)
+  {
+    WaitUntilHeld();
+    int const made = CountMade() + 1;
+    restart();
+    std::unique_lock lock(m_mutex);
+    TEST(m_changed.wait_for(lock, std::chrono::seconds(30), [&] { return m_made == made && m_waiting > 0; }), ());
+    return made;
   }
 
   // Until as many routers were made, and all are gone.
@@ -1109,9 +1122,7 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_SelectedAgain)
 
   m_streets.Hold(true);
   m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(9, 0)});
-  m_journeys->Select(1);
-  m_streets.WaitUntilHeld();
-  int const made = m_streets.m_made;
+  int const made = m_streets.RestartHeld([this] { m_journeys->Select(1); });
   auto const seen = m_seen.size();
   m_journeys->Select(Get().m_selected);
   TEST_EQUAL(m_seen.size(), seen, ("nothing changed"));
@@ -1423,9 +1434,9 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNext)
   StartAndWait({kA, kC});
   m_journeys->ShowNext();
   TEST(!Get().m_now, ());
-  TEST_EQUAL(Get().m_time.m_utc, At(8, 20), ("the last one leaves at 08:19"));
+  TEST_EQUAL(Get().m_time.m_utc, At(8, 19, 1), ("the last one leaves at 08:19"));
   m_journeys->ShowNext();
-  TEST_EQUAL(Get().m_time.m_utc, At(8, 20), ("the next ones are not there yet"));
+  TEST_EQUAL(Get().m_time.m_utc, At(8, 19, 1), ("the next ones are not there yet"));
   WaitForStatus(Status::Ready);
   TEST_EQUAL(Departures(), Times({At(8, 30), At(8, 40), At(8, 50)}), ());
 
@@ -1434,26 +1445,136 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNext)
   TEST_EQUAL(Departures(), Times({At(9, 10), At(9, 20), At(9, 30)}), ());
   m_journeys->Select(0);
   WaitForSearch([this] { m_journeys->ShowNext(); });
-  TEST_EQUAL(Get().m_time.m_utc, At(9, 31), ("the first one arrives at 09:32"));
+  TEST_EQUAL(Get().m_time.m_utc, At(9, 31, 59), ("the first one arrives at 09:32"));
   TEST(Get().m_time.m_kind == Kind::ArriveBy, ());
   TEST_EQUAL(Departures(), Times({At(8, 40), At(8, 50), At(9, 0), At(9, 10)}), ());
   TEST_EQUAL(Get().m_selected, 3, ());
   WaitForSearch([this] { m_journeys->ShowNext(); });
-  TEST_EQUAL(Get().m_time.m_utc, At(9, 1), ());
+  TEST_EQUAL(Get().m_time.m_utc, At(9, 1, 59), ());
 
   // From the list on the screen, whatever is searched.
   m_streets.Hold(true);
   m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(11, 0)});
-  m_journeys->ShowNext();
+  int const made = m_streets.RestartHeld([this] { m_journeys->ShowNext(); });
   TEST(Get().m_time.m_kind == Kind::ArriveBy, ());
-  TEST_EQUAL(Get().m_time.m_utc, At(8, 31), ());
+  TEST_EQUAL(Get().m_time.m_utc, At(8, 31, 59), ());
   // Again: it is what is searched already.
-  m_streets.WaitUntilHeld();
-  auto const made = m_streets.m_made;
   m_journeys->ShowNext();
   WaitForSearch([this] { m_streets.Hold(false); });
-  TEST_EQUAL(Get().m_time.m_utc, At(8, 31), ());
+  TEST_EQUAL(Get().m_time.m_utc, At(8, 31, 59), ());
   TEST_EQUAL(m_streets.m_made, made, ());
+}
+
+// Line 3 is shown for a change from line 1: the trips of line 1 before it come next. Those of 08:40:30
+// and 09:19:30 leave half a minute after the last journey of a list, or arrive half a minute before it.
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNextSkipsNothing)
+{
+  auto files = TwoLines(8 * 60, 10 * 60);
+  files["trips.txt"] += "R3,WK,3-0905,\nR1,WK,1-0840b,\nR1,WK,1-0919,\n";
+  files["stop_times.txt"] +=
+      "3-0905,09:05:00,09:05:00,A,1\n3-0905,09:15:00,09:15:00,B,2\n"
+      "1-0840b,08:40:30,08:40:30,A,1\n1-0840b,08:50:30,08:50:30,B,2\n"
+      "1-0919,09:19:30,09:19:30,A,1\n1-0919,09:29:30,09:29:30,B,2\n";
+  Publish(kTisseo, files);
+  Install(kTisseo);
+  auto const showAll = [this](int64_t lastUtc)
+  {
+    std::set<int64_t> departures;
+    bool const isLater = Get().m_time.m_kind == Kind::DepartAt;
+    while (true)
+    {
+      auto const shown = Departures();
+      departures.insert(shown.begin(), shown.end());
+      if (base::IsExist(shown, lastUtc))
+        return departures;
+      auto const before = Get().m_time.m_utc;
+      WaitForSearch([this] { m_journeys->ShowNext(); });
+      TEST(isLater ? Get().m_time.m_utc > before : Get().m_time.m_utc < before, ());
+    }
+  };
+  std::set<int64_t> all{At(9, 5), At(8, 40, 30), At(9, 19, 30)};
+  for (int minute = 0; minute <= 120; minute += 10)
+    all.insert(At(8, minute));
+
+  StartAndWait({kA, kB});
+  TEST_EQUAL(Departures(), Times({At(8, 0), At(8, 10), At(9, 5)}), ());
+  auto seen = showAll(At(10, 0));
+  TEST(std::ranges::includes(seen, all), (seen));
+
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::ArriveBy, At(10, 10)}); });
+  TEST_EQUAL(Departures(), Times({At(9, 5), At(9, 50), At(10, 0)}), ());
+  seen = showAll(At(8, 0));
+  TEST(std::ranges::includes(seen, all), (seen));
+}
+
+// Lines 2 and 3 only run once from A to B: the first answer to a question shows them for a change from line 1, the
+// following ones do not.
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNextInOrder)
+{
+  auto files = TwoLines(8 * 60, 10 * 60);
+  files["trips.txt"] += "R2,WK,2-0905,\nR3,WK,3-0915,\n";
+  files["stop_times.txt"] +=
+      "2-0905,09:05:00,09:05:00,A,1\n2-0905,09:15:00,09:15:00,B,2\n"
+      "3-0915,09:15:00,09:15:00,A,1\n3-0915,09:25:00,09:25:00,B,2\n";
+  Publish(kTisseo, files);
+  Publish(kLio, TwoLines(20 * 60, 21 * 60));
+  Install(kTisseo);
+  SetFeed(kTisseoRtUrl, {});
+  m_journeys->SetPanelOpen(true);
+  StartAndWait({kA, kB});
+  Times const different{At(8, 0), At(9, 5), At(9, 15)}, next{At(8, 10), At(8, 20), At(8, 30)},
+      afterNext{At(8, 40), At(8, 50), At(9, 0)};
+  TEST_EQUAL(Departures(), different, ());
+  WaitUntil([this] { return !Get().m_networks[0].m_feeds.empty(); });
+  WaitForSearch([this] { m_journeys->ShowNext(); });
+  TEST_EQUAL(Departures(), next, ());
+
+  // Neither a feed, nor a network, nor the panel that opens again asks another question.
+  auto const isLate = [this](int64_t arrivalUtc)
+  { return Get().m_journeys.at(0).m_journey.m_rides[0].m_arrivalUtc == arrivalUtc; };
+  SetFeed(kTisseoRtUrl, {Late("1-0810", "B", 60)});
+  Advance(30);
+  WaitUntil([&] { return isLate(At(8, 21)); });
+  TEST_EQUAL(Departures(), next, ("a feed"));
+  Install(kLio);
+  WaitUntil([this] { return Get().m_networks.size() == 2; });
+  TEST_EQUAL(Departures(), next, ("a network"));
+  m_journeys->SetPanelOpen(false);
+  Advance(120);
+  WaitForSearch([this] { m_journeys->SetPanelOpen(true); });
+  TEST_EQUAL(Departures(), next, ("the panel"));
+  StartAndWait({kA, kB});
+  TEST_EQUAL(Departures(), next, ("the same ends"));
+  WaitForSearch([this] { m_journeys->ShowNext(); });
+  TEST_EQUAL(Departures(), afterNext, ());
+
+  JourneyTime const early{Kind::DepartAt, At(7, 55)};
+  WaitForSearch([&] { m_journeys->SetTime(early); });
+  TEST_EQUAL(Departures(), different, ("another time"));
+  WaitForSearch([this] { m_journeys->ShowNext(); });
+  TEST_EQUAL(Departures(), next, ());
+  WaitForSearch([this] { m_journeys->SetTime({}); });
+  TEST_EQUAL(Departures(), different, ("now"));
+
+  // The time stays, the question is another one.
+  WaitForSearch([this] { m_journeys->ShowNext(); });
+  StartAndWait({kA, {43.6499, 1.44}});
+  TEST_EQUAL(Departures(), Times({At(8, 10), At(9, 5), At(9, 15)}), ("other ends"));
+  WaitForSearch([this] { m_journeys->ShowNext(); });
+  m_journeys->Stop();
+  WaitForSearch([&]
+  {
+    m_journeys->SetTime(early);
+    m_journeys->Start({kA, kB});
+  });
+  TEST_EQUAL(Departures(), different, ("started again"));
+
+  // The time that the next ones would be asked at is chosen by hand, and is another question until they are asked for.
+  m_streets.Hold(true);
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(8, 9)});
+  m_journeys->ShowNext();
+  WaitForSearch([this] { m_streets.Hold(false); });
+  TEST_EQUAL(Departures(), next, ());
 }
 
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_NothingNextToAWalk)

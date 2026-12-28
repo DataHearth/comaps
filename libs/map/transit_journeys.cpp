@@ -27,8 +27,8 @@ using JourneyNetworks = std::vector<JourneyNetwork>;
 uint32_t constexpr kRefreshSec = 60;
 // From the first feed that has come.
 uint32_t constexpr kMaxFeedsWaitSec = 3;
-// Between the last journey shown and the next ones.
-int64_t constexpr kNextSec = 60;
+// Between the last journey shown and the next ones. In a minute more, some would be skipped.
+int64_t constexpr kNextSec = 1;
 
 // Whether a search would find the same in both.
 bool HaveSameData(JourneyNetworks const & a, JourneyNetworks const & b)
@@ -169,6 +169,7 @@ TransitJourneys::Result TransitJourneys::Searcher::Search(Request const & reques
       auto alerts = AlertsOf(journey, sources, realtime, request.m_lang);
       result.m_journeys.push_back({std::move(journey), timetable::JourneyBreak::None, std::move(alerts)});
     }
+    result.m_leftOutUtc = plan.m_leftOutUtc;
     result.m_walkOnly = std::move(plan.m_walkOnly);
   }
   result.m_expired = std::move(plan.m_expired);
@@ -230,6 +231,7 @@ void TransitJourneys::Start(std::vector<ms::LatLon> points)
   if (points != m_points)
   {
     m_points = std::move(points);
+    m_isNext = false;
     m_answered.reset();
     m_result = {};
     m_frozen.reset();
@@ -242,6 +244,7 @@ void TransitJourneys::Stop()
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
   m_chosenTime.reset();
+  m_isNext = false;
   if (!IsStarted())
     return;
   CancelSearch();
@@ -260,7 +263,7 @@ void TransitJourneys::SetTime(std::optional<JourneyTime> time)
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
   m_frozen.reset();
-  AskAt(time);
+  AskAt(time, false /* isNext */);
 }
 
 void TransitJourneys::ShowNext()
@@ -272,14 +275,16 @@ void TransitJourneys::ShowNext()
   auto const departureOf = [](Shown const & shown) { return shown.m_journey.m_departureUtc; };
   // Not the frozen journey, which may leave long before or after the others.
   JourneyTime time{m_answered->m_plan.m_time.m_kind, 0};
-  if (time.m_kind == JourneyTime::Kind::ArriveBy)
+  if (m_result.m_leftOutUtc)
+    time.m_utc = *m_result.m_leftOutUtc;
+  else if (time.m_kind == JourneyTime::Kind::ArriveBy)
     time.m_utc = std::ranges::min(m_result.m_journeys, {}, arrivalOf).m_journey.m_arrivalUtc - kNextSec;
   else
     time.m_utc = std::ranges::max(m_result.m_journeys, {}, departureOf).m_journey.m_departureUtc + kNextSec;
   // Asked again before the answer: starting over would only delay it.
-  if (m_isAsked && m_chosenTime && m_chosenTime->m_kind == time.m_kind && m_chosenTime->m_utc == time.m_utc)
+  if (m_isAsked && m_isNext && m_chosenTime->m_kind == time.m_kind && m_chosenTime->m_utc == time.m_utc)
     return;
-  AskAt(time);
+  AskAt(time, true /* isNext */);
 }
 
 void TransitJourneys::Select(size_t index)
@@ -340,9 +345,10 @@ void TransitJourneys::SetRoutingListener(std::function<void()> listener)
   m_routingListener = std::move(listener);
 }
 
-void TransitJourneys::AskAt(std::optional<JourneyTime> time)
+void TransitJourneys::AskAt(std::optional<JourneyTime> time, bool isNext)
 {
   m_chosenTime = time;
+  m_isNext = isNext;
   if (IsStarted())
     Ask();
 }
@@ -368,7 +374,7 @@ void TransitJourneys::Search()
   m_current = m_networks.GetJourneyNetworks(nowUtc);
 
   auto request = std::make_shared<Request>();
-  request->m_plan = {m_points, m_chosenTime.value_or(JourneyTime{JourneyTime::Kind::DepartAt, nowUtc})};
+  request->m_plan = {m_points, m_chosenTime.value_or(JourneyTime{JourneyTime::Kind::DepartAt, nowUtc}), m_isNext};
   request->m_networks = m_current;
   request->m_nowUtc = nowUtc;
   request->m_lang = languages::GetCurrentNorm();

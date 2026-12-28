@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <iterator>
 #include <map>
+#include <ranges>
 #include <tuple>
 #include <utility>
 
@@ -80,6 +81,7 @@ public:
                  WalkRouter * walk, UtcOffsetFn const & offset, base::Cancellable const & cancellable)
     : m_points(request.m_points)
     , m_time(request.m_time)
+    , m_inOrder(request.m_inOrder)
     , m_networks(networks)
     , m_links(links)
     , m_walk(walk)
@@ -130,7 +132,7 @@ public:
         walkOnly = RouteAllTheWay();
       auto candidates = FindCandidates(walkOnly);
       auto offered = OfferTheBest(candidates, walkOnly);
-      if (!walkOnly && m_crowFliesSec <= kMaxWalkOnlySec && !offered.empty() && WalkBeatsAll(m_crowFliesSec, offered))
+      if (!walkOnly && m_crowFliesSec <= kMaxWalkOnlySec && WalkBeatsAll(m_crowFliesSec, offered))
       {
         walkOnly = RouteAllTheWay();
         offered = OfferTheBest(candidates, walkOnly);
@@ -143,9 +145,9 @@ public:
           verified.push_back(std::move(journey));
       size_t const verifiedCount = verified.size();
       result.m_journeys = Offer(std::move(verified), walkOnly);
+      result.m_walkOnly = walkOnly;
       if (walkOnly && walkOnly->m_sec >= kShortWalkOnlySec && !WalkBeatsAll(walkOnly->m_sec, result.m_journeys))
-        walkOnly.reset();
-      result.m_walkOnly = std::move(walkOnly);
+        result.m_walkOnly.reset();
       if (m_cancellable.IsCancelled())
         return result;
       // With its real walks, a journey may turn out to be worse than another one.
@@ -153,6 +155,7 @@ public:
       if (repeat < kMaxRepeats && (m_mustRepeat || canReplace))
         continue;
 
+      result.m_leftOutUtc = LeftOutUtc(candidates.m_journeys, result.m_journeys, walkOnly);
       result.m_status =
           result.m_journeys.empty() && !result.m_walkOnly ? PlanResult::Status::NoJourney : PlanResult::Status::Ok;
       return result;
@@ -334,7 +337,7 @@ private:
         auto good = WorthTaking(candidates.m_journeys, walkOnly);
         std::erase_if(good, [&](Journey const & journey)
         { return HasLongWait(journey) || (IsArriveBy() && journey.m_departureUtc < fromUtc); });
-        return Choose(std::move(good), kOfferedCount);
+        return Choose(std::move(good));
       };
       auto good = chooseGood();
       while (good.size() == kOfferedCount && AddBetterLater(candidates, good))
@@ -512,9 +515,11 @@ private:
     return IsArriveBy() ? Join(leg, journey) : Join(journey, leg);
   }
 
-  std::vector<Journey> Choose(std::vector<Journey> journeys, size_t count) const
+  std::vector<Journey> Choose(std::vector<Journey> journeys) const
   {
-    return ChooseJourneys(std::move(journeys), m_time.m_kind, m_sources, count);
+    auto const isLastResort = [this](Journey const & journey) { return HasLongWait(journey); };
+    return m_inOrder ? ChooseNextJourneys(std::move(journeys), m_time.m_kind, kOfferedCount, isLastResort)
+                     : ChooseJourneys(std::move(journeys), m_time.m_kind, m_sources, kOfferedCount, isLastResort);
   }
 
   // Those that nothing beats, not even the whole way on foot.
@@ -524,13 +529,35 @@ private:
     if (walkOnly)
       std::erase_if(journeys, [&](Journey const & journey) { return IsWorseThanWalking(journey, walkOnly->m_sec); });
     size_t const count = journeys.size();
-    return Choose(std::move(journeys), count);
+    return ChooseJourneys(std::move(journeys), m_time.m_kind, m_sources, count);
   }
 
   std::vector<Journey> Offer(std::vector<Journey> journeys, std::optional<WalkRouter::Path> const & walkOnly) const
   {
-    return ChooseJourneys(WorthTaking(std::move(journeys), walkOnly), m_time.m_kind, m_sources, kOfferedCount,
-                          [this](Journey const & journey) { return HasLongWait(journey); });
+    return Choose(WorthTaking(std::move(journeys), walkOnly));
+  }
+
+  // See PlanResult::m_leftOutUtc.
+  std::optional<int64_t> LeftOutUtc(std::vector<Journey> const & candidates, std::vector<Journey> const & offered,
+                                    std::optional<WalkRouter::Path> const & walkOnly) const
+  {
+    if (offered.empty())
+      return {};
+    // The lowest is the first that the user goes through.
+    auto const orderOf = [this](Journey const & j) { return IsArriveBy() ? -j.m_arrivalUtc : j.m_departureUtc; };
+    auto const [first, last] = std::ranges::minmax(offered | std::views::transform(orderOf));
+
+    std::optional<int64_t> next;
+    for (Journey const & journey : WorthTaking(candidates, walkOnly))
+    {
+      auto const order = orderOf(journey);
+      // Strictly after the first one, so that the next journeys are never the same again.
+      if (order <= first || order > last || (next && order >= *next) || HasLongWait(journey))
+        continue;
+      if (std::ranges::none_of(offered, [&](Journey const & other) { return TakeSameTrips(journey, other); }))
+        next = order;
+    }
+    return next && IsArriveBy() ? -*next : next;
   }
 
   // Whether leaving at the time of the request and walking gets there before all of |journeys|, or for ArriveBy lets
@@ -719,6 +746,7 @@ private:
 
   std::vector<ms::LatLon> const & m_points;
   JourneyTime const m_time;
+  bool const m_inOrder;
   std::vector<PlanNetwork> const & m_networks;
   StopLinks const & m_links;
   WalkRouter * const m_walk;

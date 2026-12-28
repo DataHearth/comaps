@@ -47,7 +47,8 @@ public:
     bool m_manual = false;
     // Oldest last successful download among those feeds; 0 before the first.
     int64_t m_manualAtUtc = 0;
-    // When its next light feed is due, or now while one is being read. Only for a watched network; nullopt: none.
+    // When its next light feed is due, or now while one is being read. nullopt when none is, or when no feed of it was
+    // ever watched.
     std::optional<int64_t> m_nextLightReadUtc;
   };
 
