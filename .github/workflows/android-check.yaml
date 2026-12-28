@@ -1,6 +1,9 @@
 name: Android Check
 on:
-  workflow_dispatch: # Manual trigger
+  workflow_dispatch: # Manual trigger, also used by sync-upstream.yaml
+
+permissions:
+  contents: read
 
 env:
   JAVA_HOME: /usr/lib/jvm/temurin-21-jdk-amd64  # Java 21 is required for Android Gradle 8 plugin
@@ -9,6 +12,8 @@ env:
 jobs:
   lint:
     name: Android Lint
+    # Upstream still has lint errors, which would turn every sync red.
+    if: ${{ !startsWith(github.ref_name, 'sync/') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout sources
@@ -83,7 +88,7 @@ jobs:
         run: git submodule update --depth 1 --init --recursive --jobs=$(($(nproc) * 20))
 
       - name: Configure ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2
         with:
           key: ${{ github.workflow }}-${{ matrix.flavor }}
 
@@ -98,9 +103,36 @@ jobs:
           ninja --version
           ./gradlew -P${{ matrix.arch }} assemble${{ matrix.flavor }}
 
+      - name: Unit tests
+        if: matrix.flavor == 'FdroidDebug'
+        shell: bash
+        working-directory: android
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: ./gradlew -P${{ matrix.arch }} testFdroidDebugUnitTest testDebugUnitTest
+
       - name: Upload ${{ matrix.flavor }} apk
         uses: actions/upload-artifact@v6
         with:
           name: android-${{ matrix.flavor }}
           path: android/app/build/outputs/apk/**/CoMaps-*.apk
           if-no-files-found: error
+
+  # GitHub does not show on the pull request a run that sync-upstream.yaml starts, but it shows the commit's statuses.
+  report:
+    name: Report to the pull request
+    needs: android-check
+    if: ${{ always() && startsWith(github.ref_name, 'sync/') }}
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Set the status of the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.android-check.result == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api --silent "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            --raw-field state="$STATE" --raw-field context="$GITHUB_WORKFLOW" \
+            --raw-field target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

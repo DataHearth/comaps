@@ -24,6 +24,8 @@ NS_SWIFT_NAME(LocationManager)
 
 + (nullable CLLocation *)lastLocation;
 + (nullable CLHeading *)lastHeading;
+/// If the last location was extrapolated between two measured ones.
++ (BOOL)isLastLocationPredicted;
 
 + (void)applicationDidBecomeActive;
 + (void)applicationWillResignActive;

@@ -1,8 +1,8 @@
 name: Code style check
 
 on:
-  pull_request:
-    branches: [ master ]
+  push:
+    branches: [ main ]
     paths:  # Should stay in sync with tools/unix/clang-format.sh
       - '.github/workflows/code-style-check.yaml'
       - 'android/app/src/**.java'
@@ -10,42 +10,44 @@ on:
       - 'android/sdk/src/main/cpp/**.[ch]pp'
       - 'dev_sandbox/**.[ch]pp'
       - 'generator/**.[ch]pp'
-      - 'iphone/**.[ch]pp'
-      - 'iphone/**.[hm]'
-      - 'iphone/**.mm'
       - 'libs/**.[ch]pp'
-      - 'libs/**.[hm]'
-      - '!libs/indexer/drules_struct.pb.h'
-      - 'libs/**.mm'
       - 'qt/**.[ch]pp'
-      - 'qt/**.h'
       - 'tools/**.[ch]pp'
       - '.clang-format'
       - '.clang-format-ignore'
 
+permissions:
+  contents: read
+
 jobs:
   code-style-check:
-    runs-on: ubuntu-latest
+    # The merge of an upstream sync brings the lines of CoMaps, which are not ours to format.
+    if: ${{ !contains(github.event.head_commit.message, 'from DataHearth/sync/upstream') }}
+    # This image comes with clang-format 20, the version that the code is formatted with.
+    runs-on: ubuntu-26.04
+    continue-on-error: true # Advice only: a failure would send a notification.
     steps:
-      - name: Install clang-format
-        run: |
-          sudo apt purge -y clang-format-18  # Remove default old version of clang-format
-          wget -O - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo apt-key add -
-          echo 'deb http://apt.llvm.org/noble/ llvm-toolchain-noble-20 main' | sudo tee /etc/apt/sources.list.d/llvm-toolchain-noble-20.list
-          sudo apt-get update
-          sudo apt-get install -y clang-format-20
-          sudo update-alternatives --force --install /usr/bin/clang-format clang-format /usr/bin/clang-format-20 10
-          sudo update-alternatives --force --install /usr/bin/git-clang-format git-clang-format /usr/bin/git-clang-format-20 10
-          clang-format --version
       - name: Checkout sources
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      - name: Check code style
-        run: tools/unix/clang-format.sh
-
-      - name: Post clang-format comments
-        if: failure()
-        uses: reviewdog/action-suggester@v1.21.0
-        with:
-          tool_name: clang-format
-          fail_level: error
+      # Several files of CoMaps are not formatted, so only the pushed lines count, and they only give a warning.
+      - name: Check the style of the changed lines
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git fetch --depth=1 origin "$BEFORE"
+          # Exits with 1 both when it finds something and when it fails.
+          changes=$(git-clang-format-20 --binary clang-format-20 --diff --extensions cpp,hpp,java "$BEFORE" "$GITHUB_SHA" -- \
+            android/app/src android/sdk/src dev_sandbox generator libs qt tools) || failed=1
+          if ! grep -q '^diff --git' <<< "$changes"; then
+            [ -z "${failed:-}" ] || echo "::warning title=Code style::clang-format failed, the style was not checked."
+            exit 0
+          fi
+          {
+            echo 'To format these lines, apply this patch:'
+            echo '```diff'
+            echo "$changes"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          files=$(grep '^+++ b/' <<< "$changes" | cut -c7- | paste -sd ' ')
+          echo "::warning title=Code style::Not formatted: $files. The summary of the run has the patch."

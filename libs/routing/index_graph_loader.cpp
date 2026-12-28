@@ -10,12 +10,15 @@
 #include "routing/road_penalty_serialization.hpp"
 #include "routing/route.hpp"
 #include "routing/segment.hpp"
+#include "routing/speed_camera_matcher.hpp"
 #include "routing/speed_camera_ser_des.hpp"
 
 #include "indexer/mwm_set.hpp"
 
 #include "coding/files_container.hpp"
 #include "coding/reader.hpp"
+
+#include "geometry/mercator.hpp"
 
 #include "base/assert.hpp"
 #include "base/exception.hpp"
@@ -28,8 +31,6 @@
 #include <algorithm>
 #include <map>
 #include <unordered_map>
-
-#include "3party/ankerl/unordered_dense.h"
 
 namespace routing
 {
@@ -84,8 +85,7 @@ private:
   };
   std::unordered_map<NumMwmId, GraphAttrs> m_graphs;
 
-  ankerl::unordered_dense::map<NumMwmId, SpeedCamerasMapT> m_cachedCameras;
-  SpeedCamerasMapT const & ReceiveSpeedCamsFromMwm(NumMwmId numMwmId);
+  std::unordered_map<NumMwmId, SpeedCamerasNearRoad> m_cameras;
 
   RoutingOptions m_avoidRoutingOptions;
   std::function<time_t()> m_currentTimeGetter = [time = GetCurrentTimestamp()]() { return time; };
@@ -113,31 +113,15 @@ Geometry & IndexGraphLoaderImpl::GetGeometry(NumMwmId numMwmId)
   return *(res.first->second.m_geometry);
 }
 
-SpeedCamerasMapT const & IndexGraphLoaderImpl::ReceiveSpeedCamsFromMwm(NumMwmId numMwmId)
-{
-  auto res = m_cachedCameras.try_emplace(numMwmId, SpeedCamerasMapT{});
-  if (res.second)
-    (void)ReadSpeedCamsFromMwm(m_dataSource.GetMwmValue(numMwmId), res.first->second);
-  return res.first->second;
-}
-
 vector<RouteSegment::SpeedCamera> IndexGraphLoaderImpl::GetSpeedCameraInfo(Segment const & segment)
 {
-  SpeedCamerasMapT const & camerasMap = ReceiveSpeedCamsFromMwm(segment.GetMwmId());
-  auto it = camerasMap.find({segment.GetFeatureId(), segment.GetSegmentIdx()});
-  if (it == camerasMap.end())
-    return {};
-
-  auto cameras = it->second;
-  base::SortUnique(cameras, std::less<RouteSegment::SpeedCamera>(),
-                   [](auto const & l, auto const & r) { return l.EqualCoef(r); });
-
-  // Cameras stored from beginning to ending of segment. So if we go at segment in backward direction,
-  // we should read cameras in reverse sequence too.
-  if (!segment.IsForward())
-    std::reverse(cameras.begin(), cameras.end());
-
-  return cameras;
+  auto const mwmId = segment.GetMwmId();
+  auto & geometry = GetGeometry(mwmId);
+  auto const getPoint = [&](bool front)
+  { return mercator::FromLatLon(geometry.GetPoint(segment.GetRoadPoint(front))); };
+  return m_cameras[mwmId].Get(m_dataSource.GetDataSource(), m_dataSource.GetHandle(mwmId),
+                              {segment.GetFeatureId(), segment.GetSegmentIdx()}, getPoint(false), getPoint(true),
+                              segment.IsForward());
 }
 
 IndexGraphLoaderImpl::GraphPtrT IndexGraphLoaderImpl::CreateIndexGraph(NumMwmId numMwmId, GeometryPtrT & geometry)
@@ -207,6 +191,40 @@ bool ReadSpeedCamsFromMwm(MwmValue const & mwmValue, SpeedCamerasMapT & camerasM
   return false;
 }
 
+std::vector<RouteSegment::SpeedCamera> GetCamerasAlongSegment(std::vector<RouteSegment::SpeedCamera> cameras,
+                                                              bool isForward)
+{
+  base::SortUnique(cameras, std::less<RouteSegment::SpeedCamera>(),
+                   [](auto const & l, auto const & r) { return l.EqualCoef(r); });
+
+  // Cameras stored from beginning to ending of segment. So if we go at segment in backward direction,
+  // we should read cameras in reverse sequence too.
+  if (!isForward)
+  {
+    std::reverse(cameras.begin(), cameras.end());
+    for (auto & camera : cameras)
+      camera.m_coef = 1.0 - camera.m_coef;
+  }
+
+  return cameras;
+}
+
+std::vector<RouteSegment::SpeedCamera> GetCamerasOnPart(std::vector<RouteSegment::SpeedCamera> cameras,
+                                                        double segmentLengthM, double partStartM, double partEndM)
+{
+  // A route may start or finish exactly at the end of a segment.
+  if (partStartM >= partEndM)
+    return {};
+
+  double const startCoef = partStartM / segmentLengthM;
+  double const endCoef = partEndM / segmentLengthM;
+  std::erase_if(cameras, [&](auto const & camera) { return camera.m_coef < startCoef || camera.m_coef > endCoef; });
+  for (auto & camera : cameras)
+    camera.m_coef = (camera.m_coef - startCoef) / (endCoef - startCoef);
+
+  return cameras;
+}
+
 bool ReadRoadAccessFromMwm(MwmValue const & mwmValue, VehicleType vehicleType, RoadAccess & roadAccess)
 {
   try
@@ -237,11 +255,10 @@ bool ReadRoadPenaltyFromMwm(MwmValue const & mwmValue, VehicleType vehicleType, 
 
     // Read number of vehicle types
     uint32_t numVehicleTypes = ReadPrimitiveFromSource<uint32_t>(src);
-    if (numVehicleTypes <= static_cast<uint32_t>(vehicleType)
-        && vehicleType == VehicleType::Decoder
-        && numVehicleTypes > static_cast<uint32_t>(VehicleType::Car))
-        // This is expected for older mwm files (up to v11) - not an error
-        vehicleType = VehicleType::Car;
+    if (numVehicleTypes <= static_cast<uint32_t>(vehicleType) && vehicleType == VehicleType::Decoder &&
+        numVehicleTypes > static_cast<uint32_t>(VehicleType::Car))
+      // This is expected for older mwm files (up to v11) - not an error
+      vehicleType = VehicleType::Car;
     CHECK(numVehicleTypes > static_cast<uint32_t>(vehicleType), ());
 
     // Skip to the correct vehicle type

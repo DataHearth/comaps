@@ -1,13 +1,16 @@
-• Reformulação das indicações de mudança de direção no CarPlay: corrige vários erros, como o atraso nas instruções, a direção errada na manobra seguinte e o funcionamento da próxima manobra apenas com a síntese de voz ativa
-• Correção de uma falha antiga nos resultados de pesquisa do CarPlay
-• Compatibilidade com automóveis que limitam a apresentação de listas no CarPlay durante a condução
-• Correção dos ícones de definições invisíveis no CarPlay no iOS 27
-• Correção da posição da seta ao iniciar a navegação no painel e mudar para a vista principal
-• Melhor contraste no modo escuro: texto e estradas mais legíveis
-• Adição de áreas perigosas
-• Distinção entre locais com opções vegetarianas e locais exclusivamente vegetarianos
-• A aplicação deixa de dizer «siga em frente» ao atravessar estradas largas
-• Divisão da Tanzânia, do Vietname, da Malásia e da província chinesa de Guangdong em mapas mais pequenos
-• Palavra-chave de pesquisa «?reviews», que encontra locais com avaliações
-• Apresentação de informações sobre artigos em segunda mão na página dos locais; adição de espaços de música, cafetarias e muito mais
-• Dados do OpenStreetMap à data de 5 de novembro e futuras atualizações semanais
+• Adicionar mapas interiores: visualizar lojas e divisões no interior de edifícios compatíveis
+• Melhorar ainda mais o contraste do modo escuro
+• Oferecer o estilo escuro por predefinição (modo automático)
+• Novo design das setas de navegação e novas cores dos símbolos rodoviários
+• Adicionar tirolesas, vias de evacuação de emergência e parques de sucata
+• Os favoritos já não perdem os detalhes dos POI
+• Reduzir o atraso ao começar a arrastar o mapa
+• Melhorar as categorias de pesquisa e permitir encontrar pistas de gelo na pesquisa
+• Editar o nome e o nível das entradas do metro
+• Corrigir a importação de favoritos com nomes em vários idiomas
+• Corrigir uma falha quando um percurso dá meia-volta sobre si próprio
+• Adicionar o esperanto e outros idiomas em falta
+• Corrigir a falta do ícone do operador no editor
+• Melhorar a segurança do início de sessão no OpenStreetMap
+• Dados do OpenStreetMap à data de 25 de dezembro e futuras atualizações semanais
+• O suporte para versões do iOS/iPadOS anteriores à 18 será descontinuado numa versão futura

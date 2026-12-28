@@ -1,0 +1,117 @@
+name: Sync upstream
+
+# Every week, merges upstream's main into ours with the help of Claude and opens a pull request, or updates the one that
+# is still open. Nothing reaches main until someone merges it. No secret is needed, but once:
+#   - a federation rule in the Claude Console that admits only this workflow on main, and the four ANTHROPIC_* variables
+#     below in the repository;
+#   - "Allow GitHub Actions to create and approve pull requests" in the Actions settings of the repository.
+on:
+  workflow_dispatch: # Manual trigger
+  schedule:
+    - cron: '23 4 * * 1'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+env:
+  UPSTREAM_URL: https://codeberg.org/comaps/comaps.git
+  SYNC_BRANCH: sync/upstream
+  BOT_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+
+jobs:
+  # Claude reads code written by others here, so this job cannot write to the repository.
+  merge:
+    name: Merge with Claude
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    outputs:
+      state: ${{ steps.merge.outputs.state }}
+    steps:
+      - name: Look for an open sync pull request
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          pr=$(gh pr list --state open --head "$SYNC_BRANCH" --json number,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not))[0].number // empty')
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge upstream
+        id: merge
+        env:
+          OPEN_PR: ${{ steps.open.outputs.pr }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "$BOT_EMAIL"
+          .github/sync-upstream/merge.sh
+
+      - name: Resolve and review
+        if: steps.merge.outputs.state == 'merged'
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/anthropic/identity-token
+          DISABLE_AUTOUPDATER: "1"
+          CLAUDE_CODE_VERSION: 2.1.358
+          CLAUDE_MODEL: claude-opus-5-6
+          CLAUDE_EFFORT: high
+        run: '"$RUNNER_TEMP/sync-upstream/claude.sh"'
+
+      - name: Commit the merge
+        if: steps.merge.outputs.state == 'merged'
+        run: '"$RUNNER_TEMP/sync-upstream/finish.sh"'
+
+      - name: Hand the merge over
+        if: steps.merge.outputs.state == 'merged'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: merge
+          path: ${{ runner.temp }}/sync-upstream/out
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Open or update the pull request
+    needs: merge
+    if: needs.merge.outputs.state == 'merged'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      statuses: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch the merge
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: merge
+          path: ${{ runner.temp }}/merge
+
+      - name: Push the branch and open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/sync-upstream/publish.sh "$RUNNER_TEMP/merge"

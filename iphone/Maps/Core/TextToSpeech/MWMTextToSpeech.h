@@ -35,6 +35,8 @@ typedef NS_ENUM(NSInteger, MWMNavigationSoundMode) {
 - (void)setNotificationsLocale:(NSString *)locale;
 - (void)playRouteNotifications:(NSArray<NSString *> *)routeNotifications;
 - (void)playWarningSound;
+/// Plays the warnings about a speed camera when there is no route. The beep sounds after the voice.
+- (void)playSpeedCameraVoice:(NSArray<NSString *> *)voice beep:(BOOL)beep;
 - (void)play:(NSString *)text;
 
 - (instancetype)init __attribute__((unavailable("call +tts instead")));

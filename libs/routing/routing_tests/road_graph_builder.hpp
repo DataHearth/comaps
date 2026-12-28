@@ -1,6 +1,7 @@
 #pragma once
 #include "routing_algorithm.hpp"
 
+#include "routing/road_ahead.hpp"
 #include "routing/road_graph.hpp"
 
 #include "routing_common/maxspeed_conversion.hpp"
@@ -33,6 +34,24 @@ public:
 
 private:
   std::vector<RoadInfo> m_roads;
+};
+
+/// @return Point |xM| meters to the east and |yM| meters to the north of (0, 0).
+m2::PointD PointInMeters(double xM, double yM);
+
+/// Obeys one-way roads and finds the closest edges, as the graph of real maps does.
+class OnewayRoadGraphMockSource : public RoadGraphMockSource
+{
+public:
+  void AddRoad(std::vector<m2::PointD> const & points, bool bidirectional = true, routing::RoadTraits traits = {});
+  routing::RoadTraits GetTraits(FeatureID const & id) const { return m_traits[id.m_index]; }
+
+  void FindClosestEdges(m2::RectD const & rect, uint32_t count,
+                        std::vector<EdgeProjectionT> & vicinities) const override;
+  routing::IRoadGraph::Mode GetMode() const override;
+
+private:
+  std::vector<routing::RoadTraits> m_traits;
 };
 
 FeatureID MakeTestFeatureID(uint32_t offset);

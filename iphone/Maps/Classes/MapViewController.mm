@@ -10,6 +10,7 @@
 #import "MWMMapDownloadDialog.h"
 #import "MWMMapViewControlsManager.h"
 #import "MWMPlacePageProtocol.h"
+#import "MWMSpeedCameraWarner.h"
 #import "MapsAppDelegate.h"
 #import "SwiftBridge.h"
 
@@ -32,6 +33,7 @@ extern NSString *const kMap2GoogleLoginSegue = @"Map2GoogleLogin";
 
 static CGFloat kPlacePageCompactWidth = 350;
 static CGFloat kPlacePageLeadingOffset = IPAD ? 20 : 0;
+static CGFloat const kSpeedCameraBannerMargin = 8;
 
 typedef NS_ENUM(NSUInteger, UserTouchesAction) { UserTouchesActionNone, UserTouchesActionDrag, UserTouchesActionScale };
 
@@ -107,6 +109,9 @@ m2::PointD ToPixelPoint(UIView * view, CGPoint pt) {
 @property(nonatomic) BOOL deferredFocusValue;
 @property(nonatomic) PlacePageViewController *placePageVC;
 @property(nonatomic) UIView *placePageContainer;
+
+@property(nonatomic) SpeedCameraBannerView *speedCameraBanner;
+@property(nonatomic) MWMSpeedCameraWarner *speedCameraWarner;
 
 @property(nonatomic) NSLayoutConstraint *placePageWidthConstraint;
 @property(nonatomic) NSLayoutConstraint *placePageLeadingConstraint;
@@ -184,6 +189,41 @@ m2::PointD ToPixelPoint(UIView * view, CGPoint pt) {
   ]];
 
   [self updatePlacePageContainerConstraints];
+}
+
+- (void)setupSpeedCameraBanner {
+  self.speedCameraBanner = [[SpeedCameraBannerView alloc] initWithFrame:CGRectZero];
+  self.speedCameraBanner.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.mainView addSubview:self.speedCameraBanner];
+
+  UILayoutGuide *safeArea = self.mainView.safeAreaLayoutGuide;
+  NSLayoutConstraint *leading = [self.speedCameraBanner.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor
+                                                                                     constant:kSpeedCameraBannerMargin];
+  // Gives way to the maximum width on wide screens.
+  leading.priority = UILayoutPriorityDefaultHigh;
+  [NSLayoutConstraint activateConstraints:@[
+    [self.speedCameraBanner.topAnchor constraintEqualToAnchor:safeArea.topAnchor constant:kSpeedCameraBannerMargin],
+    [self.speedCameraBanner.centerXAnchor constraintEqualToAnchor:safeArea.centerXAnchor],
+    [self.speedCameraBanner.widthAnchor constraintLessThanOrEqualToConstant:SpeedCameraBannerView.maximumWidth],
+    leading,
+  ]];
+
+  __weak auto weakSelf = self;
+  self.speedCameraWarner = [[MWMSpeedCameraWarner alloc] initWithUpdateBlock:^(MWMSpeedCameraInfo *speedCamera) {
+    [weakSelf updateSpeedCameraBanner:speedCamera];
+  }];
+}
+
+- (void)updateSpeedCameraBanner:(MWMSpeedCameraInfo *)speedCamera {
+  BOOL const wasHidden = self.speedCameraBanner.hidden;
+  [self.speedCameraBanner update:speedCamera];
+  BOOL const isHidden = self.speedCameraBanner.hidden;
+  if (isHidden == wasHidden)
+    return;
+
+  CGFloat const height = isHidden ? 0 : SpeedCameraBannerView.height + 2 * kSpeedCameraBannerMargin;
+  [NSNotificationCenter.defaultCenter postNotificationName:MapControls.speedCameraBannerHeightNotificationName
+                                                    object:@(height)];
 }
 
 - (void)setupSearchContainer {
@@ -390,6 +430,7 @@ m2::PointD ToPixelPoint(UIView * view, CGPoint pt) {
   [super viewDidLoad];
   [self setupPlacePageContainer];
   [self setupSearchContainer];
+  [self setupSpeedCameraBanner];
 
   [self setupTrackPadGestureRecognizers];
 
@@ -449,6 +490,18 @@ m2::PointD ToPixelPoint(UIView * view, CGPoint pt) {
   // Otherwise PP container view is nil, or there is no animation/selection of the point.
   if (DeepLinkHandler.shared.hasPendingDeepLink)
     (void)[DeepLinkHandler.shared handleDeepLinkAndReset];
+  else if (![MWMCarPlayService shared].isCarplayActivated)
+  {
+    // Only display one alert per app launch
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+      if ([Settings shouldShowMinimumVersionNotice])
+        [AlertPresenter.shared presentMinimumVersionNoticeAlert];
+      else if ([Settings shouldOfferAutoAppearance])
+        [AlertPresenter.shared presentAutoAppearanceAlert];
+    });
+  }
+  [self.speedCameraWarner start];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -501,6 +554,7 @@ m2::PointD ToPixelPoint(UIView * view, CGPoint pt) {
 - (void)viewWillDisappear:(BOOL)animated {
   [super viewWillDisappear:animated];
 
+  [self.speedCameraWarner stop];
   MapControls.areMapControlsHidden = true;
   
   GetFramework().SetRenderingDisabled(false);

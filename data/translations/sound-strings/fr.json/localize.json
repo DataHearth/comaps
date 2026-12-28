@@ -98,6 +98,9 @@
     "in_100_meters": {
         "defaultMessage": "Dans cent mètres"
     },
+    "in_150_meters": {
+        "defaultMessage": "Dans cent cinquante mètres"
+    },
     "in_200_meters": {
         "defaultMessage": "Dans deux cents mètres"
     },
@@ -106,6 +109,9 @@
     },
     "in_300_meters": {
         "defaultMessage": "Dans trois cents mètres"
+    },
+    "in_350_meters": {
+        "defaultMessage": "Dans trois cent cinquante mètres"
     },
     "in_400_meters": {
         "defaultMessage": "Dans quatre cents mètres"
@@ -316,6 +322,9 @@
     },
     "unknown_camera": {
         "defaultMessage": "Radar de vitesse plus loin"
+    },
+    "speed_camera": {
+        "defaultMessage": "radar de vitesse"
     },
     "at_the_end_of_the_road": {
         "defaultMessage": "Au bout de la route,"

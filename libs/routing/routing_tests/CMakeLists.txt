@@ -28,6 +28,7 @@ set(SRC
   position_accumulator_tests.cpp
   restriction_test.cpp
   road_access_test.cpp
+  road_ahead_tests.cpp
   road_penalty_test.cpp
   road_graph_builder.cpp
   road_graph_builder.hpp
@@ -38,6 +39,10 @@ set(SRC
   routing_helpers_tests.cpp
   routing_options_tests.cpp
   routing_session_test.cpp
+  speed_camera_announcer_tests.cpp
+  speed_camera_manager_tests.cpp
+  speed_camera_matcher_tests.cpp
+  speed_camera_tracker_tests.cpp
   speed_cameras_tests.cpp
   tools.cpp
   tools.hpp

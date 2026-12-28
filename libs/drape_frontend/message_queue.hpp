@@ -15,12 +15,13 @@ namespace df
 class MessageQueue
 {
 public:
-  MessageQueue();
+  MessageQueue() = default;
   ~MessageQueue();
 
   // If the queue is empty then it returns nullptr or wait for a message.
   drape_ptr<Message> PopMessage(bool waitForMessage);
   void PushMessage(drape_ptr<Message> && message, MessagePriority priority);
+  // Releases the thread that waits for a message, or else the next one that would.
   void CancelWait();
   void ClearQuery();
 
@@ -40,7 +41,8 @@ private:
 
   mutable std::mutex m_mutex;
   std::condition_variable m_condition;
-  bool m_isWaiting;
+  bool m_isWaiting = false;
+  bool m_isWaitCanceled = false;
   using TMessageNode = std::pair<drape_ptr<Message>, MessagePriority>;
   std::deque<TMessageNode> m_messages;
   std::deque<drape_ptr<Message>> m_lowPriorityMessages;

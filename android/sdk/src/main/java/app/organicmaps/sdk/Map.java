@@ -92,6 +92,10 @@ public final class Map
 
   private static int sCurrentDpi = 0;
 
+  // The map whose surface the engine draws on: there is one engine for the phone and the car.
+  @Nullable
+  private static Map sAttachedMap;
+
   public Map(@NonNull DisplayType mapType)
   {
     mDisplayType = mapType;
@@ -179,6 +183,7 @@ public final class Map
     }
 
     Logger.d(TAG, "mSurfaceCreated = " + mSurfaceCreated);
+    detachOtherMap();
     if (nativeIsEngineCreated())
     {
       if (sCurrentDpi != surfaceDpi)
@@ -196,6 +201,7 @@ public final class Map
       }
       mSurfaceCreated = true;
       mSurfaceAttached = true;
+      sAttachedMap = this;
       mRequireResize = true;
       nativeResumeSurfaceRendering();
       return;
@@ -219,6 +225,7 @@ public final class Map
 
     mSurfaceCreated = true;
     mSurfaceAttached = true;
+    sAttachedMap = this;
     nativeResumeSurfaceRendering();
     if (mMapRenderingListener != null)
       mMapRenderingListener.onRenderingCreated();
@@ -257,6 +264,21 @@ public final class Map
     nativeDetachSurface(!activityIsChangingConfigurations);
     mSurfaceCreated = !nativeDestroySurfaceOnDetach();
     mSurfaceAttached = false;
+    sAttachedMap = null;
+  }
+
+  /**
+   * When the map moves between the phone and the car, the surface of the previous display can be destroyed after the
+   * new one is attached. It must be detached before, or else its end stops the rendering on the new display.
+   */
+  private void detachOtherMap()
+  {
+    final Map other = sAttachedMap;
+    if (other == null || other == this)
+      return;
+
+    other.onSurfaceDestroyed(false);
+    other.mSurfaceCreated = false;
   }
 
   public void setMapRenderingListener(MapRenderingListener mapRenderingListener)

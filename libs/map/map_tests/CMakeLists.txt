@@ -8,6 +8,9 @@ set(SRC
   countries_names_tests.cpp
   extrapolator_tests.cpp
   feature_getters_tests.cpp
+  indoor_manager_tests.cpp
+  indoor_real_data_tests.cpp
+  indoor_scan_tests.cpp
   gps_track_collection_test.cpp
   gps_track_storage_test.cpp
   gps_track_test.cpp
@@ -17,6 +20,7 @@ set(SRC
   mwm_url_tests.cpp
   power_manager_tests.cpp
   search_api_tests.cpp
+  speed_cameras_without_route_tests.cpp
   elevation_info_tests.cpp
   track_statistics_tests.cpp
   transit_journeys_tests.cpp

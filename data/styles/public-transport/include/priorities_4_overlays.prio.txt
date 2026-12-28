@@ -1378,6 +1378,8 @@
 # building-garage                                   # caption z17- (also has area z14-)
 # building-guardhouse                               # icon z18- (also has caption(optional) z18-, area z14-)
 # building-has_parts                                # caption z17- (also has area z14-)
+# indoor-area                                       # caption z18- (also has area z17-)
+# indoor-room                                       # caption z18- (also has area z17-)
 # power-plant                                       # icon z17- (also has area z13-)
 # power-plant-coal                                  # icon z17- (also has area z13-)
 # power-plant-gas                                   # icon z17- (also has area z13-)
@@ -1393,6 +1395,7 @@
 # entrance                                          # icon z18- (also has caption(optional) z19-)
 # entrance-entry                                    # icon z17- (also has caption(optional) z19-)
 # entrance-exit                                     # icon z17- (also has caption(optional) z19-)
+# indoor-door                                       # icon z18-
 # === 220
 
 # spherical_buoy-cardinal-east                      # icon z17-
@@ -1479,6 +1482,9 @@
 # leisure-park-private                              # icon z14- (also has caption(optional) z14-, area z10-)
 # leisure-swimming_pool-private                     # icon z17- (also has caption(optional) z17-, area z13-)
 # === 100
+
+# xmas-tree                                         # icon z17- (also has caption(optional) z17-)
+# === 7
 
 # natural-tree                                      # icon z17- (also has caption(optional) z17-)
 # === 6
@@ -2449,9 +2455,6 @@
 # shop                                              # caption(optional) z18- (also has icon z18-)
 # === -9530
 
-# xmas-tree                                         # icon z18-
-# === -9540
-
 # amenity-bbq                                       # caption(optional) z18- (also has icon z18-)
 # amenity-luggage_locker                            # caption(optional) z19- (also has icon z17-)
 # amenity-public_bookcase                           # caption(optional) z18- (also has icon z18-)
@@ -2597,6 +2600,9 @@
 # emergency-life_ring                               # icon z19- (also has caption(optional) z19-)
 # power-substation                                  # icon z17- (also has caption(optional) z18-, area z13-)
 # === -9990
+
+# xmas-tree                                         # caption(optional) z17- (also has icon z17-)
+# === -9993
 
 # natural-tree                                      # caption(optional) z17- (also has icon z17-)
 # === -9994

@@ -115,6 +115,16 @@ NSString * const kUDFileLoggingEnabledKey = @"FileLoggingEnabledKey";
   GetFramework().SetupMeasurementSystem();
 }
 
++ (BOOL)speedCamerasWithoutRouteEnabled
+{
+  return GetFramework().GetRoutingManager().AreSpeedCamerasWithoutRouteEnabled();
+}
+
++ (void)setSpeedCamerasWithoutRouteEnabled:(BOOL)speedCamerasWithoutRouteEnabled
+{
+  GetFramework().GetRoutingManager().EnableSpeedCamerasWithoutRoute(speedCamerasWithoutRouteEnabled);
+}
+
 + (BOOL)zoomButtonsEnabled
 {
   bool enabled = false;

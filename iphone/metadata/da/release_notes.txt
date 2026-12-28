@@ -1,13 +1,16 @@
-• Omskrevet CarPlay-rutevejledning: Løst forskellige problemer, som: forsinkelse af instruktionerne, næste sving som viser forkert retning, næste sving virker kun med TTS slået til
-• Løst crash i CarPlay søgeresultater
-• Håndtering af biler, der begrænser visning af lister i CarPlay under kørsel
-• Løst usynlig indstillinger-ikon i CarPlay på iOS 27
-• Rettet pilens position når man starter navigation på dashboard og flytter over til hovedvisning
-• Forbedret kontrast i mørk tilstand: bedre synlig tekst og veje
-• Tilføjet farlige områder
-• Skel mellem vegetariske valgmuligheder og helt vegetarisk og veganske valgmuligheder og helt vegansk
-• Fjernet “Gå ligeud”-instruktion når man krydser store veje
-• Splittet Tanzania, Vietnam, Malaysia og Kina Guangdong i flere mindre kort
-• Tilføjet “?reviews” søgenøgleord, som finder steder der har anmeldelser
-• Vis filial og information om brugte produkter for interessepunkter tilføjet spillesteder, kantiner og mere
-• OpenStreetMap-data pr. 5. november og yderlige ugentlige opdateringer
+• Indendørskort tilføjet: se butikker og rum i understøttede bygninger
+• Kontrasten i mørk tilstand yderligere forbedret
+• Mørk tilstand tilbydes som standard (følger systemindstillingen)
+• Ny positionspil og vejskiltfarver
+• Tilføjet ziplines, nødbremsebaner og skrotpladser
+• Favoritter mister ikke længere oplysninger om interessepunkter
+• Reduceret forsinkelsen, når man begynder at trække i kortet
+• Søgekategorierne forbedret og tilføjet skøjtebaner til søgningen
+• Gjort navn og etage redigerbare for metroindgange
+• Løst fejl ved import af favoritter med navne på flere sprog
+• Løst nedbrud når en rute kommer tilbage til sig selv
+• Tilføjet esperanto og andre manglende sprog
+• Tilføjet manglende ikon for operatør i editoren
+• Forbedret sikkerheden ved OpenStreetMap-login
+• OpenStreetMap-data pr. 25. december og yderligere ugentlige opdateringer
+• Understøttelse af iOS/iPadOS-versioner under 18 vil ophøre i en fremtidig version

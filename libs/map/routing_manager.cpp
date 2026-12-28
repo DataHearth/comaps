@@ -12,17 +12,17 @@
 #include "routing/absent_regions_finder.hpp"
 #include "routing/checkpoint_predictor.hpp"
 #include "routing/checkpoints.hpp"
-#include "routing/data_source.hpp"
-#include "routing/features_road_graph.hpp"
 #include "routing/following_info.hpp"
 #include "routing/index_router.hpp"
-#include "routing/maxspeeds.hpp"
+#include "routing/mwm_road_data.hpp"
+#include "routing/road_ahead.hpp"
 #include "routing/route.hpp"
 #include "routing/routing_callbacks.hpp"
 #include "routing/routing_settings.hpp"
 #include "routing/ruler_router.hpp"
 #include "routing/segment.hpp"
 #include "routing/speed_camera.hpp"
+#include "routing/speed_camera_tracker.hpp"
 #include "routing/vehicle_mask.hpp"
 
 #include "storage/country_info_getter.hpp"
@@ -33,7 +33,6 @@
 #include "drape_frontend/route_shape.hpp"
 
 #include "routing_common/num_mwm_id.hpp"
-#include "routing_common/car_model.hpp"
 
 #include "indexer/data_source.hpp"
 #include "indexer/feature_algo.hpp"
@@ -62,11 +61,9 @@
 #include "base/stl_helpers.hpp"
 #include "base/string_utils.hpp"
 
-#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <map>
-#include <numbers>
 
 #include "cppjansson/cppjansson.hpp"
 
@@ -76,6 +73,7 @@ using namespace std;
 namespace
 {
 std::string_view constexpr kRouterTypeKey = "router";
+std::string_view constexpr kSpeedCamerasWithoutRouteKey = "SpeedCamerasWithoutRoute";
 
 double constexpr kRouteScaleMultiplier = 1.5;
 
@@ -342,73 +340,28 @@ drape_ptr<df::Subroute> CreateDrapeSubroute(vector<RouteSegment> const & segment
 }
 }  // namespace
 
-struct RoutingManager::RoadSpeedLimitState
+MwmRoadData & RoutingManager::GetRoadData()
 {
-  RoadSpeedLimitState(DataSource & ds, routing::CountryParentNameGetterFn const & parentGetter)
-    : m_dataSource(ds, nullptr /* numMwmIds */)
-    , m_graph(m_dataSource, routing::IRoadGraph::Mode::ObeyOnewayTag,
-              std::make_shared<routing::CarModelFactory>(parentGetter))
-  {}
-
-  routing::Maxspeeds const * GetMaxspeeds(MwmSet::MwmId const & mwmId)
+  if (m_roadData && !m_roadData->IsAlive())
   {
-    if (mwmId != m_mwmId)
-    {
-      m_maxspeeds.reset();
-      m_mwmId = mwmId;
-      try { m_maxspeeds = routing::LoadMaxspeeds(m_dataSource.GetHandle(mwmId)); }
-      catch (RootException const &) {}  // GetHandle throws if the mwm can't be loaded
-    }
-    return m_maxspeeds.get();
+    StopSpeedCamerasWithoutRoute();
+    m_roadData.reset();
   }
 
-  routing::MwmDataSource m_dataSource;   // declared before m_graph: the graph holds a reference
-  routing::FeaturesRoadGraphBase m_graph;
-  MwmSet::MwmId m_mwmId;
-  std::unique_ptr<routing::Maxspeeds> m_maxspeeds;
-};
+  if (!m_roadData)
+    m_roadData =
+        std::make_unique<MwmRoadData>(m_callbacks.m_dataSourceGetter(), m_callbacks.m_countryParentNameGetterFn);
+  return *m_roadData;
+}
 
 double RoutingManager::GetRoadSpeedLimitMps(double lat, double lon, double bearingDeg)
 {
-  double constexpr kMatchRadiusM = 25.0;  // tune on-device
-
-  if (!m_roadSpeedLimit)
-    m_roadSpeedLimit = std::make_unique<RoadSpeedLimitState>(m_callbacks.m_dataSourceGetter(),
-                                                             m_callbacks.m_countryParentNameGetterFn);
-  auto & s = *m_roadSpeedLimit;
-
-  m2::PointD const point = mercator::FromLatLon(lat, lon);
-  double const rad = bearingDeg * std::numbers::pi / 180.0;  // bearing: clockwise from north
-  m2::PointD const direction(std::sin(rad), std::cos(rad));
-
-  std::vector<std::pair<routing::Edge, geometry::PointWithAltitude>> candidates;
-  s.m_graph.FindClosestEdges(mercator::RectByCenterXYAndSizeInMeters(point, kMatchRadiusM), 4, candidates);
-
-  // Same selection as IndexRouter::PointsOnEdgesSnapping::FindClosestCodirectionalEdge (private there).
-  routing::IndexRouter::BestEdgeComparator cmp(point, direction);
-  routing::Edge const * best = nullptr;
-  double bestDist = std::numeric_limits<double>::max();
-  for (auto const & c : candidates)
-  {
-    if (!cmp.IsAlmostCodirectional(c.first))
-      continue;
-    double const d = cmp.GetSquaredDist(c.first);
-    if (d < bestDist)
-    {
-      bestDist = d;
-      best = &c.first;
-    }
-  }
-  if (!best)
+  auto & roadData = GetRoadData();
+  auto const road = FindRoadAlongBearing(roadData.GetGraph(), mercator::FromLatLon(lat, lon), bearingDeg);
+  if (!road)
     return -1;
 
-  FeatureID const & fid = best->GetFeatureId();
-  auto const * maxspeeds = s.GetMaxspeeds(fid.m_mwmId);
-  if (!maxspeeds)
-    return -1;
-
-  auto const ms = maxspeeds->GetMaxspeed(fid.m_index);
-  routing::SpeedInUnits const limit(ms.GetSpeedInUnits(best->IsForward()), ms.GetUnits());
+  routing::SpeedInUnits const limit = roadData.GetMaxspeed(road->first);
 
   // Same mapping as RoutingSession::GetCurrentSpeedLimit.
   if (limit.IsNumeric())
@@ -420,7 +373,54 @@ double RoutingManager::GetRoadSpeedLimitMps(double lat, double lon, double beari
 
 void RoutingManager::ResetRoadSpeedLimitCache()
 {
-  m_roadSpeedLimit.reset();
+  if (!m_speedCameraTracker)
+    m_roadData.reset();
+}
+
+SpeedCameraWarnings RoutingManager::UpdateSpeedCamerasWithoutRoute(location::GpsInfo const & info)
+{
+  auto & manager = GetSpeedCamManager();
+  if (!AreSpeedCamerasWithoutRouteEnabled() || !manager.Enable() || IsRoutingActive())
+  {
+    StopSpeedCamerasWithoutRoute();
+    return {};
+  }
+
+  auto & roadData = GetRoadData();
+  if (!m_speedCameraTracker)
+    m_speedCameraTracker = std::make_unique<SpeedCameraTracker>(roadData.GetGraph(), [&roadData](FeatureID const & id)
+    { return roadData.GetTraits(id); }, [&roadData](Edge const & edge) { return roadData.GetCameras(edge); });
+
+  manager.OnCameraAhead(m_speedCameraTracker->Update(info), info.m_speed);
+
+  SpeedCameraWarnings warnings;
+  manager.GenerateNotifications(warnings.m_voice);
+  warnings.m_beep = manager.ShouldPlayBeepSignal();
+  warnings.m_alert = manager.GetAlert();
+  return warnings;
+}
+
+void RoutingManager::StopSpeedCamerasWithoutRoute()
+{
+  // The manager may already have the cameras of a route.
+  if (!m_speedCameraTracker)
+    return;
+
+  m_speedCameraTracker.reset();
+  m_roadData.reset();
+  GetSpeedCamManager().Reset();
+}
+
+bool RoutingManager::AreSpeedCamerasWithoutRouteEnabled() const
+{
+  bool enabled = true;
+  settings::TryGet(kSpeedCamerasWithoutRouteKey, enabled);
+  return enabled;
+}
+
+void RoutingManager::EnableSpeedCamerasWithoutRoute(bool enable)
+{
+  settings::Set(kSpeedCamerasWithoutRouteKey, enable);
 }
 
 RoutingManager::RoutingManager(Callbacks && callbacks, Delegate & delegate)
@@ -1497,6 +1497,8 @@ void RoutingManager::BuildRoute(uint32_t timeoutSec)
   // Not CloseRouting(): the journeys keep the time that the user chose.
   if (IsRouteOrJourneysActive())
     RemoveSessionRoute();
+
+  StopSpeedCamerasWithoutRoute();
 
   ShowPreviewSegments(routePoints);
 

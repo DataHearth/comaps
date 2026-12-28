@@ -2,6 +2,7 @@ package app.organicmaps.car.renderer;
 
 import androidx.annotation.CallSuper;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.car.app.AppManager;
 import androidx.car.app.CarContext;
 import androidx.car.app.SurfaceCallback;
@@ -11,6 +12,7 @@ import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.display.DisplayManager;
 import app.organicmaps.sdk.location.LocationHelper;
+import app.organicmaps.sdk.routing.SpeedCameraInfo;
 import app.organicmaps.sdk.settings.UnitLocale;
 import app.organicmaps.sdk.util.log.Logger;
 
@@ -149,4 +151,11 @@ public abstract class Renderer implements DefaultLifecycleObserver
   public abstract void setCurrentSpeed(double speedMps);
 
   public abstract void hideCurrentSpeed();
+
+  /**
+   * Updates the banner of the approaching speed camera.
+   *
+   * @param info The speed camera, null hides the banner.
+   */
+  public abstract void setSpeedCamera(@Nullable SpeedCameraInfo info);
 }

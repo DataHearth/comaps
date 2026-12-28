@@ -16,6 +16,8 @@ public class MediaPlayerWrapper
   private int mStreamResId = UNDEFINED_SOUND_STREAM;
   @NonNull
   final private Context mContext;
+  @Nullable
+  private Runnable mPlaybackAfterSpeech;
 
   public MediaPlayerWrapper(@NonNull Context context)
   {
@@ -40,6 +42,9 @@ public class MediaPlayerWrapper
 
   public void release()
   {
+    if (mPlaybackAfterSpeech != null)
+      TtsPlayer.INSTANCE.cancelAfterSpeech(mPlaybackAfterSpeech);
+
     if (mPlayer == null)
       return;
 
@@ -71,6 +76,12 @@ public class MediaPlayerWrapper
     mStreamResId = streamResId;
     AsyncTask<Integer, Void, InitializationResult> task = makeInitTask(this);
     task.execute(streamResId);
+  }
+
+  public void playbackAfterSpeech(@RawRes int streamResId)
+  {
+    mPlaybackAfterSpeech = () -> playback(streamResId);
+    TtsPlayer.INSTANCE.runAfterSpeech(mPlaybackAfterSpeech);
   }
 
   public void stop()

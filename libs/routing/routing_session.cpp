@@ -423,6 +423,9 @@ void RoutingSession::GetRouteFollowingInfo(FollowingInfo & info) const
 
   info.m_speedLimitMps = GetCurrentSpeedLimit();
 
+  // The distance to a camera is updated only on the route.
+  info.m_speedCamera = IsOnRoute() ? m_speedCameraManager.GetAlert() : std::nullopt;
+
   // The turn after the next one.
   if (m_routingSettings.m_showTurnAfterNext)
     info.m_nextTurn = m_turnNotificationsMgr.GetSecondTurnNotification();
@@ -610,7 +613,11 @@ void RoutingSession::GenerateNotifications(std::vector<std::string> & notificati
     m_turnNotificationsMgr.GenerateTurnNotifications(turns, notifications, nextStreetInfo);
   }
 
-  m_speedCameraManager.GenerateNotifications(notifications);
+  // Warnings about cameras go first: after another message, the distance in them would be wrong. Messages about turns
+  // start early enough to wait.
+  std::vector<std::string> cameraNotifications;
+  m_speedCameraManager.GenerateNotifications(cameraNotifications);
+  notifications.insert(notifications.begin(), cameraNotifications.begin(), cameraNotifications.end());
 }
 
 void RoutingSession::SetAutoReroute(bool autoReroute)

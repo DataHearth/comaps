@@ -44,8 +44,16 @@ struct MapOverlayView: View {
     @State private var bottomControlsHeight: CGFloat = 0
     
     
+    /// The height taken by the speed camera banner above the map controls
+    @State private var speedCameraBannerHeight: CGFloat = 0
+    
+    
     /// If the zoom buttons are being displayed
     @State private var hasZoomButtons: Bool = false
+
+
+    /// If the floor picker is being displayed
+    @State private var hasFloorPicker: Bool = false
     
     
     /// If it is horizontally too tight to show the extended layers button
@@ -103,6 +111,10 @@ struct MapOverlayView: View {
     
     /// The publisher for receiving the updates on the keyboard being hidden
     private let keyboardWillHideNotificationPublisher = NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)
+    
+    
+    /// The publisher for receiving the updates on the speed camera banner
+    private let speedCameraBannerHeightNotificationPublisher = NotificationCenter.default.publisher(for: MapControls.speedCameraBannerHeightNotificationName)
     
     
     /// The actual view
@@ -220,12 +232,22 @@ struct MapOverlayView: View {
                         .padding(.bottom, isHorizontallyTooTight && isVerticallyTooTight ? (bottomControlsHeight + 24) : 0)
                 }
             }
+            .overlay(alignment: .bottomLeading) {
+                if hasBottomControls {
+                    MapFloorPicker(controlHeight: controlHeight, isShown: $hasFloorPicker)
+                        .frame(width: controlHeight)
+                        .padding(.top, topControlsHeight + 24)
+                        .padding(.bottom, bottomControlsHeight + 24)
+                }
+            }
             .padding(.top, geometry.safeAreaInsets.top == 0 ? (16 + windowControlsHeight) : windowControlsHeight)
+            .padding(.top, speedCameraBannerHeight)
             .padding(.bottom, geometry.safeAreaInsets.bottom == 0 ? 16 : (isKeyboardPresented ? 16 : 0))
             .padding(.leading, geometry.safeAreaInsets.leading == 0 ? (16 + searchAdjustment) : searchAdjustment)
             .padding(.trailing, geometry.safeAreaInsets.trailing == 0 ? 16 : 0)
             .animation(.spring, value: isSearchPresented)
             .animation(.spring, value: searchAdjustment)
+            .animation(.spring, value: speedCameraBannerHeight)
             .animation(.spring.speed(7), value: isHorizontallyTooTight)
             .animation(.spring.speed(7), value: isVerticallyTooTight)
             .onAppear {
@@ -237,6 +259,9 @@ struct MapOverlayView: View {
             .onChange(of: bottomControlsHeight) { _ in
                 updatePadding(with: geometry)
             }
+            .onChange(of: hasFloorPicker) { _ in
+                updatePadding(with: geometry)
+            }
             .onReceive(userDefaultsDidChangeNotificationPublisher) { _ in
                 updateControlVisbility(with: geometry)
             }
@@ -245,6 +270,9 @@ struct MapOverlayView: View {
             }
             .onReceive(keyboardWillHideNotificationPublisher) { _ in
                 isKeyboardPresented = false
+            }
+            .onReceive(speedCameraBannerHeightNotificationPublisher) { notification in
+                speedCameraBannerHeight = (notification.object as? NSNumber)?.doubleValue ?? 0
             }
             .background {
                 if #available(iOS 16.0, *) {
@@ -328,6 +356,8 @@ struct MapOverlayView: View {
         let leading = (geometry.safeAreaInsets.leading == 0 ? (16 + searchAdjustment) : (geometry.safeAreaInsets.leading + searchAdjustment))
         let trailing = (geometry.safeAreaInsets.trailing == 0 ? 16 : geometry.safeAreaInsets.trailing)
         
-        MWMMapWidgetsHelper.updatePadding(forTop: top, bottom: bottom, leading: leading, trailing: trailing)
+        let widgetLeading = leading + (hasFloorPicker && hasBottomControls ? controlHeight + 8 : 0)
+        
+        MWMMapWidgetsHelper.updatePadding(forTop: top, bottom: bottom, leading: widgetLeading, trailing: trailing)
     }
 }

@@ -12,6 +12,7 @@
 #include "base/assert.hpp"
 #include "base/string_utils.hpp"
 
+#include <limits>
 #include <string>
 
 #include <boost/regex.hpp>
@@ -317,9 +318,29 @@ std::string GetTtsText::GetOffRouteNotification(uint32_t distanceUnits, measurem
   return ttsOut;
 }
 
-std::string GetTtsText::GetSpeedCameraNotification() const
+std::string GetTtsText::GetSpeedCameraNotification(uint32_t distanceUnits, measurement_utils::Units units) const
 {
-  return GetTextById("unknown_camera");
+  // Some distances are not translated in all languages, so take the nearest translated one.
+  std::string distStr;
+  uint32_t minDiff = std::numeric_limits<uint32_t>::max();
+  for (auto const & [dist, textId] : GetSpeedCameraSoundedDist(units))
+  {
+    uint32_t const diff = dist > distanceUnits ? dist - distanceUnits : distanceUnits - dist;
+    if (diff >= minDiff)
+      continue;
+
+    if (std::string text = GetTextByIdTrimmed(textId); !text.empty())
+    {
+      distStr = std::move(text);
+      minDiff = diff;
+    }
+  }
+
+  std::string const cameraStr = GetTextByIdTrimmed("speed_camera");
+  if (!cameraStr.empty())
+    return distStr + ", " + cameraStr;
+
+  return distStr + " " + GetTextByIdTrimmed("unknown_camera");
 }
 
 std::string GetTtsText::GetLocale() const

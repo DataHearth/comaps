@@ -298,8 +298,8 @@ public class NavigationService extends Service implements LocationListener
     if (routingInfo == null)
       return;
 
-    if (routingInfo.shouldPlayWarningSignal())
-      mPlayer.playback(R.raw.speed_cams_beep);
+    if (Framework.nativeShouldPlaySpeedCamBeep())
+      mPlayer.playbackAfterSpeech(R.raw.speed_cams_beep);
 
     RoutingController.get().updateCachedRoutingInfo(routingInfo);
     getContentResolver().notifyChange(NavigationContract.LIVE_NAVIGATION_DATA_URI, null);

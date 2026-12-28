@@ -13,6 +13,7 @@ import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.text.TextUtils;
 import android.util.Pair;
+import androidx.annotation.MainThread;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
@@ -51,6 +52,8 @@ public enum TtsPlayer
   private static final Locale DEFAULT_LOCALE = Locale.US;
   private static final float SPEECH_RATE = 1.0f;
   private static final int TTS_SPEAK_DELAY_MILLIS = 50;
+  // For TTS engines that never report the start or the end of the speech.
+  private static final int MAX_SPEECH_WAIT_MILLIS = 5000;
 
   @Nullable
   private static List<Pair<String, String>> sSupportedLanguages = null;
@@ -75,6 +78,12 @@ public enum TtsPlayer
   private final Bundle mParams = new Bundle();
 
   private final Handler delayHandler = new Handler(Looper.getMainLooper());
+
+  private int mLastUtteranceId;
+  private boolean mIsSpeaking;
+  @Nullable
+  private Runnable mAfterSpeech;
+  private final Runnable mOnSpeechEnd = this::onSpeechEnd;
 
   @SuppressWarnings("NotNullFieldNotInitialized")
   @NonNull
@@ -223,25 +232,26 @@ public enum TtsPlayer
         public void onStart(String utteranceId)
         {
           AudioManagerCompat.requestAudioFocus(mAudioManager, mAudioFocusRequest);
+          UiThread.run(() -> restartSpeechWait());
         }
 
         @Override
         public void onDone(String utteranceId)
         {
-          AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
+          onUtteranceEnd(utteranceId);
         }
 
         @Override
         @SuppressWarnings("deprecated") // abstract method must be implemented
         public void onError(String utteranceId)
         {
-          AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
+          onUtteranceEnd(utteranceId);
         }
 
         @Override
         public void onError(String utteranceId, int errorCode)
         {
-          AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
+          onUtteranceEnd(utteranceId);
         }
       });
       mAudioManager = ContextCompat.getSystemService(context, AudioManager.class);
@@ -302,12 +312,64 @@ public enum TtsPlayer
         final boolean isMusicActive = mAudioManager.isMusicActive();
         AudioManagerCompat.requestAudioFocus(mAudioManager, mAudioFocusRequest);
         final long delay = isMusicActive ? TTS_SPEAK_DELAY_MILLIS : 0;
-        delayHandler.postDelayed(() -> mTts.speak(textToSpeak, TextToSpeech.QUEUE_ADD, mParams, textToSpeak), delay);
+        final String utteranceId = String.valueOf(++mLastUtteranceId);
+        mIsSpeaking = true;
+        delayHandler.postDelayed(() -> {
+          if (mTts.speak(textToSpeak, TextToSpeech.QUEUE_ADD, mParams, utteranceId) == TextToSpeech.ERROR)
+            onUtteranceEnd(utteranceId);
+        }, delay);
       }
       catch (IllegalArgumentException e)
       {
         lockDown();
       }
+  }
+
+  private void onUtteranceEnd(@NonNull String utteranceId)
+  {
+    AudioManagerCompat.abandonAudioFocusRequest(mAudioManager, mAudioFocusRequest);
+    UiThread.run(() -> {
+      if (utteranceId.equals(String.valueOf(mLastUtteranceId)))
+        onSpeechEnd();
+      else
+        restartSpeechWait();
+    });
+  }
+
+  private void restartSpeechWait()
+  {
+    delayHandler.removeCallbacks(mOnSpeechEnd);
+    if (mAfterSpeech != null)
+      delayHandler.postDelayed(mOnSpeechEnd, MAX_SPEECH_WAIT_MILLIS);
+  }
+
+  private void onSpeechEnd()
+  {
+    mIsSpeaking = false;
+    delayHandler.removeCallbacks(mOnSpeechEnd);
+    final Runnable action = mAfterSpeech;
+    mAfterSpeech = null;
+    if (action != null)
+      action.run();
+  }
+
+  /**
+   * Runs {@code action} when the voice has nothing more to say, or now if it is silent. Only the last action is kept.
+   */
+  @MainThread
+  public void runAfterSpeech(@NonNull Runnable action)
+  {
+    mAfterSpeech = action;
+    if (mIsSpeaking)
+      restartSpeechWait();
+    else
+      onSpeechEnd();
+  }
+
+  public void cancelAfterSpeech(@NonNull Runnable action)
+  {
+    if (mAfterSpeech == action)
+      mAfterSpeech = null;
   }
 
   public void playTurnNotifications(@NonNull String[] turnNotifications)
@@ -319,6 +381,8 @@ public enum TtsPlayer
 
   public void stop()
   {
+    mAfterSpeech = null;
+    onSpeechEnd();
     if (isReady())
       try
       {

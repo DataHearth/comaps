@@ -68,6 +68,8 @@ BOOL defaultOrientation(CGSize const &size) {
 @property(weak, nonatomic) IBOutlet NSLayoutConstraint *turnsWidth;
 @property(nonatomic) NavigationLanesView *lanesView;
 @property(nonatomic) NSLayoutConstraint *lanesViewTrailingOffsetConstraint;
+@property(nonatomic) SpeedCameraBannerView *speedCameraView;
+@property(nonatomic) NSLayoutConstraint *speedCameraBelowLanesConstraint;
 
 @property(weak, nonatomic) IBOutlet UIView *searchButtonsView;
 @property(weak, nonatomic) IBOutlet MWMButton *searchMainButton;
@@ -300,6 +302,7 @@ BOOL defaultOrientation(CGSize const &size) {
     [self setTurnsViewVisible:NO];
     [self.lanesView setLanes:@[]];
   }
+  [self updateSpeedCamera:info.speedCamera];
   [self setNeedsLayout];
 }
 
@@ -448,6 +451,7 @@ BOOL defaultOrientation(CGSize const &size) {
       self.isVisible = YES;
       [self setStreetNameVisible:NO];
       [self setTurnsViewVisible:NO];
+      [self updateSpeedCamera:nil];
       [MWMLocationManager addObserver:self];
       break;
   }
@@ -481,6 +485,40 @@ BOOL defaultOrientation(CGSize const &size) {
   ]];
   self.lanesView = lanesView;
   self.lanesViewTrailingOffsetConstraint = trailingOffset;
+}
+
+- (void)updateSpeedCamera:(MWMSpeedCameraInfo *)speedCamera {
+  if (speedCamera)
+    [self setupSpeedCameraViewIfNeeded];
+  [self.speedCameraView update:speedCamera];
+  self.speedCameraBelowLanesConstraint.active = self.lanesView != nil && !self.lanesView.hidden;
+}
+
+- (void)setupSpeedCameraViewIfNeeded {
+  if (self.speedCameraView)
+    return;
+  // Lanes may show up later, and the banner is placed relative to them.
+  [self setupLanesViewIfNeeded];
+  SpeedCameraBannerView *speedCameraView = [[SpeedCameraBannerView alloc] initWithFrame:CGRectZero];
+  speedCameraView.translatesAutoresizingMaskIntoConstraints = NO;
+  [self addSubview:speedCameraView];
+  // This view covers half of the screen only, so the banner extends to the edge of the superview.
+  NSLayoutConstraint *trailing =
+    [speedCameraView.trailingAnchor constraintEqualToAnchor:self.superview.safeAreaLayoutGuide.trailingAnchor
+                                                   constant:-12];
+  trailing.priority = UILayoutPriorityDefaultHigh;
+  NSLayoutConstraint *belowStreetName =
+    [speedCameraView.topAnchor constraintEqualToAnchor:self.streetNameView.bottomAnchor constant:8];
+  belowStreetName.priority = UILayoutPriorityDefaultHigh;
+  [NSLayoutConstraint activateConstraints:@[
+    [speedCameraView.leadingAnchor constraintEqualToAnchor:self.turnsView.trailingAnchor constant:12],
+    [speedCameraView.widthAnchor constraintLessThanOrEqualToConstant:SpeedCameraBannerView.maximumWidth],
+    belowStreetName,
+    trailing,
+  ]];
+  self.speedCameraView = speedCameraView;
+  self.speedCameraBelowLanesConstraint =
+    [speedCameraView.topAnchor constraintEqualToAnchor:self.lanesView.bottomAnchor constant:8];
 }
 
 - (void)setIsVisible:(BOOL)isVisible {

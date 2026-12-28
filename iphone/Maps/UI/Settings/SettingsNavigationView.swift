@@ -32,6 +32,10 @@ struct SettingsNavigationView: View {
     @State var selectedAnnouncingSpeedTrapsWhileVoiceRouting: Settings.AnnouncingSpeedTrapsWhileVoiceRouting = .never
     
     
+    /// If there should be alerts about speed cameras when there is no route
+    @State var shouldAlertAboutSpeedCamerasWithoutRoute: Bool = true
+    
+    
     /// If toll roads should be avoided during routing
     @State var shouldAvoidTollRoadsWhileRouting: Bool = false
     
@@ -117,14 +121,6 @@ struct SettingsNavigationView: View {
                         }
                     }
                     .tint(.accent)
-                    
-                    Picker(selection: $selectedAnnouncingSpeedTrapsWhileVoiceRouting) {
-                        ForEach(Settings.AnnouncingSpeedTrapsWhileVoiceRouting.allCases) { announcingSpeedTrapsWhileVoiceRouting in
-                            Text(announcingSpeedTrapsWhileVoiceRouting.description)
-                        }
-                    } label: {
-                        Text("speedcams_alert_title")
-                    }
                 }
             } header: {
                 HStack(spacing: 4) {
@@ -151,6 +147,23 @@ struct SettingsNavigationView: View {
                 }
             }
             .id(forceRefreshDate)
+            
+            Section {
+                Picker(selection: $selectedAnnouncingSpeedTrapsWhileVoiceRouting) {
+                    ForEach(Settings.AnnouncingSpeedTrapsWhileVoiceRouting.allCases) { announcingSpeedTrapsWhileVoiceRouting in
+                        Text(announcingSpeedTrapsWhileVoiceRouting.description)
+                    }
+                } label: {
+                    Text("speedcams_alert_title")
+                }
+                
+                Toggle(isOn: $shouldAlertAboutSpeedCamerasWithoutRoute) {
+                    // Most languages do not have this key, and iOS would show the key itself instead of the English text.
+                    Text(NSLocalizedString("speedcams_without_route", value: "Alerts without a route", comment: ""))
+                }
+                .tint(.accent)
+                .disabled(selectedAnnouncingSpeedTrapsWhileVoiceRouting == .never)
+            }
             
             Section {
                 Toggle(isOn: $shouldAvoidTollRoadsWhileRouting) {
@@ -233,6 +246,7 @@ struct SettingsNavigationView: View {
             selectedLanguageForVoiceRouting = Settings.languageForVoiceRouting
             shouldAnnounceStreetnamesWhileVoiceRouting = Settings.shouldAnnounceStreetnamesWhileVoiceRouting
             selectedAnnouncingSpeedTrapsWhileVoiceRouting = Settings.announcingSpeedTrapsWhileVoiceRouting
+            shouldAlertAboutSpeedCamerasWithoutRoute = Settings.shouldAlertAboutSpeedCamerasWithoutRoute
             shouldAvoidTollRoadsWhileRouting = Settings.shouldAvoidTollRoadsWhileRouting
             shouldAvoidUnpavedRoadsWhileRouting = Settings.shouldAvoidUnpavedRoadsWhileRouting
             shouldAvoidPavedRoadsWhileRouting = Settings.shouldAvoidPavedRoadsWhileRouting
@@ -262,6 +276,9 @@ struct SettingsNavigationView: View {
         }
         .onChange(of: selectedAnnouncingSpeedTrapsWhileVoiceRouting) { changedSelectedAnnouncingSpeedTrapsWhileVoiceRouting in
             Settings.announcingSpeedTrapsWhileVoiceRouting = changedSelectedAnnouncingSpeedTrapsWhileVoiceRouting
+        }
+        .onChange(of: shouldAlertAboutSpeedCamerasWithoutRoute) { changedShouldAlertAboutSpeedCamerasWithoutRoute in
+            Settings.shouldAlertAboutSpeedCamerasWithoutRoute = changedShouldAlertAboutSpeedCamerasWithoutRoute
         }
         .onChange(of: shouldAvoidTollRoadsWhileRouting) { changedShouldAvoidTollRoadsWhileRouting in
             Settings.shouldAvoidTollRoadsWhileRouting = changedShouldAvoidTollRoadsWhileRouting

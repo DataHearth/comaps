@@ -53,6 +53,9 @@ NS_SWIFT_NAME(SettingsBridge)
 + (BOOL)isTrackWarningAlertShown;
 + (void)setTrackWarningAlertShown:(BOOL)shown;
 
++ (BOOL)speedCamerasWithoutRouteEnabled;
++ (void)setSpeedCamerasWithoutRouteEnabled:(BOOL)speedCamerasWithoutRouteEnabled;
+
 + (NSString *)donateUrl;
 
 + (BOOL)iCLoudSynchronizationEnabled;

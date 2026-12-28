@@ -5,6 +5,7 @@ import static app.organicmaps.sdk.util.Utils.dimen;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.location.Location;
 import android.text.TextUtils;
 import android.view.View;
@@ -34,6 +35,7 @@ import app.organicmaps.util.Utils;
 import app.organicmaps.util.WindowInsetUtils;
 import app.organicmaps.widget.CurrentSpeedView;
 import app.organicmaps.widget.LanesView;
+import app.organicmaps.widget.SpeedCameraBanner;
 import app.organicmaps.widget.SpeedLimitView;
 import app.organicmaps.widget.menu.NavMenu;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -55,6 +57,8 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
 
   @NonNull
   private final LanesView mLanesView;
+  @NonNull
+  private final SpeedCameraBanner mSpeedCameraBanner;
   @NonNull
   private final SpeedLimitView mSpeedLimit;
   @NonNull
@@ -106,6 +110,7 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
     mNextStreet = mStreetFrame.findViewById(R.id.street);
 
     mLanesView = topFrame.findViewById(R.id.lanes);
+    mSpeedCameraBanner = topFrame.findViewById(R.id.speed_camera_banner);
 
     mSpeedLimit = topFrame.findViewById(R.id.nav_speed_limit);
     mCurrentSpeed = topFrame.findViewById(R.id.nav_current_speed);
@@ -119,12 +124,18 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
     // Show a blank view below the navbar to hide the menu content
     final View navigationBarBackground = mFrame.findViewById(R.id.nav_bottom_sheet_nav_bar);
     final View nextTurnContainer = mFrame.findViewById(R.id.nav_next_turn_container);
+    final ViewGroup.MarginLayoutParams bannerParams =
+        (ViewGroup.MarginLayoutParams) mSpeedCameraBanner.getLayoutParams();
+    final int bannerMarginEnd = bannerParams.getMarginEnd();
     ViewCompat.setOnApplyWindowInsetsListener(mStreetFrame, (v, windowInsets) -> {
       UiUtils.setViewInsetsPaddingNoTopNoBottom(v, windowInsets);
 
       final Insets safeDrawingInsets = windowInsets.getInsets(WindowInsetUtils.TYPE_SAFE_DRAWING);
       nextTurnContainer.setPadding(safeDrawingInsets.left, nextTurnContainer.getPaddingTop(),
                                    nextTurnContainer.getPaddingEnd(), nextTurnContainer.getPaddingBottom());
+      bannerParams.setMarginEnd(bannerMarginEnd
+                                + (Utils.isRtlLayoutDirection() ? safeDrawingInsets.left : safeDrawingInsets.right));
+      mSpeedCameraBanner.setLayoutParams(bannerParams);
       navigationBarBackground.getLayoutParams().height = safeDrawingInsets.bottom;
       // The gesture navigation bar stays at the bottom in landscape
       // We need to add a background only above the nav menu
@@ -148,6 +159,7 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
       info.nextCarDirection.setNextTurnDrawable(mNextNextTurnImage);
 
     mLanesView.setLanes(info.lanes);
+    mSpeedCameraBanner.update(info.speedCamera);
 
     updateSpeedWidgets(info);
   }
@@ -157,6 +169,7 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
     mNextTurnDistance.setText(Utils.formatDistance(mFrame.getContext(), info.distToTurn));
 
     info.pedestrianTurnDirection.setTurnDrawable(mNextTurnImage);
+    mSpeedCameraBanner.update(null);
     updateSpeedWidgets(info);
   }
 
@@ -193,12 +206,22 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
       mNextStreet.setText(instruction);
     int margin = dimen(mFrame.getContext(), R.dimen.nav_frame_padding);
     final boolean hasLanes = UiUtils.isVisible(mLanesView);
-    if (hasStreet || hasLanes)
+    // In landscape, the banner doesn't reach the top map button.
+    final boolean hasSpeedCamera =
+        UiUtils.isVisible(mSpeedCameraBanner)
+        && mFrame.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
+    if (hasStreet || hasLanes || hasSpeedCamera)
       margin += mStreetFrame.getHeight();
     if (hasLanes)
     {
       final ViewGroup.MarginLayoutParams lanesParams = (ViewGroup.MarginLayoutParams) mLanesView.getLayoutParams();
       margin += lanesParams.topMargin + lanesParams.height;
+    }
+    if (hasSpeedCamera)
+    {
+      final ViewGroup.MarginLayoutParams bannerParams =
+          (ViewGroup.MarginLayoutParams) mSpeedCameraBanner.getLayoutParams();
+      margin += bannerParams.topMargin + bannerParams.height;
     }
     mMapButtonsViewModel.setTopButtonsMarginTop(margin);
   }
@@ -207,6 +230,8 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
   {
     if (show && !UiUtils.isVisible(mFrame))
       collapseNavMenu();
+    if (!show)
+      mSpeedCameraBanner.update(null);
     UiUtils.showIf(show, mFrame);
   }
 

@@ -35,18 +35,22 @@ env:
   APP_ID: io.github.datahearth.comaps
   EDGE_TAG: edge
 
-permissions:
-  contents: write
-
-# A newer commit supersedes a build that has not published yet.
-concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: true
+permissions: {}
 
 jobs:
-  android-edge:
-    name: Android Edge
+  # Runs Gradle, its plugins and an action of a third party, so it gets neither the signing key nor write access.
+  build:
+    name: Build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    # A newer commit supersedes a build that has not finished yet.
+    concurrency:
+      group: ${{ github.workflow }}-build-${{ github.ref }}
+      cancel-in-progress: true
+    outputs:
+      version: ${{ steps.describe.outputs.version }}
+      subject: ${{ steps.describe.outputs.subject }}
     steps:
       - name: Install build tools and dependencies
         shell: bash
@@ -69,7 +73,7 @@ jobs:
           pip install "protobuf<3.21" --break-system-packages
 
       - name: Checkout sources
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           # The depth also applies to every submodule, so the history comes in the next step.
           fetch-depth: 1
@@ -79,30 +83,8 @@ jobs:
         shell: bash
         run: git fetch --depth=200 origin "$GITHUB_SHA" # enough to get all commits for the current day
 
-      - name: Restore signing key
-        shell: bash
-        working-directory: android/app
-        env:
-          EDGE_KEYSTORE: ${{ secrets.EDGE_KEYSTORE }}
-          EDGE_KEYSTORE_PASSWORD: ${{ secrets.EDGE_KEYSTORE_PASSWORD }}
-          EDGE_KEY_ALIAS: ${{ secrets.EDGE_KEY_ALIAS }}
-          EDGE_KEY_PASSWORD: ${{ secrets.EDGE_KEY_PASSWORD }}
-        run: |
-          # Without secure.properties.release Gradle silently signs with the public debug key.
-          for name in EDGE_KEYSTORE EDGE_KEYSTORE_PASSWORD EDGE_KEY_ALIAS EDGE_KEY_PASSWORD; do
-            test -n "${!name}" || { echo "::error::Secret $name is not set"; exit 1; }
-          done
-          echo "$EDGE_KEYSTORE" | base64 -d > comaps-release.keystore
-          # The build applies this file as a Groovy script; reading the environment keeps the values unquoted.
-          cat > secure.properties.release <<'EOF'
-          ext.secretReleaseStoreFile = 'comaps-release.keystore'
-          ext.secretReleaseStorePassword = System.getenv('EDGE_KEYSTORE_PASSWORD')
-          ext.secretReleaseKeyAlias = System.getenv('EDGE_KEY_ALIAS')
-          ext.secretReleaseKeyPassword = System.getenv('EDGE_KEY_PASSWORD')
-          EOF
-
       - name: Configure ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+        uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: ${{ github.workflow }}
 
@@ -112,30 +94,85 @@ jobs:
         env:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: ./gradlew -Parm64 -PappId="$APP_ID" assembleWebRelease
+
+      - name: Describe the build
+        id: describe
+        shell: bash
+        run: |
+          echo "version=$(tools/unix/version.sh android_name)" >> "$GITHUB_OUTPUT"
+          echo "subject=$(git log -1 --pretty=%s)" >> "$GITHUB_OUTPUT"
+
+      - name: Hand over the APK, signed with the public debug key
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/web/release/CoMaps-*.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  # Uses no action of a third party: it holds the signing key.
+  publish:
+    name: Sign and publish
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # Never cancelled: it could stop between the removal of the previous release and the publication of the new one.
+    concurrency:
+      group: ${{ github.workflow }}-publish
+      cancel-in-progress: false
+    steps:
+      - name: Get the APK
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: apk
+
+      - name: Sign the APK
+        shell: bash
+        env:
+          EDGE_KEYSTORE: ${{ secrets.EDGE_KEYSTORE }}
           EDGE_KEYSTORE_PASSWORD: ${{ secrets.EDGE_KEYSTORE_PASSWORD }}
           EDGE_KEY_ALIAS: ${{ secrets.EDGE_KEY_ALIAS }}
           EDGE_KEY_PASSWORD: ${{ secrets.EDGE_KEY_PASSWORD }}
-        run: ./gradlew -Parm64 -PappId="$APP_ID" assembleWebRelease
+        run: |
+          for name in EDGE_KEYSTORE EDGE_KEYSTORE_PASSWORD EDGE_KEY_ALIAS EDGE_KEY_PASSWORD; do
+            test -n "${!name}" || { echo "::error::Secret $name is not set"; exit 1; }
+          done
+          apk=$(ls CoMaps-*.apk)
+          tools=$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "$EDGE_KEYSTORE" | base64 -d > "$RUNNER_TEMP/edge.keystore"
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/edge.keystore" --ks-key-alias "$EDGE_KEY_ALIAS" \
+            --ks-pass env:EDGE_KEYSTORE_PASSWORD --key-pass env:EDGE_KEY_PASSWORD \
+            --alignment-preserved true --v4-signing-enabled false "$apk"
+          "$tools/apksigner" verify --print-certs "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          sha256sum "$apk" > "$apk.sha256sum"
 
       - name: Publish the edge release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          SUBJECT: ${{ needs.build.outputs.subject }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          cd android/app/build/outputs/apk/web/release
           apk=$(ls CoMaps-*.apk)
-          sha256sum "$apk" > "$apk.sha256sum"
           {
-            echo "Built from ${GITHUB_SHA} ($(git log -1 --pretty=%s))."
+            echo "Built from ${GITHUB_SHA} ($SUBJECT)."
             echo
-            echo "Package \`$APP_ID\`, version $("$GITHUB_WORKSPACE"/tools/unix/version.sh android_name), arm64 only."
+            echo "Package \`$APP_ID\`, version $VERSION, arm64 only."
             echo
             echo '```'
             cat "$apk.sha256sum"
             echo '```'
           } > "$RUNNER_TEMP/notes.md"
-          # Recreating the release drops the previous APK, whose name carries its version code.
-          gh release delete "$EDGE_TAG" --cleanup-tag --yes || true
-          gh release create "$EDGE_TAG" --target "$GITHUB_SHA" --prerelease --title "CoMaps edge" \
+          # The previous release stays until the new one, a draft, holds all its files. It is replaced rather than
+          # updated, to drop the previous APK, whose name carries its version code, and to get a new publication date.
+          draft="$EDGE_TAG-next"
+          gh release delete "$draft" --yes || true # Left by a run that failed.
+          gh release create "$draft" --draft --target "$GITHUB_SHA" --prerelease --title "CoMaps edge" \
             --notes-file "$RUNNER_TEMP/notes.md" "$apk" "$apk.sha256sum"
+          gh release delete "$EDGE_TAG" --cleanup-tag --yes || true
+          gh release edit "$draft" --tag "$EDGE_TAG" --target "$GITHUB_SHA" --draft=false

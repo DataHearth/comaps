@@ -20,6 +20,12 @@ import Combine
     /// Key for storing the map appearance in the user defaults
     static private let userDefaultsKeyMapAppearance = "MapAppearance"
     
+    /// Key for storing if we have alerted the user to the reworked dark mode style in December 2026 release
+    static private let userDefaultsKeyHasOfferedAutoAppearance = "HasOfferedAutoAppearance"
+    
+    /// Key for storing if we have alerted iOS 15-17 users about raising the minimum to iOS 18
+    static private let userDefaultsKeyHasShownMinimumVersionNoticeiOS18 = "HasShownMinimumVersionNoticeiOS18"
+    
     
     /// The notification name for changing the power saving adjustments
     @objc static let changePowerSavingAdjustmentsNotificationName: Notification.Name = Notification.Name(rawValue: "ChangePowerSavingAdjustments")
@@ -204,7 +210,7 @@ import Combine
                 return mapAppearance
             }
             
-            return .light
+            return .auto
         }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: userDefaultsKeyMapAppearance)
@@ -386,6 +392,17 @@ import Combine
     }
     
     
+    /// If there should be alerts about speed cameras when there is no route
+    @objc static var shouldAlertAboutSpeedCamerasWithoutRoute: Bool {
+        get {
+            return SettingsBridge.speedCamerasWithoutRouteEnabled()
+        }
+        set {
+            SettingsBridge.setSpeedCamerasWithoutRouteEnabled(newValue)
+        }
+    }
+    
+    
     /// If toll roads should be avoided during routing
     @objc static var shouldAvoidTollRoadsWhileRouting: Bool {
         get {
@@ -503,6 +520,29 @@ import Combine
                     completionHandler?(false)
             }
         }
+    }
+    
+    /// If the user should be offered the recommended auto appearance setting, in conjunction with the December 2026 release
+    @objc static func shouldOfferAutoAppearance() -> Bool {
+        guard !UserDefaults.standard.bool(forKey: userDefaultsKeyHasOfferedAutoAppearance) else { return false }
+        
+        UserDefaults.standard.set(true, forKey: userDefaultsKeyHasOfferedAutoAppearance)
+        return !FirstSession.isFirstSession() && (mapAppearance == .light || appearance == .light)
+    }
+    
+    
+    static func switchAppearancesToAuto() {
+        appearance = .auto
+        mapAppearance = .auto
+    }
+    
+    
+    @objc static func shouldShowMinimumVersionNotice() -> Bool {
+        if #available(iOS 18, *) { return false }
+        guard !FirstSession.isFirstSession(), !UserDefaults.standard.bool(forKey: userDefaultsKeyHasShownMinimumVersionNoticeiOS18) else { return false }
+        
+        UserDefaults.standard.set(true, forKey: userDefaultsKeyHasShownMinimumVersionNoticeiOS18)
+        return true
     }
     
     

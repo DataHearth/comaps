@@ -101,6 +101,8 @@ set(SRC
   maxspeeds_serialization.hpp
   mwm_hierarchy_handler.cpp
   mwm_hierarchy_handler.hpp
+  mwm_road_data.cpp
+  mwm_road_data.hpp
   nearest_edge_finder.cpp
   nearest_edge_finder.hpp
   opening_hours_serdes.cpp
@@ -121,6 +123,8 @@ set(SRC
   road_access.hpp
   road_access_serialization.cpp
   road_access_serialization.hpp
+  road_ahead.cpp
+  road_ahead.hpp
   road_penalty.cpp
   road_penalty.hpp
   road_penalty_serialization.hpp
@@ -160,12 +164,18 @@ set(SRC
   single_vehicle_world_graph.hpp
   speed_camera.cpp
   speed_camera.hpp
+  speed_camera_announcer.cpp
+  speed_camera_announcer.hpp
   speed_camera_manager.cpp
   speed_camera_manager.hpp
+  speed_camera_matcher.cpp
+  speed_camera_matcher.hpp
   speed_camera_prohibition.cpp
   speed_camera_prohibition.hpp
   speed_camera_ser_des.cpp
   speed_camera_ser_des.hpp
+  speed_camera_tracker.cpp
+  speed_camera_tracker.hpp
   traffic_stash.cpp
   traffic_stash.hpp
   transit_graph.cpp

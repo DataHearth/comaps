@@ -3,11 +3,13 @@ package app.organicmaps.car.renderer;
 import static app.organicmaps.sdk.display.DisplayType.Car;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.car.app.CarContext;
 import androidx.lifecycle.LifecycleOwner;
 import app.organicmaps.sdk.Map;
 import app.organicmaps.sdk.display.DisplayManager;
 import app.organicmaps.sdk.location.LocationHelper;
+import app.organicmaps.sdk.routing.SpeedCameraInfo;
 import app.organicmaps.sdk.util.log.Logger;
 
 class SurfaceRendererLegacy extends Renderer
@@ -104,6 +106,12 @@ class SurfaceRendererLegacy extends Renderer
 
   @Override
   public void hideCurrentSpeed()
+  {
+    // Not supported.
+  }
+
+  @Override
+  public void setSpeedCamera(@Nullable SpeedCameraInfo info)
   {
     // Not supported.
   }

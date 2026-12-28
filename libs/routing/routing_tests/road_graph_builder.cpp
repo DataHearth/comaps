@@ -1,9 +1,11 @@
 #include "routing/routing_tests/road_graph_builder.hpp"
 
+#include "routing/nearest_edge_finder.hpp"
 #include "routing/road_graph.hpp"
 
 #include "indexer/mwm_set.hpp"
 
+#include "geometry/mercator.hpp"
 #include "geometry/point_with_altitude.hpp"
 
 #include "base/checked_cast.hpp"
@@ -105,6 +107,40 @@ void RoadGraphMockSource::GetJunctionTypes(geometry::PointWithAltitude const & j
 IRoadGraph::Mode RoadGraphMockSource::GetMode() const
 {
   return IRoadGraph::Mode::IgnoreOnewayTag;
+}
+
+m2::PointD PointInMeters(double xM, double yM)
+{
+  return mercator::GetSmPoint({0, 0}, xM, yM);
+}
+
+void OnewayRoadGraphMockSource::AddRoad(std::vector<m2::PointD> const & points, bool bidirectional /* = true */,
+                                        RoadTraits traits /* = {} */)
+{
+  RoadInfo road;
+  road.m_bidirectional = bidirectional;
+  road.m_speedKMPH = kMaxSpeedKMpH;
+  for (auto const & point : points)
+    road.m_junctions.push_back(geometry::MakePointWithAltitudeForTesting(point));
+  RoadGraphMockSource::AddRoad(std::move(road));
+  m_traits.push_back(std::move(traits));
+}
+
+void OnewayRoadGraphMockSource::FindClosestEdges(m2::RectD const & rect, uint32_t count,
+                                                 std::vector<EdgeProjectionT> & vicinities) const
+{
+  NearestEdgeFinder finder(rect.Center(), nullptr /* isEdgeProjGood */);
+  for (uint32_t i = 0; i < GetRoadCount(); ++i)
+  {
+    auto const id = MakeTestFeatureID(i);
+    finder.AddInformationSource({id, GetRoadInfo(id, {true /* forward */, false /* in city */, Maxspeed()})});
+  }
+  finder.MakeResult(vicinities, count);
+}
+
+IRoadGraph::Mode OnewayRoadGraphMockSource::GetMode() const
+{
+  return IRoadGraph::Mode::ObeyOnewayTag;
 }
 
 FeatureID MakeTestFeatureID(uint32_t offset)

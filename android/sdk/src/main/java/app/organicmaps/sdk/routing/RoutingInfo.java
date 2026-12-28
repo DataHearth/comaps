@@ -86,7 +86,6 @@ public final class RoutingInfo
   // If no info about speed limit then speedLimitMps < 0.
   public final double speedLimitMps;
   private final boolean speedCamLimitExceeded;
-  private final boolean shouldPlayWarningSignal;
   // Routing session state.
   public final RoutingSessionState routingSessionState;
   // Index of the next intermediate stop:
@@ -110,16 +109,18 @@ public final class RoutingInfo
   public final Integer currentStep;
   @Nullable
   public final Integer nextStep;
+  // Speed camera to warn about now.
+  @Nullable
+  public final SpeedCameraInfo speedCamera;
 
   private RoutingInfo(Distance distToTarget, Distance distToTurn, String currentStreet, String nextStreet,
                       @Nullable RoadShieldInfo nextStreetRoadShields, String nextNextStreet,
-                      @Nullable RoadShieldInfo nextNextStreetRoadShields, double completionPercent, int vehicleTurnOrdinal,
-                      int vehicleNextTurnOrdinal, int pedestrianTurnOrdinal, int exitNum, int totalTime,
-                      @Nullable LaneInfo[] lanes, double speedLimitMps, boolean speedLimitExceeded,
-                      boolean shouldPlayWarningSignal, int routingSessionState,
-                      int indexOfNextStop, Distance distToNextStop, int timeToNextStop,
+                      @Nullable RoadShieldInfo nextNextStreetRoadShields, double completionPercent,
+                      int vehicleTurnOrdinal, int vehicleNextTurnOrdinal, int pedestrianTurnOrdinal, int exitNum,
+                      int totalTime, @Nullable LaneInfo[] lanes, double speedLimitMps, boolean speedLimitExceeded,
+                      int routingSessionState, int indexOfNextStop, Distance distToNextStop, int timeToNextStop,
                       @NonNull RoadInfo nextRoadInfo, boolean isLeftHandTraffic, long routeId,
-                      @Nullable Integer currentStep, @Nullable Integer nextStep)
+                      @Nullable Integer currentStep, @Nullable Integer nextStep, @Nullable SpeedCameraInfo speedCamera)
   {
     this.distToTarget = distToTarget;
     this.distToTurn = distToTurn;
@@ -137,7 +138,6 @@ public final class RoutingInfo
     this.pedestrianTurnDirection = PedestrianTurnDirection.values()[pedestrianTurnOrdinal];
     this.speedLimitMps = speedLimitMps;
     this.speedCamLimitExceeded = speedLimitExceeded;
-    this.shouldPlayWarningSignal = shouldPlayWarningSignal;
     this.routingSessionState = RoutingSessionState.fromIntValue(routingSessionState);
     this.indexOfNextStop = indexOfNextStop;
     this.distToNextStop = distToNextStop;
@@ -147,16 +147,12 @@ public final class RoutingInfo
     this.routeId = routeId;
     this.currentStep = currentStep;
     this.nextStep = nextStep;
+    this.speedCamera = speedCamera;
   }
 
   public boolean isSpeedCamLimitExceeded()
   {
     return speedCamLimitExceeded;
-  }
-
-  public boolean shouldPlayWarningSignal()
-  {
-    return shouldPlayWarningSignal;
   }
 
   @NonNull

@@ -231,6 +231,11 @@ VecPairDist const & GetAllSoundedDistFromMeters();
 /// All the distances are translated in supported languages and can be pronounced.
 /// The distances are grammatically correct for a distance travelling away from a place.
 VecPairDist const & GetAllSoundedDistFromFeet();
+/// @return a reference to a vector of pairs of a distance in |units| and a text id for speed cameras.
+/// Some of these distances are not translated in all languages, so they can not be used for turns.
+VecPairDist const & GetSpeedCameraSoundedDist(measurement_utils::Units units);
+/// @return the distance of GetSpeedCameraSoundedDist() nearest to |distanceUnits|.
+uint32_t GetNearestSpeedCameraDist(double distanceUnits, measurement_utils::Units units);
 
 // @TODO(vbykoianko) Now GetSoundedDistMeters/Feet() functions returns a subset of
 // the result of GetAllSoundedDistMeters/Feet() functions. So GetAllSoundedDistMeters/Feet()

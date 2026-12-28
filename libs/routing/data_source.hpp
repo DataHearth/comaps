@@ -56,6 +56,8 @@ public:
     m_handles2.clear();
   }
 
+  DataSource const & GetDataSource() const { return m_dataSource; }
+
   bool IsLoaded(platform::CountryFile const & file) const { return m_dataSource.IsLoaded(file); }
 
   enum SectionStatus

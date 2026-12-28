@@ -1,5 +1,10 @@
 #include "routing/routing_tests/tools.hpp"
 
+#include "routing/routing_helpers.hpp"
+
+#include "geometry/mercator.hpp"
+#include "geometry/point_with_altitude.hpp"
+
 namespace routing
 {
 void AsyncGuiThreadTestWithRoutingSession::InitRoutingSession()
@@ -46,5 +51,36 @@ void RouteSegmentsFrom(std::vector<Segment> const & segments, std::vector<m2::Po
       name = names[i];
     routeSegments.emplace_back(segment, turn, point, name, false);
   }
+}
+
+std::shared_ptr<Route> MakeCameraRoute(std::vector<double> const & lons,
+                                       std::map<size_t, std::vector<RouteSegment::SpeedCamera>> const & cameras)
+{
+  auto const onEquator = [](double lon) { return mercator::FromLatLon(0.0, lon); };
+
+  // The first point is doubled, since info about 1st point will be lost.
+  std::vector<m2::PointD> geometry = {onEquator(lons.front())};
+  for (double const lon : lons)
+    geometry.push_back(onEquator(lon));
+
+  std::vector<turns::TurnItem> turns;
+  for (uint32_t i = 1; i < geometry.size(); ++i)
+    turns.emplace_back(i, turns::CarDirection::None);
+  turns.back().m_turn = turns::CarDirection::ReachedYourDestination;
+
+  std::vector<RouteSegment> segments;
+  RouteSegmentsFrom({}, geometry, turns, {}, segments);
+  FillSegmentInfo(std::vector<double>(segments.size(), 0.0), segments);
+  for (auto const & [idx, cams] : cameras)
+    segments[idx].SetSpeedCameraInfo(std::vector<RouteSegment::SpeedCamera>(cams));
+
+  auto route = std::make_shared<Route>("TestRouter", 0 /* route id */);
+  route->SetRoutingSettings(GetRoutingSettings(VehicleType::Car));
+  route->SetGeometry(geometry.begin(), geometry.end());
+  route->SetSubroteAttrs(std::vector<Route::SubrouteAttrs>({Route::SubrouteAttrs(
+      geometry::PointWithAltitude(geometry.front(), geometry::kDefaultAltitudeMeters),
+      geometry::PointWithAltitude(geometry.back(), geometry::kDefaultAltitudeMeters), 0, segments.size())}));
+  route->SetRouteSegments(std::move(segments));
+  return route;
 }
 }  // namespace routing

@@ -5,6 +5,8 @@
 #include "routing/turns_tts_text.hpp"
 #include "routing/turns_tts_text_i18n.hpp"
 
+#include "platform/languages.hpp"
+
 #include "base/string_utils.hpp"
 
 #include <cstring>
@@ -507,5 +509,69 @@ UNIT_TEST(GetSoundedDistFeet)
   TEST_EQUAL(soundedDistFeet[0], 500, ());
   TEST_EQUAL(soundedDistFeet[7], 2000, ());
   TEST_EQUAL(soundedDistFeet[10], 5000, ());
+}
+
+UNIT_TEST(SpeedCameraNearestDistTest)
+{
+  TEST_EQUAL(GetNearestSpeedCameraDist(0, Units::Metric), 50, ());
+  TEST_EQUAL(GetNearestSpeedCameraDist(139, Units::Metric), 150, ());
+  TEST_EQUAL(GetNearestSpeedCameraDist(361, Units::Metric), 350, ());
+  TEST_EQUAL(GetNearestSpeedCameraDist(368, Units::Metric), 350, ());
+  TEST_EQUAL(GetNearestSpeedCameraDist(900, Units::Metric), 500, ());
+
+  TEST_EQUAL(GetNearestSpeedCameraDist(40, Units::Imperial), 100, ());
+  TEST_EQUAL(GetNearestSpeedCameraDist(820, Units::Imperial), 800, ());
+}
+
+UNIT_TEST(SpeedCameraNotificationTextTest)
+{
+  string const json = R"({
+      "in_100_meters":"Dans cent mètres",
+      "in_100_feet":"Dans cent pieds",
+      "speed_camera":"radar de vitesse",
+      "unknown_camera":"Radar de vitesse plus loin"
+      })";
+
+  GetTtsText text;
+  text.ForTestingSetLocaleWithJson(json, "fr");
+  TEST_EQUAL(text.GetSpeedCameraNotification(100, Units::Metric), "Dans cent mètres, radar de vitesse", ());
+  TEST_EQUAL(text.GetSpeedCameraNotification(100, Units::Imperial), "Dans cent pieds, radar de vitesse", ());
+}
+
+UNIT_TEST(SpeedCameraNotificationTextFallbackTest)
+{
+  string const json = R"({
+      "in_300_meters":"In 300 m",
+      "in_400_meters":"In 400 m",
+      "unknown_camera":"Camera ahead"
+      })";
+
+  GetTtsText text;
+  text.ForTestingSetLocaleWithJson(json, "en");
+  TEST_EQUAL(text.GetSpeedCameraNotification(350, Units::Metric), "In 300 m Camera ahead", ());
+  TEST_EQUAL(text.GetSpeedCameraNotification(400, Units::Metric), "In 400 m Camera ahead", ());
+}
+
+UNIT_TEST(SpeedCameraNotificationAllLanguagesTest)
+{
+  for (auto const & [language, name] : kLanguageList)
+  {
+    string const id(language);
+    string const locale = id.substr(id.find(':') + 1);
+    GetTtsText text;
+    text.SetLocale(locale);
+    TEST_EQUAL(text.GetLocale(), locale, ());
+
+    for (auto const units : {Units::Metric, Units::Imperial})
+    {
+      for (auto const & [dist, textId] : GetSpeedCameraSoundedDist(units))
+      {
+        string const notification = text.GetSpeedCameraNotification(dist, units);
+        TEST(!notification.empty(), (locale, textId));
+        TEST(notification.front() != ' ' && notification.front() != ',', (locale, textId, notification));
+        TEST(notification.back() != ' ', (locale, textId, notification));
+      }
+    }
+  }
 }
 }  // namespace turns_tts_text_tests

@@ -55,7 +55,14 @@
       app:singleLineTitle="false"
       android:entries="@array/speed_cameras"
       android:entryValues="@array/speed_cameras_values"
-      android:defaultValue="@string/auto_enum_value"
+      android:persistent="false"
+      app:iconSpaceReserved="false" />
+  <SwitchPreferenceCompat
+      android:key="@string/pref_speed_cameras_without_route"
+      android:title="@string/speedcams_without_route"
+      app:singleLineTitle="false"
+      android:persistent="false"
+      android:widgetLayout="@layout/preference_switch"
       app:iconSpaceReserved="false" />
   <Preference
       android:enabled="true"

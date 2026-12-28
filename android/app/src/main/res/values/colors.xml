@@ -167,5 +167,7 @@
   <color name="car_speed_sign_background_night">#FFD9D9D9</color>
   <color name="car_speed_current_alert_text_light">@color/dark_red</color>
   <color name="car_speed_current_alert_text_night">#FFFF5252</color>
+  <color name="car_speed_camera_banner_background_light">#FF588157</color>
+  <color name="car_speed_camera_banner_background_night">#FF37653F</color>
 </resources>
 

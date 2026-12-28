@@ -22,6 +22,7 @@ import app.organicmaps.sdk.routing.RoutingListener;
 import app.organicmaps.sdk.routing.RoutingLoadPointsListener;
 import app.organicmaps.sdk.routing.RoutingProgressListener;
 import app.organicmaps.sdk.routing.RoutingRecommendationListener;
+import app.organicmaps.sdk.routing.SpeedCameraWarnings;
 import app.organicmaps.sdk.routing.TransitRouteInfo;
 import app.organicmaps.sdk.settings.SpeedCameraMode;
 import app.organicmaps.sdk.util.Constants;
@@ -97,6 +98,12 @@ public class Framework
   public static void setSpeedCamerasMode(@NonNull SpeedCameraMode mode)
   {
     nativeSetSpeedCamManagerMode(mode.ordinal());
+  }
+
+  @NonNull
+  public static SpeedCameraMode getSpeedCamerasMode()
+  {
+    return SpeedCameraMode.values()[nativeGetSpeedCamManagerMode()];
   }
 
   public static native void nativeRestoreDownloadQueue();
@@ -216,6 +223,15 @@ public class Framework
   public static native double nativeGetRoadSpeedLimit(double lat, double lon, double bearingDeg);
   public static native void nativeResetRoadSpeedLimit();
 
+  // Shall be called at each position while the map is on the screen.
+  // The speed (in meters per second) and the bearing (in degrees) are negative if unknown.
+  @NonNull
+  public static native SpeedCameraWarnings nativeUpdateSpeedCamerasWithoutRoute(long time, double lat, double lon,
+                                                                                float speed, float bearing);
+  public static native void nativeStopSpeedCamerasWithoutRoute();
+  public static native boolean nativeAreSpeedCamerasWithoutRouteEnabled();
+  public static native void nativeEnableSpeedCamerasWithoutRoute(boolean enable);
+
   @Nullable
   /// @param[in] maxDistM Max distance between points in meters.
   public static native JunctionInfo[] nativeGetRouteJunctionPoints(double maxDistM);
@@ -233,7 +249,12 @@ public class Framework
   @Nullable
   public static native String[] nativeGenerateNotifications(boolean announceStreets);
 
+  // Returns true once per requested beep, so it shall be called only by the code that plays the sound.
+  public static native boolean nativeShouldPlaySpeedCamBeep();
+
   private static native void nativeSetSpeedCamManagerMode(int mode);
+
+  private static native int nativeGetSpeedCamManagerMode();
 
   public static native void nativeSetRoutingListener(@NonNull RoutingListener listener);
 

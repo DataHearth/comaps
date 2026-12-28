@@ -8,6 +8,7 @@
 #include "routing/lanes/lane_info.hpp"
 #include "routing/road_info.hpp"
 #include "routing/routing_callbacks.hpp"
+#include "routing/speed_camera.hpp"
 #include "routing/turns.hpp"
 
 #include <limits>
@@ -91,6 +92,9 @@ public:
   // Current speed limit in meters per second.
   // If no info about speed limit then m_speedLimitMps < 0.
   double m_speedLimitMps = -1.0;
+
+  // Speed camera to warn about now.
+  std::optional<SpeedCameraAlert> m_speedCamera;
 
   // Routing state.
   SessionState m_routingSessionState;

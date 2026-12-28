@@ -318,6 +318,8 @@ void setShowLocationAlert(BOOL needShow) {
   return manager.lastHeadingInfo;
 }
 
++ (BOOL)isLastLocationPredicted { return [self manager].locationSource == location::EPredictor; }
+
 #pragma mark - Observer notifications
 
 - (void)processLocationStatus:(MWMLocationStatus)locationStatus
