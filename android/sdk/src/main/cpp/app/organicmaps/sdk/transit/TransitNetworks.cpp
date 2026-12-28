@@ -2,6 +2,7 @@
 
 #include "app/organicmaps/sdk/Framework.hpp"
 #include "app/organicmaps/sdk/core/jni_helper.hpp"
+#include "app/organicmaps/sdk/transit/JavaTransitText.hpp"
 
 #include "map/transit_networks_manager.hpp"
 
@@ -26,8 +27,8 @@ jobject ToJavaTransitNetwork(JNIEnv * env, TransitNetworksManager::Item const & 
                                                       "IZZZZII[I[I)V");
 
   jni::TScopedLocalRef const id(env, jni::ToJavaString(env, item.m_info.m_id));
-  jni::TScopedLocalRef const name(env, jni::ToJavaString(env, item.m_info.m_name));
-  jni::TScopedLocalRef const license(env, jni::ToJavaString(env, item.m_info.m_license));
+  jni::TScopedLocalRef const name(env, ToJavaName(env, item.m_info.m_name));
+  jni::TScopedLocalRef const license(env, ToJavaName(env, item.m_info.m_license));
   jni::TScopedLocalRef const licenseUrl(env, jni::ToJavaString(env, item.m_info.m_licenseUrl));
   jni::TScopedLocalRef const url(env, jni::ToJavaString(env, item.m_info.m_url));
   jni::TScopedLocalObjectArrayRef const localMaps(env, jni::ToJavaStringArray(env, item.m_localMaps));

@@ -211,6 +211,10 @@ public class RoutingPlanController extends ToolbarController
 
   private void updateProgressLabels()
   {
+    // Each new route asks for its points before it has them, and on phones the hint covers the line on the journeys.
+    if (RoutingController.get().getStartPoint() != null && RoutingController.get().getEndPoint() != null)
+      mRoutingBottomMenuController.hideActionFrame();
+
     if (mIsPreviewingTurn)
     {
       mRoutingBottomMenuController.hideAltitudeChartAndRoutingDetails();

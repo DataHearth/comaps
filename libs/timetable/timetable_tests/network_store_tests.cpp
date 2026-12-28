@@ -351,6 +351,21 @@ UNIT_TEST(NetworkStore_CustomUrl)
   TEST(reloaded.Find(result.m_id)->m_custom, ());
 }
 
+UNIT_TEST(NetworkStore_CustomNameInLatin1)
+{
+  Workspace ws;
+  FakeFetcher fetcher;
+  auto files = Feed("20261225");
+  files["agency.txt"] =
+      "agency_name,agency_url,agency_timezone\nR\xE9gie de la Cit\xE9,https://example.org,Europe/Paris\n";
+  fetcher.m_remotes[kUrl] = {ws.Zip("latin1", files), "etag:1"};
+  NetworkStore store(ws.Dir(), fetcher);
+  auto const id = store.AddCustom(kUrl, 100).m_id;
+  std::string const expected = "R\uFFFDgie de la Cit\uFFFD";
+  TEST_EQUAL(store.Find(id)->m_info.m_name, expected, ());
+  TEST_EQUAL(NetworkStore(ws.Dir(), fetcher).Find(id)->m_info.m_name, expected, ());
+}
+
 // The departures from stop A at 07:00 on 2026-12-22 in the installed timetable of |id|.
 Departures DeparturesFromA(NetworkStore const & store, std::string const & id)
 {

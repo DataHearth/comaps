@@ -23,9 +23,11 @@
 #include <algorithm>
 #include <cstdio>
 #include <exception>
+#include <iterator>
 #include <optional>
 #include <utility>
 
+#include <utf8.h>
 #include <zlib.h>
 
 namespace timetable
@@ -62,6 +64,14 @@ std::string FormatDate(Date date)
   std::snprintf(text, sizeof(text), "%04u%02u%02u", unsigned(date.m_year), unsigned(date.m_month),
                 unsigned(date.m_day));
   return text;
+}
+
+// The manifest cannot hold what is not UTF-8.
+std::string WithoutInvalidUtf8(std::string const & s)
+{
+  std::string valid;
+  utf8::replace_invalid(s.begin(), s.end(), std::back_inserter(valid));
+  return valid;
 }
 
 // "gtfs" when the archive has a stops.txt where ZipGtfsSource looks for it, else "netex" when it has an XML file, else
@@ -429,7 +439,7 @@ InstallResult NetworkStore::Fetch(NetworkInfo info, bool custom, uint64_t nowSec
 
   if (custom)
   {
-    info.m_name = tt.AgencyName().empty() ? info.m_url : tt.AgencyName();
+    info.m_name = tt.AgencyName().empty() ? info.m_url : WithoutInvalidUtf8(tt.AgencyName());
     info.m_format = std::move(format);
   }
 
