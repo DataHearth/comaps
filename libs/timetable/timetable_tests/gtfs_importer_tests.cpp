@@ -219,6 +219,60 @@ UNIT_TEST(GtfsImporter_Frequencies)
   TEST_EQUAL(tt.TripsOf(0)[2].m_startSec, 37200, ());  // 10:20:00
 }
 
+std::string const kFrequenciesHeader = "trip_id,start_time,end_time,headway_secs\n";
+
+UNIT_TEST(GtfsImporter_FrequencyBounds)
+{
+  struct Kept
+  {
+    size_t m_trips, m_skipped;
+    bool operator==(Kept const &) const = default;
+  };
+  auto files = MiniFeed();
+  files["trips.txt"] += "R1,WK,T2,\n";
+  files["stop_times.txt"] += "T2,08:00:00,08:00:00,A,1\nT2,08:05:00,08:05:00,B,2\nT2,08:12:00,08:12:00,C,3\n";
+  auto const kept = [&files](std::string const & lines)
+  {
+    files["frequencies.txt"] = kFrequenciesHeader + lines;
+    MemoryGtfsSource src(files);
+    Timetable tt;
+    auto const report = ImportGtfs(src, tt);
+    TEST_EQUAL(report.m_status, ImportReport::Status::Ok, ());
+    return Kept{tt.TripsOf(0).size(), report.m_skippedTrips};
+  };
+  // T2 has no line in all of them.
+  TEST(kept("T1,10:00:00,10:30:00,4294967295\n") == (Kept{2, 0}), ("The next start would wrap to 09:59:59."));
+  TEST(kept("T1,10:30:00,10:00:00,600\n") == (Kept{1, 0}), ());
+  TEST(kept("T1,71:50:00,72:00:00,600\n") == (Kept{2, 0}), ());
+  TEST(kept("T1,71:50:00,72:00:01,600\n") == (Kept{1, 1}), ("No trip at the time of the model either."));
+  TEST(kept("T1,00:00:00,99999:00:00,3600\nT1,10:00:00,10:30:00,600\n") == (Kept{4, 1}), ());
+}
+
+UNIT_TEST(GtfsImporter_TooManyFrequencyTrips)
+{
+  auto files = MiniFeed();
+  // 250,000 trips each.
+  std::string const line = "T1,00:00:00,69:26:40,1\n";
+  files["frequencies.txt"] =
+      kFrequenciesHeader + line + line + line + "T1,00:00:00,69:26:41,1\nT1,10:00:00,10:30:00,600\n" + line;
+  MemoryGtfsSource src(files);
+  Timetable tt;
+  auto report = ImportGtfs(src, tt);
+  TEST_EQUAL(report.m_status, ImportReport::Status::Ok, ());
+  TEST_EQUAL(tt.TripsOf(0).size(), 750'003, ("A line is taken whole or not at all."));
+  TEST_EQUAL(report.m_skippedTrips, 2, ());
+
+  // Read again from the start, as T1 comes back after T2.
+  files["trips.txt"] += "R1,WK,T2,\n";
+  files["stop_times.txt"] +=
+      "T2,08:00:00,08:00:00,A,1\nT2,08:05:00,08:05:00,B,2\nT2,08:12:00,08:12:00,C,3\nT1,08:20:00,08:20:00,A,4\n";
+  files["frequencies.txt"] = kFrequenciesHeader + line + line + line;
+  MemoryGtfsSource ungrouped(files);
+  report = ImportGtfs(ungrouped, tt);
+  TEST(report.m_stopTimesWereUngrouped, ());
+  TEST_EQUAL(report.m_skippedTrips, 0, ());
+}
+
 UNIT_TEST(GtfsImporter_Errors)
 {
   Timetable tt;
@@ -640,5 +694,51 @@ UNIT_TEST(GtfsImporter_ShapesWithUngroupedStopTimes)
   TEST_EQUAL(tt.PatternCount(), 2, ());
   TestShape(tt, 0, 1, 2, kShapeFromB);
   TEST(tt.ShapeBetween(1, 0, 1).empty(), ());
+}
+
+// Each of |patternCount| patterns asks for its own cut of a shape of 10,000 points, which goes nowhere near its stops.
+Files FeedWithLongShape(size_t patternCount)
+{
+  auto files = FeedWithShape();
+  auto & stops = files["stops.txt"];
+  auto & trips = files["trips.txt"];
+  auto & times = files["stop_times.txt"];
+  size_t constexpr kStopCount = 40;
+  for (size_t i = 0; i < kStopCount; ++i)
+    stops += "L" + std::to_string(i) + ",L,45.0,2.0\n";
+  for (size_t i = 0; i < patternCount; ++i)
+  {
+    auto const id = "LT" + std::to_string(i);
+    trips += "R1,WK," + id + ",,LONG\n";
+    times += id + ",08:00:00,08:00:00,L" + std::to_string(i % kStopCount) + ",1\n";
+    times += id + ",08:05:00,08:05:00,L" + std::to_string(i / kStopCount) + ",2\n";
+  }
+  std::string points;
+  for (size_t i = 0; i < 10'000; ++i)
+    points += "LONG,43.6,1." + std::to_string(10'000 + i) + "," + std::to_string(i) + "\n";
+  files["shapes.txt"].insert(kShapeHeader.size(), points);
+  return files;
+}
+
+UNIT_TEST(GtfsImporter_TooManyShapePoints)
+{
+  auto const refused = [](Files const & files, bool isFitted)
+  {
+    MemoryGtfsSource src(files);
+    Timetable tt;
+    auto const report = ImportGtfs(src, tt);
+    TEST_EQUAL(report.m_status, ImportReport::Status::Ok, ());
+    TEST_EQUAL(tt.ShapeBetween(0, 1, 2).size(), isFitted ? kShapeFromB.size() : 0, ());
+    return report.m_refusedShapes;
+  };
+  // The five points of S1 come last.
+  TEST_EQUAL(refused(FeedWithLongShape(999), true /* isFitted */), 0, ());
+  TEST_EQUAL(refused(FeedWithLongShape(1000), false /* isFitted */), 1, ());
+  TEST_EQUAL(refused(FeedWithLongShape(1002), false /* isFitted */), 3, ());
+
+  // The shapes are read twice, as the long one comes back at the end.
+  auto files = FeedWithLongShape(600);
+  files["shapes.txt"] += "LONG,43.6,1.2,10000\n";
+  TEST_EQUAL(refused(files, true /* isFitted */), 0, ());
 }
 }  // namespace gtfs_importer_tests

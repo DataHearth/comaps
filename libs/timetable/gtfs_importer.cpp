@@ -32,6 +32,14 @@ constexpr double kShapeUnitsPerDegree = 1e6;
 constexpr uint32_t kMaxTransferSec = 24 * 60 * 60;
 // A line that names stations stands for every pair of their platforms: a few lines could fill the memory.
 constexpr uint64_t kMaxStationTransfers = 1'000'000;
+// The points of a shape count once for each pattern that it is fitted to, as each keeps its own cut: a small file could
+// fill the memory. The networks looked at stay under 1.5 million.
+constexpr uint64_t kMaxFittedPoints = 10'000'000;
+// All the trips made from frequencies.txt, where a line stands for as many as it likes. The largest networks looked at
+// have 150,000 trips, whatever they are made from, and a million of them take about 100 MB.
+constexpr uint64_t kMaxFrequencyTrips = 1'000'000;
+// The trips of a service day may leave after midnight, but not days later.
+constexpr uint32_t kMaxFrequencyEndSec = 3 * 24 * 60 * 60;
 
 // The fallback for ungrouped stop_times.txt holds every row of the file at once.
 struct RawStopTime
@@ -376,7 +384,12 @@ private:
       uint32_t headway;
       if (trip == m_tripIdx.end() || !start || !end || !strings::to_uint(row[3], headway) || headway == 0)
         return;
-      m_frequencies[trip->second].push_back({*start, *end, headway, row[4] == "1"});
+      // Even without a usable line, the times of the trip are only a model: it does not run at them.
+      auto & frequencies = m_frequencies[trip->second];
+      if (*end > kMaxFrequencyEndSec)
+        ++m_report.m_skippedTrips;
+      else
+        frequencies.push_back({*start, *end, headway, row[4] == "1"});
     }, m_report);
     return m_report.m_status == ImportReport::Status::Ok;
   }
@@ -454,6 +467,7 @@ private:
       m_builder = builderBefore;
       m_served.assign(m_stops.size(), false);
       m_patternShape.clear();
+      m_frequencyTrips = 0;
 
       std::vector<RawStopTime> all;
       if (!Read("stop_times.txt", columns, 5, [&](Row const & row)
@@ -603,6 +617,7 @@ private:
       if (m_patternShape[pattern] != kInvalidIdx)
         patterns[m_patternShape[pattern]].push_back(pattern);
 
+    uint64_t fittedPoints = 0;
     auto const fit = [&](std::span<RawShapePoint> points)
     {
       std::ranges::stable_sort(points, {}, &RawShapePoint::m_sequence);
@@ -612,6 +627,12 @@ private:
         shape.emplace_back(p.m_lat / kShapeUnitsPerDegree, p.m_lon / kShapeUnitsPerDegree);
       for (PatternIdx const pattern : patterns[points.front().m_shape])
       {
+        if (fittedPoints + shape.size() > kMaxFittedPoints)
+        {
+          ++m_report.m_refusedShapes;
+          continue;
+        }
+        fittedPoints += shape.size();
         stops.clear();
         for (auto const & stop : m_builder.PatternStops(pattern))
           stops.push_back(m_stops[stop.m_stop].m_pos);
@@ -657,6 +678,7 @@ private:
     {
       m_builder.ClearPatternShapes();
       m_report.m_refusedShapes = 0;
+      fittedPoints = 0;
       points.clear();
       read([&](RawShapePoint const & point) { points.push_back(point); });
       std::ranges::stable_sort(points, {}, &RawShapePoint::m_shape);
@@ -711,8 +733,18 @@ private:
     uint32_t const firstSec = stopTimes.front().m_arrivalSec;
     for (auto const & f : frequencies->second)
     {
-      for (uint32_t start = f.m_startSec; start < f.m_endSec; start += f.m_headwaySec)
+      if (f.m_startSec >= f.m_endSec)
+        continue;
+      uint64_t const count = (uint64_t{f.m_endSec} - f.m_startSec + f.m_headwaySec - 1) / f.m_headwaySec;
+      if (m_frequencyTrips + count > kMaxFrequencyTrips)
       {
+        ++m_report.m_skippedTrips;
+        continue;
+      }
+      m_frequencyTrips += count;
+      for (uint64_t i = 0; i < count; ++i)
+      {
+        auto const start = static_cast<uint32_t>(f.m_startSec + i * f.m_headwaySec);
         auto shifted = stopTimes;
         for (auto & st : shifted)
         {
@@ -745,6 +777,8 @@ private:
   // Per pattern, the shape named by its first trip that names one.
   std::vector<uint32_t> m_patternShape;
   std::unordered_map<uint32_t, std::vector<Frequency>> m_frequencies;
+  // Made so far from m_frequencies.
+  uint64_t m_frequencyTrips = 0;
 };
 
 class BlockDelegate : public ZipFileReader::Delegate

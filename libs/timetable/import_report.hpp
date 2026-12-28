@@ -22,9 +22,10 @@ struct ImportReport
   std::string m_detail;
   // Unknown trip or stop, invalid time.
   size_t m_skippedStopTimes = 0;
-  // Fewer than two stops, unknown route or service.
+  // Fewer than two stops, unknown route or service. A line of frequencies.txt that goes on for days or makes too many
+  // trips counts for one.
   size_t m_skippedTrips = 0;
-  // Shapes that go by the stops but that the timetable did not take.
+  // Shapes that go by the stops but that the timetable did not take, or that came after too many points of others.
   size_t m_refusedShapes = 0;
   bool m_stopTimesWereUngrouped = false;
 };
