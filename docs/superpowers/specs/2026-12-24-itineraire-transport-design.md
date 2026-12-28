@@ -126,10 +126,14 @@ Plus tard
 - L'heure de départ d'un trajet est le moment où il faut se mettre à marcher
   pour arriver à l'arrêt une minute avant le premier passage, pas l'heure de
   la recherche.
-- « Plus tard » remplace la liste par les trajets suivants. En « arriver
-  avant », le bouton devient « Plus tôt ».
+- « Plus tard » remplace la liste par les trajets suivants, dans l'ordre où
+  ils partent, sans préférer d'autres lignes. En « arriver avant », le bouton
+  devient « Plus tôt » et la liste remonte depuis l'arrivée la plus tardive.
+  La suite repart du premier trajet utile qui n'a pas été montré, pas du
+  dernier affiché : un trajet déjà vu peut donc revenir.
 - Quand marcher tout du long prend moins de 30 minutes, ou arrive avant tous
-  les trajets proposés, une ligne « À pied : 22 min » s'ajoute sous la liste.
+  les trajets proposés, une ligne « À pied : 22 min » s'ajoute sous la liste,
+  jusqu'à 2 heures de marche. Elle est aussi là quand il n'y a aucun trajet.
 
 ### Le détail
 
@@ -233,11 +237,16 @@ les fiches d'arrêt.
 - Un trajet est écarté si un autre part au même moment ou plus tard, arrive
   au même moment ou plus tôt, n'a pas plus de correspondances, et ne fait pas
   marcher plus.
+- Il l'est aussi si un autre part au plus tôt en même temps, arrive au plus
+  tard en même temps et coûte moins : durée, plus 5 minutes par transport, plus
+  une minute par minute de marche.
 - Parmi ceux qui restent, on montre celui qui arrive le plus tôt, puis les
   meilleurs suivants selon : heure d'arrivée, plus 5 minutes par
   correspondance, plus une minute par minute de marche au-delà de 10.
-- Deux trajets qui prennent les mêmes lignes aux mêmes arrêts ne comptent
-  comme deux propositions que s'il n'y a pas trois trajets différents.
+- Deux trajets qui prennent les mêmes lignes dans le même ordre, même à des
+  arrêts voisins, ne comptent comme deux propositions que s'il n'y a pas trois
+  trajets différents. La suite d'une liste (« Plus tard », « Plus tôt ») ne
+  suit pas cette règle.
 - La liste est triée par heure de départ. En « arriver avant », c'est l'heure
   de départ la plus tardive qui compte à la place de l'arrivée la plus tôt.
 
@@ -253,7 +262,8 @@ les fiches d'arrêt.
   son heure d'arrivée, même quand son heure de départ est passée. Seuls ses
   retards, ses annulations et ses correspondances sont revérifiés. S'il casse,
   il reste affiché, marqué « Correspondance manquée » ou « Course annulée », à
-  côté des nouvelles propositions.
+  côté des nouvelles propositions. Choisir une autre heure, « Partir
+  maintenant » compris, le libère ; « Plus tard » et « Plus tôt » le gardent.
 - Les autres propositions suivent l'heure : en « partir maintenant », la liste
   est refaite chaque minute, avec ou sans réseau, depuis le même point de
   départ. Un trajet sélectionné d'office mais jamais touché suit la liste.
@@ -328,11 +338,13 @@ les fiches d'arrêt.
 - L'ordre des propositions : 5 minutes de pénalité par correspondance.
 - Les passages à réserver sont ignorés.
 - iOS garde le calcul actuel.
-- Un trajet touché est figé jusqu'à l'arrivée.
+- Un trajet touché est figé jusqu'à l'arrivée, ou jusqu'au choix d'une autre
+  heure.
 - Les heures non publiées sont utilisées, et marquées « ~ ».
 - Aucune carte réclamée pour les régions seulement traversées.
 - La ligne « Des horaires existent ici » se ferme définitivement, carte par
-  carte.
+  carte. Fermée, elle reste cachée à côté des trajets ; sans aucun horaire près
+  d'un des deux bouts, elle revient, sans croix.
 
 ## Laissé au constructeur
 
