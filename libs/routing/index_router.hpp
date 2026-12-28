@@ -36,6 +36,7 @@ class TrafficCache;
 namespace routing
 {
 class AStarProgress;
+class ConnectivityCache;
 class DirectionsEngine;
 class FakeEdgesContainer;
 class IndexGraph;
@@ -199,6 +200,7 @@ private:
   {
     IndexRouter & m_router;
     WorldGraph & m_graph;
+    ConnectivityCache * const m_connectivity;
 
     using RoadInfoT = IRoadGraph::FullRoadInfo;
     using EdgeProjectionT = IndexRouter::EdgeProjectionT;
@@ -212,9 +214,12 @@ private:
     bool const m_dropBlockingIslands;
 
   public:
-    PointsOnEdgesSnapping(IndexRouter & router, WorldGraph & graph, bool dropBlockingIslands = false)
+    /// |connectivity| may be nullptr.
+    PointsOnEdgesSnapping(IndexRouter & router, WorldGraph & graph, ConnectivityCache * connectivity = nullptr,
+                          bool dropBlockingIslands = false)
       : m_router(router)
       , m_graph(graph)
+      , m_connectivity(connectivity)
       , m_dropBlockingIslands(dropBlockingIslands)
     {}
 
@@ -379,5 +384,8 @@ private:
 
   // Loading the graph of a map takes longer than a wave in it, see CalculateWalkTimes().
   std::unique_ptr<WorldGraph> m_walkWorldGraph;
+  // Refers to it. The walks of one search have their ends close together: without this, most of the time goes into
+  // looking again and again whether the same roads are islands.
+  std::unique_ptr<ConnectivityCache> m_walkConnectivity;
 };
 }  // namespace routing

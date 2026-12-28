@@ -202,24 +202,26 @@ bool IsFence(m2::PointD const & point, m2::PointD const & projection, m2::PointD
          !m2::IsPointOnSegment(projection, fenceFrom, fenceTo);
 }
 
-bool IsDeadEnd(Segment const & segment, bool isOutgoing, bool useRoutingOptions, WorldGraph & worldGraph,
-               set<Segment> & visitedSegments)
-{
-  // Maximum size (in Segment) of an island in road graph which may be found by the method.
-  size_t constexpr kDeadEndTestLimit = 250;
+// Maximum size (in Segment) of an island in road graph which may be found by IsDeadEnd().
+size_t constexpr kDeadEndTestLimit = 250;
 
+bool IsDeadEnd(Segment const & segment, bool isOutgoing, bool useRoutingOptions, WorldGraph & worldGraph,
+               set<Segment> & visitedSegments, ConnectivityCache * connectivity)
+{
+  if (connectivity)
+    return !connectivity->IsConnected(segment, isOutgoing, useRoutingOptions, visitedSegments);
   return !CheckGraphConnectivity(segment, isOutgoing, useRoutingOptions, kDeadEndTestLimit, worldGraph,
                                  visitedSegments);
 }
 
 bool IsDeadEndCached(Segment const & segment, bool isOutgoing, bool useRoutingOptions, WorldGraph & worldGraph,
-                     set<Segment> & deadEnds)
+                     set<Segment> & deadEnds, ConnectivityCache * connectivity)
 {
   if (deadEnds.count(segment) != 0)
     return true;
 
   set<Segment> visitedSegments;
-  if (IsDeadEnd(segment, isOutgoing, useRoutingOptions, worldGraph, visitedSegments))
+  if (IsDeadEnd(segment, isOutgoing, useRoutingOptions, worldGraph, visitedSegments, connectivity))
   {
     deadEnds.insert(visitedSegments.begin(), visitedSegments.end());
     return true;
@@ -737,7 +739,8 @@ unique_ptr<WorldGraph> IndexRouter::MakeSingleMwmWorldGraph()
 
 void IndexRouter::ClearState()
 {
-  // It refers to the handles of |m_dataSource|.
+  // They refer to the handles of |m_dataSource|.
+  m_walkConnectivity.reset();
   m_walkWorldGraph.reset();
   m_roadGraph.ClearState();
   m_directionsEngine->Clear();
@@ -825,7 +828,10 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
 WorldGraph & IndexRouter::GetWalkWorldGraph()
 {
   if (!m_walkWorldGraph)
+  {
     m_walkWorldGraph = MakeWorldGraph();
+    m_walkConnectivity = make_unique<ConnectivityCache>(*m_walkWorldGraph, kDeadEndTestLimit);
+  }
   return *m_walkWorldGraph;
 }
 
@@ -845,7 +851,8 @@ vector<optional<uint32_t>> IndexRouter::CalculateWalkTimes(m2::PointD const & po
     WorldGraph & graph = GetWalkWorldGraph();
     bool const fromPoint = direction == WalkDirection::FromPoint;
 
-    auto const pointSegments = PointsOnEdgesSnapping(*this, graph).FindBestSegmentsAndIslands(point, fromPoint);
+    auto const pointSegments =
+        PointsOnEdgesSnapping(*this, graph, m_walkConnectivity.get()).FindBestSegmentsAndIslands(point, fromPoint);
     if (pointSegments.empty())
       return nothing;
 
@@ -884,7 +891,8 @@ vector<optional<uint32_t>> IndexRouter::CalculateWalkTimes(m2::PointD const & po
         };
         // Islands do not count: some footways are not connected to the other roads.
         if (base::AnyOf(places, isWrong) &&
-            !IsDeadEndCached(segment, !fromPoint /* isOutgoing */, true /* useRoutingOptions */, graph, deadEnds))
+            !IsDeadEndCached(segment, !fromPoint /* isOutgoing */, true /* useRoutingOptions */, graph, deadEnds,
+                             m_walkConnectivity.get()))
         {
           base::EraseIf(places, isWrong);
         }
@@ -1241,7 +1249,7 @@ IndexRouter::WalkRoute IndexRouter::CalculateWalkRoute(m2::PointD const & from, 
     WorldGraph & graph = GetWalkWorldGraph();
     FakeEnding startEnding, finishEnding;
     bool startIsCodirectional = false;
-    PointsOnEdgesSnapping snapping(*this, graph, true /* dropBlockingIslands */);
+    PointsOnEdgesSnapping snapping(*this, graph, m_walkConnectivity.get(), true /* dropBlockingIslands */);
     if (snapping.Snap(from, to, {} /* direction */, startEnding, finishEnding, startIsCodirectional) != 0)
       return none;
 
@@ -1794,7 +1802,8 @@ void IndexRouter::PointsOnEdgesSnapping::FillDeadEndsCache(m2::PointD const & po
   RoadsToNearestEdges(point, closestRoads, [this](EdgeProjectionT const & proj)
   {
     auto const segment = GetSegmentByEdge(proj.first);
-    return !IsDeadEndCached(segment, true /* isOutgoing */, true /* useRoutingOptions */, m_graph, m_deadEnds[1]);
+    return !IsDeadEndCached(segment, true /* isOutgoing */, true /* useRoutingOptions */, m_graph, m_deadEnds[1],
+                            m_connectivity);
   }, candidates);
 }
 
@@ -1814,7 +1823,8 @@ void IndexRouter::PointsOnEdgesSnapping::EraseIfDeadEnd(m2::PointD const & check
     // in forward direction is a dead end all segments of the feature is considered as dead ends.
     auto const segment = GetSegmentByEdge(Edge::MakeReal(fullRoadInfo.m_featureId, true /* forward */,
                                                          squaredDistAndIndex.second, junctions[0], junctions[1]));
-    return (IsDeadEndCached(segment, true /* isOutgoing */, false /* useRoutingOptions */, m_graph, deadEnds) &&
+    return (IsDeadEndCached(segment, true /* isOutgoing */, false /* useRoutingOptions */, m_graph, deadEnds,
+                            m_connectivity) &&
             m_deadEnds[0].count(segment) == 0);
   });
 }
@@ -1974,7 +1984,7 @@ bool IndexRouter::PointsOnEdgesSnapping::FindBestEdges(m2::PointD const & checkp
   auto const isGood = [&](EdgeProjectionT const & edgeProj)
   {
     auto const segment = GetSegmentByEdge(edgeProj.first);
-    if (IsDeadEndCached(segment, isOutgoing, true /* useRoutingOptions */, m_graph, deadEnds[1]) &&
+    if (IsDeadEndCached(segment, isOutgoing, true /* useRoutingOptions */, m_graph, deadEnds[1], m_connectivity) &&
         m_deadEnds[1].count(segment) == 0)
     {
       return false;

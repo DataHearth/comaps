@@ -6,6 +6,7 @@
 #include "routing/segment.hpp"
 #include "routing/turns.hpp"
 
+#include "routing/routing_tests/index_graph_tools.hpp"
 #include "routing/routing_tests/tools.hpp"
 
 #include "indexer/feature_altitude.hpp"
@@ -133,5 +134,123 @@ UNIT_TEST(PolylineInRectTest)
     });
     TEST(RectCoversPolyline(junctions, m2::RectD(0.0, 0.0, 1.0, 1.0)), ());
   }
+}
+// Counts how many times the edges of a segment are asked for.
+class CountingLoader final : public IndexGraphLoader
+{
+public:
+  CountingLoader(unique_ptr<IndexGraph> graph, size_t & count) : m_count(count)
+  {
+    m_loader.AddGraph(kTestNumMwmId, std::move(graph));
+  }
+
+  // IndexGraphLoader overrides:
+  IndexGraph & GetIndexGraph(NumMwmId mwmId) override
+  {
+    ++m_count;
+    return m_loader.GetIndexGraph(mwmId);
+  }
+  Geometry & GetGeometry(NumMwmId mwmId) override { return m_loader.GetGeometry(mwmId); }
+  vector<RouteSegment::SpeedCamera> GetSpeedCameraInfo(Segment const &) override { return {}; }
+  void Clear() override { m_loader.Clear(); }
+
+private:
+  TestIndexGraphLoader m_loader;
+  size_t & m_count;
+};
+
+// A two-way street of 40 segments (feature 0), a one-way street that leaves it (1), another that comes to it (2) and a
+// two-way street of 3 segments on its own (3).
+class ConnectivityTest
+{
+public:
+  static size_t constexpr kLimit = 30;
+
+  ConnectivityTest()
+  {
+    classificator::Load();
+
+    auto geometry = make_unique<TestGeometryLoader>();
+    auto const addRoad = [&](uint32_t featureId, bool oneWay, double x, double y, uint32_t segments)
+    {
+      RoadGeometry::Points points;
+      for (uint32_t i = 0; i <= segments; ++i)
+        points.emplace_back(x + i * 1e-4, y);
+      geometry->AddRoad(featureId, oneWay, 5.0 /* speed */, points);
+      for (uint32_t i = 0; i < segments; ++i)
+      {
+        m_segments.emplace_back(kTestNumMwmId, featureId, i, true /* forward */);
+        if (!oneWay)
+          m_segments.emplace_back(kTestNumMwmId, featureId, i, false /* forward */);
+      }
+    };
+    addRoad(0, false /* oneWay */, 0.0, 0.0, 40);
+    addRoad(1, true, 20e-4, 0.0, 3);
+    addRoad(2, true, 17e-4, 0.0, 3);
+    addRoad(3, false, 0.0, 1.0, 3);
+
+    auto const estimator = CreateEstimatorForCar(m_noTraffic);
+    auto graph = make_unique<IndexGraph>(make_shared<Geometry>(std::move(geometry)), estimator);
+    graph->Import({MakeJoint({{0, 20}, {1, 0}, {2, 3}}), MakeJoint({{0, 0}}), MakeJoint({{3, 0}})});
+    m_graph = make_unique<SingleVehicleWorldGraph>(nullptr /* crossMwmGraph */,
+                                                   make_unique<CountingLoader>(std::move(graph), m_edgeLists),
+                                                   estimator, MwmHierarchyHandler());
+  }
+
+  traffic::TrafficCache m_noTraffic;
+  vector<Segment> m_segments;
+  size_t m_edgeLists = 0;
+  unique_ptr<SingleVehicleWorldGraph> m_graph;
+};
+
+UNIT_CLASS_TEST(ConnectivityTest, ConnectivityCache_SameAnswers)
+{
+  size_t connectedCount = 0;
+  auto reversed = m_segments;
+  reverse(reversed.begin(), reversed.end());
+  for (auto const & segments : {m_segments, reversed})
+  {
+    ConnectivityCache cache(*m_graph, kLimit);
+    // Twice: what is already known must not change the answer.
+    for (int round = 0; round < 2; ++round)
+      for (bool const isOutgoing : {true, false})
+        for (bool const useRoutingOptions : {true, false})
+          for (auto const & segment : segments)
+          {
+            set<Segment> expected, island;
+            bool const isConnected =
+                CheckGraphConnectivity(segment, isOutgoing, useRoutingOptions, kLimit, *m_graph, expected);
+            TEST_EQUAL(cache.IsConnected(segment, isOutgoing, useRoutingOptions, island), isConnected,
+                       (segment, isOutgoing));
+            if (isConnected)
+              ++connectedCount;
+            else
+              TEST_EQUAL(island, expected, (segment, isOutgoing));
+          }
+  }
+  // The street, plus the one-way street that leaves it or comes to it according to the direction.
+  TEST_EQUAL(connectedCount, 2 * 2 * 2 * 2 * (80 + 3), ());
+}
+
+UNIT_CLASS_TEST(ConnectivityTest, ConnectivityCache_StopsAtWhatItKnows)
+{
+  ConnectivityCache cache(*m_graph, kLimit);
+  auto const count = [&](Segment const & segment, bool isOutgoing)
+  {
+    m_edgeLists = 0;
+    set<Segment> island;
+    cache.IsConnected(segment, isOutgoing, true /* useRoutingOptions */, island);
+    return m_edgeLists;
+  };
+  Segment const street(kTestNumMwmId, 0, 10, true), next(kTestNumMwmId, 0, 9, true), alone(kTestNumMwmId, 3, 0, true);
+
+  TEST_GREATER(count(street, true), 10, ());
+  TEST_EQUAL(count(street, true), 0, ());
+  TEST_EQUAL(count(next, true), 1, ());
+  // The other way round is another question.
+  TEST_GREATER(count(street, false), 10, ());
+
+  TEST_GREATER(count(alone, true), 0, ());
+  TEST_EQUAL(count(alone, true), 0, ());
 }
 }  // namespace routing_test
