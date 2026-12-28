@@ -80,20 +80,22 @@ std::vector<AttachedStop> AttachStops(TimetableIds const & ids, std::span<Patter
 
   std::vector<AttachedStop> attached;
   attached.reserve(update.m_stops.size());
-  // A pattern may call twice at a stop: each update takes the first position that the previous ones left ahead.
+  // A pattern may call twice at a stop: without a number, each update takes the first position that the previous ones
+  // left ahead.
   uint32_t next = 0;
   for (RtStopUpdate const * stop : StopsInOrder(update))
   {
     uint32_t pos = kInvalidIdx;
-    if (!stop->m_stopId.empty())
+    // The number first: a feed that leaves out the stops already passed may start with the second call at a stop.
+    if (stop->m_stopSequence && sequenceBase && *stop->m_stopSequence - *sequenceBase >= next)
+    {
+      pos = *stop->m_stopSequence - *sequenceBase;
+    }
+    else if (!stop->m_stopId.empty())
     {
       for (uint32_t q = next; q < size && pos == kInvalidIdx; ++q)
         if (ids.NamesStop(stop->m_stopId, pattern[q].m_stop))
           pos = q;
-    }
-    else if (stop->m_stopSequence && sequenceBase && *stop->m_stopSequence - *sequenceBase >= next)
-    {
-      pos = *stop->m_stopSequence - *sequenceBase;
     }
     attached.push_back({stop, pos});
     if (pos != kInvalidIdx)

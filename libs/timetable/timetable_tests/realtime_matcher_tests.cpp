@@ -759,6 +759,23 @@ UNIT_TEST(Matcher_LoopOutOfSequence)
   TEST_EQUAL(Delays(tt, "L", Update("L", {middle, first, again})), "unknown +60 +60 +300 +300", ());
 }
 
+// Of a trip that ends where it starts, a feed that leaves out the stops already passed only has the last call.
+UNIT_TEST(Matcher_LoopWithoutItsStart)
+{
+  auto b = EmptyNetwork();
+  AddTrip(b, "L", kT1Start, {kA, kB, kC, kD, kA});
+  auto const tt = b.Build();
+  RtStopUpdate last;
+  last.m_stopId = "A";
+  last.m_expectedUtc = Utc(kDay, kT1Start + 4 * kLegSec);
+  // Counted from 0, then from 1.
+  for (uint32_t const sequence : {4, 5})
+  {
+    TEST_EQUAL(Delays(tt, "L", Update("L", {Numbered(sequence, last)})), "unknown unknown unknown unknown +0",
+               (sequence));
+  }
+}
+
 UNIT_TEST(Matcher_CallsOutOfSequence)
 {
   auto const tt = Network();
