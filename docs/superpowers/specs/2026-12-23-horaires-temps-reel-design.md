@@ -183,7 +183,8 @@ Temps réel à 18:42 · Actualiser
   après le premier téléchargement ; l'annuaire peut porter la taille relevée
   à la construction pour décider dès le premier).
 - Économie activée :
-  - flux léger : toutes les 30 s ;
+  - flux léger : toutes les 30 s ; hors Wi-Fi, toutes les 2 min au-dessus de
+    100 Ko (Tisséo et liO ensemble prenaient 3 Mo par minute) ;
   - flux lourd en Wi-Fi : toutes les 2 min ;
   - flux lourd en données mobiles : seulement quand l'utilisateur touche
     « Actualiser » ; la fiche montre l'heure de la dernière mise à jour.

@@ -260,10 +260,12 @@ les fiches d'arrêt.
   recherche est refaite avec les retards et les annulations.
 - Un trajet que l'utilisateur a touché est figé : il reste sélectionné jusqu'à
   son heure d'arrivée, même quand son heure de départ est passée. Seuls ses
-  retards, ses annulations et ses correspondances sont revérifiés. S'il casse,
-  il reste affiché, marqué « Correspondance manquée » ou « Course annulée », à
-  côté des nouvelles propositions. Choisir une autre heure, « Partir
-  maintenant » compris, le libère ; « Plus tard » et « Plus tôt » le gardent.
+  retards, ses annulations et ses correspondances sont revérifiés. Un passage
+  déjà fait garde son dernier retard connu quand le flux n'en dit plus rien.
+  S'il casse, il reste affiché, marqué « Correspondance manquée » ou « Course
+  annulée », à côté des nouvelles propositions. Choisir une autre heure,
+  « Partir maintenant » compris, le libère ; « Plus tard » et « Plus tôt » le
+  gardent.
 - Les autres propositions suivent l'heure : en « partir maintenant », la liste
   est refaite chaque minute, avec ou sans réseau, depuis le même point de
   départ. Un trajet sélectionné d'office mais jamais touché suit la liste.
