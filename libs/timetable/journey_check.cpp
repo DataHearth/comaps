@@ -1,5 +1,6 @@
 #include "timetable/journey_check.hpp"
 
+#include "timetable/realtime_policy.hpp"
 #include "timetable/trip_times.hpp"
 
 #include "base/assert.hpp"
@@ -17,6 +18,28 @@ bool IsIn(std::vector<JourneySource> const & sources, JourneyRide const & ride)
   Timetable const & tt = *sources[ride.m_network].m_timetable;
   return ride.m_pattern < tt.PatternCount() && ride.m_tripInPattern < tt.TripsOf(ride.m_pattern).size() &&
          ride.m_boardPos < ride.m_alightPos && ride.m_alightPos < tt.Pattern(ride.m_pattern).size();
+}
+
+// Gives |ride| back the estimates of |last| that are over by now, where it has none any more.
+void KeepPassedEstimates(JourneyRide & ride, JourneyRide const & last, RecheckTime time)
+{
+  // The feed forgets a stop as soon as the vehicle leaves it, which may be a little before the last estimate.
+  int64_t constexpr kEarlySec = 60;
+  // An estimate made long before says little of when the trip did pass.
+  auto const isOver = [&time](int64_t utc)
+  { return utc <= time.m_nowUtc + kEarlySec && utc - time.m_lastUtc <= kFeedMaxAgeSec; };
+
+  if (!ride.m_realtimeDeparture && last.m_realtimeDeparture && isOver(last.m_departureUtc))
+  {
+    ride.m_departureUtc = last.m_departureUtc;
+    ride.m_realtimeDeparture = true;
+  }
+  if (!ride.m_realtimeArrival && last.m_realtimeArrival && isOver(last.m_arrivalUtc))
+  {
+    ride.m_arrivalUtc = last.m_arrivalUtc;
+    ride.m_realtimeArrival = true;
+  }
+  ride.m_arrivalUtc = std::max(ride.m_arrivalUtc, ride.m_departureUtc);
 }
 
 // False when |ride| cannot be taken any more.
@@ -75,23 +98,44 @@ std::string DebugPrint(JourneyBreak journeyBreak)
   UNREACHABLE();
 }
 
-JourneyBreak RecheckJourney(Journey & journey, std::vector<JourneySource> const & sources, StopLinks const & links)
+JourneyBreak RecheckJourney(Journey & journey, std::vector<JourneySource> const & sources, StopLinks const & links,
+                            RecheckTime time)
 {
   if (!std::ranges::all_of(journey.m_rides, [&](JourneyRide const & ride) { return IsIn(sources, ride); }))
     return JourneyBreak::Cancelled;
 
-  bool isCancelled = false;
+  std::vector<JourneyRide> const last = journey.m_rides;
+  std::vector<bool> canTake;
   for (JourneyRide & ride : journey.m_rides)
-    if (!Refresh(ride, sources[ride.m_network]))
+    canTake.push_back(Refresh(ride, sources[ride.m_network]));
+
+  bool isCancelled = false;
+  for (size_t i = 0; i < last.size(); ++i)
+  {
+    JourneyRide & ride = journey.m_rides[i];
+    if (canTake[i])
+      KeepPassedEstimates(ride, last[i], time);
+    else
       isCancelled = true;
+
+    if (ride.m_realtimeDeparture)
+      ride.m_lostDelaySec = 0;
+    else if (last[i].m_realtimeDeparture)
+      ride.m_lostDelaySec = std::max<int64_t>(0, last[i].m_departureUtc - last[i].m_scheduledDepartureUtc);
+  }
+
+  bool isMissed = false;
+  for (size_t i = 1; i < last.size(); ++i)
+  {
+    // A ride that was late when the feed fell silent may still be.
+    auto const spareSec = SpareSec(journey, i, sources, links);
+    isMissed = isMissed || !spareSec || *spareSec + journey.m_rides[i].m_lostDelaySec < 0;
+  }
   UpdateEnds(journey);
+
   if (isCancelled)
     return JourneyBreak::Cancelled;
-
-  for (size_t i = 1; i < journey.m_rides.size(); ++i)
-    if (SpareSec(journey, i, sources, links).value_or(-1) < 0)
-      return JourneyBreak::MissedConnection;
-  return JourneyBreak::None;
+  return isMissed ? JourneyBreak::MissedConnection : JourneyBreak::None;
 }
 
 StopRef BoardStop(JourneyRide const & ride, std::vector<JourneySource> const & sources)

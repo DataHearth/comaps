@@ -1163,6 +1163,26 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_SelectedWhileADelayIsTakenIn)
   TEST_EQUAL(Get().m_selected, 0, ());
 }
 
+UNIT_CLASS_TEST(JourneysTest, TransitJourneys_DelayOfATripThatLeftTheFeed)
+{
+  Install(kTisseo);
+  m_nowUtc = At(7, 58);
+  SetFeed(kTisseoRtUrl, {Late("1-0800", "A", 60)});
+  StartAndWait({kA, kC});
+  m_journeys->Select(0);
+  m_journeys->SetPanelOpen(true);
+  auto const ride = [this]() -> timetable::JourneyRide const & { return Selected().m_journey.m_rides[0]; };
+  WaitUntil([&] { return ride().m_realtimeDeparture; });
+
+  AdvanceAndSearch(At(8, 0));
+  SetFeed(kTisseoRtUrl, {});
+  AdvanceAndSearch(At(8, 2));
+  AdvanceAndSearch(At(8, 9));
+  TEST(!ride().m_realtimeArrival, ("the feed was read again"));
+  TEST(ride().m_realtimeDeparture, ());
+  TEST_EQUAL(ride().m_departureUtc, At(8, 1), ());
+}
+
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_Realtime)
 {
   Install(kTisseo);

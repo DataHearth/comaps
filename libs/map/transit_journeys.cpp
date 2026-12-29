@@ -167,7 +167,8 @@ TransitJourneys::Result TransitJourneys::Searcher::Search(Request const & reques
     for (auto & journey : plan.m_journeys)
     {
       auto alerts = AlertsOf(journey, sources, realtime, request.m_lang);
-      result.m_journeys.push_back({std::move(journey), timetable::JourneyBreak::None, std::move(alerts)});
+      result.m_journeys.push_back(
+          {std::move(journey), timetable::JourneyBreak::None, std::move(alerts), request.m_nowUtc});
     }
     result.m_leftOutUtc = plan.m_leftOutUtc;
     result.m_walkOnly = std::move(plan.m_walkOnly);
@@ -177,7 +178,9 @@ TransitJourneys::Result TransitJourneys::Searcher::Search(Request const & reques
   if (request.m_frozen)
   {
     result.m_frozen = request.m_frozen;
-    result.m_frozen->m_break = timetable::RecheckJourney(result.m_frozen->m_journey, sources, links);
+    result.m_frozen->m_break = timetable::RecheckJourney(result.m_frozen->m_journey, sources, links,
+                                                         {result.m_frozen->m_checkedUtc, request.m_nowUtc});
+    result.m_frozen->m_checkedUtc = request.m_nowUtc;
     result.m_frozen->m_alerts = AlertsOf(result.m_frozen->m_journey, sources, realtime, request.m_lang);
   }
 

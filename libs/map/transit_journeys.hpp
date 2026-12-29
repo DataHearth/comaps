@@ -63,6 +63,7 @@ public:
     timetable::Journey m_journey;
     timetable::JourneyBreak m_break = timetable::JourneyBreak::None;
     std::vector<timetable::BoardAlert> m_alerts;
+    int64_t m_checkedUtc = 0;
   };
 
   struct View

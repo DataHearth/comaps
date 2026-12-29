@@ -51,6 +51,8 @@ struct JourneyRide
   bool m_realtimeDeparture = false, m_realtimeArrival = false;
   // The operator did not publish the time.
   bool m_approximateDeparture = false, m_approximateArrival = false;
+  // The last known delay of the departure, once the feed says nothing about it any more.
+  int64_t m_lostDelaySec = 0;
 };
 
 struct JourneyWalk

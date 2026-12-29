@@ -67,12 +67,19 @@ struct Chosen
       m_realtime.Set(kTuesday, tripId, pos, passages[pos]);
   }
 
-  JourneyBreak Recheck() { return RecheckJourney(m_journey, {{"net", &m_tt, &m_realtime}}, m_links); }
+  JourneyBreak Recheck() { return RecheckWith(&m_realtime); }
+
+  JourneyBreak RecheckWith(RealtimeLookup const * realtime)
+  {
+    return RecheckJourney(m_journey, {{"net", &m_tt, realtime}}, m_links,
+                          {std::exchange(m_checkedUtc, m_nowUtc), m_nowUtc});
+  }
 
   Timetable const m_tt;
   StopLinks const m_links;
   FakeRealtimeLookup m_realtime;
   Journey m_journey;
+  int64_t m_nowUtc = At(7, 0), m_checkedUtc = m_nowUtc;
 };
 
 UNIT_TEST(JourneyCheck_DelayWithoutConsequence)
@@ -219,8 +226,210 @@ UNIT_TEST(JourneyCheck_RealtimeGone)
     chosen.Set("2", {LateBy(0), LateBy(0)});
     TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, ());
     TEST_NOT_EQUAL(TimesOf(chosen.m_journey), planned, ());
-    TEST_EQUAL(RecheckJourney(chosen.m_journey, {{"net", &chosen.m_tt, gone}}, chosen.m_links), JourneyBreak::None, ());
+    TEST_EQUAL(chosen.RecheckWith(gone), JourneyBreak::None, ());
     TEST_EQUAL(TimesOf(chosen.m_journey), planned, ());
+  }
+}
+
+// A feed soon forgets the stops that a trip has left, then the trip.
+UNIT_TEST(JourneyCheck_PassedStopKeepsItsDelay)
+{
+  Chosen chosen(TwoRides().Build());
+  JourneyRide const & first = chosen.m_journey.m_rides[0];
+  JourneyRide const & second = chosen.m_journey.m_rides[1];
+  chosen.Set("1", {LateBy(120), LateBy(120)});
+  chosen.Set("2", {LateBy(60), LateBy(60)});
+  chosen.m_nowUtc = At(8, 1);
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+
+  chosen.m_nowUtc = At(8, 3);
+  chosen.Set("1", {{}, LateBy(150)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  TEST_EQUAL(first.m_departureUtc, At(8, 2), ());
+  TEST(first.m_realtimeDeparture, ());
+  TEST_EQUAL(first.m_arrivalUtc, At(8, 12, 30), ());
+  TEST_EQUAL(chosen.m_journey.m_departureUtc, At(7, 59), ());
+
+  // What was still to come is not an estimate any more.
+  chosen.Set("1", {{}, {}});
+  chosen.Set("2", {{}, {}});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  TEST_EQUAL(first.m_departureUtc, At(8, 2), ());
+  TEST_EQUAL(first.m_arrivalUtc, At(8, 10), ());
+  TEST(first.m_realtimeDeparture && !first.m_realtimeArrival, ());
+  TEST_EQUAL(second.m_departureUtc, At(8, 15), ());
+  TEST(!second.m_realtimeDeparture, ());
+
+  chosen.Set("1", {{}, LateBy(150)});
+  chosen.m_nowUtc = At(8, 12);
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  for (bool const hasFeed : {true, false})
+  {
+    chosen.Set("1", {{}, {}});
+    chosen.m_nowUtc += 60;
+    TEST_EQUAL(chosen.RecheckWith(hasFeed ? &chosen.m_realtime : nullptr), JourneyBreak::None, (hasFeed));
+    TEST_EQUAL(first.m_departureUtc, At(8, 2), (hasFeed));
+    TEST_EQUAL(first.m_arrivalUtc, At(8, 12, 30), (hasFeed));
+    TEST(first.m_realtimeDeparture && first.m_realtimeArrival, (hasFeed));
+  }
+
+  // The feed still decides as long as it says something.
+  chosen.Set("1", {LateBy(130), LateBy(160)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  TEST_EQUAL(first.m_departureUtc, At(8, 2, 10), ());
+  TEST_EQUAL(first.m_arrivalUtc, At(8, 12, 40), ());
+  chosen.Set("1", {kDeleted, kDeleted});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::Cancelled, ());
+  TEST_EQUAL(first.m_departureUtc, At(8, 0), ());
+}
+
+UNIT_TEST(JourneyCheck_PassedStopBeforeTheScheduledArrival)
+{
+  Chosen chosen(TwoRides().Build());
+  JourneyRide const & first = chosen.m_journey.m_rides[0];
+  chosen.Set("1", {LateBy(840), LateBy(600)});
+  chosen.m_nowUtc = At(8, 13);
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, ());
+  chosen.m_nowUtc = At(8, 14);
+  chosen.Set("1", {{}, {}});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, ());
+  TEST_EQUAL(first.m_departureUtc, At(8, 14), ());
+  TEST_EQUAL(first.m_arrivalUtc, At(8, 14), ("not before the departure"));
+  TEST(!first.m_realtimeArrival, ());
+}
+
+UNIT_TEST(JourneyCheck_LeftJustBeforeTheEstimate)
+{
+  for (bool const hasLeft : {true, false})
+  {
+    Chosen chosen(TwoRides().Build());
+    chosen.Set("1", {LateBy(120), LateBy(120)});
+    chosen.m_nowUtc = At(8, 0);
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+    chosen.Set("1", {{}, {}});
+    chosen.m_nowUtc = hasLeft ? At(8, 1) : At(8, 0, 59);
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+    TEST_EQUAL(chosen.m_journey.m_rides[0].m_departureUtc, hasLeft ? At(8, 2) : At(8, 0), ());
+  }
+}
+
+// Nobody looked at the feed for a while: the panel was closed.
+UNIT_TEST(JourneyCheck_OldEstimateOfAPassedStop)
+{
+  for (bool const isOld : {false, true})
+  {
+    Chosen chosen(TwoRides().Build());
+    chosen.Set("1", {LateBy(120), LateBy(120)});
+    chosen.m_nowUtc = isOld ? At(7, 56, 59) : At(7, 57);
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+    for (int64_t const nowUtc : {At(8, 10), At(8, 11)})
+    {
+      chosen.m_nowUtc = nowUtc;
+      TEST_EQUAL(chosen.RecheckWith(nullptr), JourneyBreak::None, ());
+      JourneyRide const & ride = chosen.m_journey.m_rides[0];
+      TEST_EQUAL(ride.m_departureUtc, isOld ? At(8, 0) : At(8, 2), (isOld, nowUtc));
+      TEST_EQUAL(ride.m_realtimeDeparture, !isOld, (isOld, nowUtc));
+      TEST_EQUAL(ride.m_arrivalUtc, At(8, 10), (isOld, nowUtc));
+    }
+  }
+}
+
+// The feed says nothing about B, but a delay before it moves it too.
+UNIT_TEST(JourneyCheck_PassedStopMovedByTheOneBefore)
+{
+  auto b = FourStops();
+  b.AddTrip("1", "", 0, 0,
+            {{kStopA, Sec(8, 0), Sec(8, 0), false},
+             {kStopB, Sec(8, 11), Sec(8, 11), false},
+             {kStopD, Sec(8, 30), Sec(8, 30), false}});
+  Chosen chosen(b.Build(), kStopB);
+  JourneyRide const & ride = chosen.m_journey.m_rides[0];
+  chosen.m_nowUtc = At(8, 14);
+  chosen.Set("1", {LateBy(900)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  TEST_EQUAL(ride.m_departureUtc, At(8, 15), ());
+  chosen.m_nowUtc = At(8, 16);
+  chosen.Set("1", {LateBy(1200)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  TEST_EQUAL(ride.m_departureUtc, At(8, 20), ());
+}
+
+// Both rides are late, and the feed is lost between them: what was known of the first one says nothing of the change.
+UNIT_TEST(JourneyCheck_FeedLostDuringAChange)
+{
+  // Another feed of the network, such as its alerts, may still be there.
+  for (bool const hasOtherFeed : {false, true})
+  {
+    Chosen chosen(TwoRides().Build());
+    chosen.Set("1", {LateBy(360), LateBy(360)});
+    chosen.Set("2", {LateBy(420), LateBy(420)});
+    chosen.m_nowUtc = At(8, 16);
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+    chosen.Set("1", {{}, {}});
+    chosen.Set("2", {{}, {}});
+    for (int64_t const nowUtc : {At(8, 17), At(8, 18)})
+    {
+      chosen.m_nowUtc = nowUtc;
+      TEST_EQUAL(chosen.RecheckWith(hasOtherFeed ? &chosen.m_realtime : nullptr), JourneyBreak::None,
+                 (hasOtherFeed, nowUtc));
+      TEST_EQUAL(chosen.m_journey.m_rides[0].m_arrivalUtc, At(8, 16), (hasOtherFeed, nowUtc));
+    }
+
+    // The feed is back.
+    chosen.Set("2", {LateBy(60), LateBy(60)});
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, (hasOtherFeed));
+  }
+}
+
+UNIT_TEST(JourneyCheck_OnlyTheNextRideIsLost)
+{
+  Chosen chosen(TwoRides().Build());
+  chosen.Set("1", {LateBy(360), LateBy(360)});
+  chosen.Set("2", {LateBy(420), LateBy(420)});
+  chosen.m_nowUtc = At(8, 12);
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, ());
+  chosen.Set("2", {{}, {}});
+  for (int64_t const nowUtc : {At(8, 13), At(8, 14)})
+  {
+    chosen.m_nowUtc = nowUtc;
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::None, (nowUtc));
+    TEST_EQUAL(chosen.m_journey.m_rides[1].m_departureUtc, At(8, 15), (nowUtc));
+  }
+  // Too late even if the second one still is.
+  chosen.Set("1", {LateBy(900), LateBy(900)});
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, ());
+}
+
+UNIT_TEST(JourneyCheck_FeedLostWhileTheNextRideIsOnTime)
+{
+  Chosen chosen(TwoRides().Build());
+  chosen.Set("1", {LateBy(210), LateBy(210)});
+  chosen.Set("2", {LateBy(0), LateBy(0)});
+  chosen.m_nowUtc = At(8, 13);
+  TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, ());
+  for (int64_t const nowUtc : {At(8, 13, 30), At(8, 14)})
+  {
+    chosen.m_nowUtc = nowUtc;
+    TEST_EQUAL(chosen.RecheckWith(nullptr), JourneyBreak::MissedConnection, (nowUtc));
+  }
+}
+
+// Nothing was ever known of the second ride: losing the feed does not make its connection possible again.
+UNIT_TEST(JourneyCheck_FeedLostAfterAMissedConnection)
+{
+  for (bool const hasOtherFeed : {false, true})
+  {
+    Chosen chosen(TwoRides().Build());
+    chosen.Set("1", {LateBy(360), LateBy(360)});
+    chosen.m_nowUtc = At(8, 16);
+    TEST_EQUAL(chosen.Recheck(), JourneyBreak::MissedConnection, ());
+    chosen.Set("1", {{}, {}});
+    for (int64_t const nowUtc : {At(8, 17), At(8, 18)})
+    {
+      chosen.m_nowUtc = nowUtc;
+      TEST_EQUAL(chosen.RecheckWith(hasOtherFeed ? &chosen.m_realtime : nullptr), JourneyBreak::MissedConnection,
+                 (hasOtherFeed, nowUtc));
+    }
   }
 }
 
@@ -287,7 +496,7 @@ UNIT_TEST(JourneyCheck_ForbiddenSince)
     };
     Chosen chosen(network(false));
     auto const forbidden = network(true);
-    TEST_EQUAL(RecheckJourney(chosen.m_journey, {{"net", &forbidden}}, StopLinks({&forbidden})),
+    TEST_EQUAL(RecheckJourney(chosen.m_journey, {{"net", &forbidden}}, StopLinks({&forbidden}), {}),
                JourneyBreak::MissedConnection, (from));
   }
 }

@@ -123,7 +123,7 @@ struct World
     for (Journey journey : result.m_journeys)
     {
       auto const times = TimesOf(journey);
-      TEST_EQUAL(RecheckJourney(journey, sources, links), JourneyBreak::None, ());
+      TEST_EQUAL(RecheckJourney(journey, sources, links, {}), JourneyBreak::None, ());
       TEST_EQUAL(TimesOf(journey), times, ());
     }
     return result;

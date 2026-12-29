@@ -1214,15 +1214,15 @@ UNIT_TEST(JourneySearch_AgreesWithTheRecheck)
     {
       Journey journey = found;
       // Takes the estimates away, to have them set again.
-      TEST_NOT_EQUAL(RecheckJourney(journey, scheduled, links), JourneyBreak::Cancelled, (i));
-      TEST_EQUAL(RecheckJourney(journey, estimated, links), JourneyBreak::None, (i));
+      TEST_NOT_EQUAL(RecheckJourney(journey, scheduled, links, {}), JourneyBreak::Cancelled, (i));
+      TEST_EQUAL(RecheckJourney(journey, estimated, links, {}), JourneyBreak::None, (i));
       TEST_EQUAL(TimesOf(journey), TimesOf(found), (i));
     }
 
     for (Journey const & found : Search(scheduled, query))
     {
       Journey journey = found;
-      auto const journeyBreak = RecheckJourney(journey, estimated, links);
+      auto const journeyBreak = RecheckJourney(journey, estimated, links, {});
       ++counts[journeyBreak];
       if (journeyBreak == JourneyBreak::None)
       {
@@ -1237,7 +1237,7 @@ UNIT_TEST(JourneySearch_AgreesWithTheRecheck)
         };
         TEST(std::ranges::any_of(Search(estimated, sameDeparture), isAsGood), (i));
       }
-      TEST_EQUAL(RecheckJourney(journey, scheduled, links), JourneyBreak::None, (i));
+      TEST_EQUAL(RecheckJourney(journey, scheduled, links, {}), JourneyBreak::None, (i));
       TEST_EQUAL(TimesOf(journey), TimesOf(found), (i));
     }
   }
