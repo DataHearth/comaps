@@ -35,6 +35,22 @@ Mode ModeOfRouteType(uint16_t routeType)
   return Mode::Other;
 }
 
+std::string_view SymbolOf(Mode mode)
+{
+  switch (mode)
+  {
+  case Mode::Bus: return "🚌";
+  case Mode::Tram: return "🚊";
+  case Mode::Metro: return "🚇";
+  case Mode::Rail: return "🚆";
+  case Mode::Ferry: return "⛴";
+  case Mode::AerialLift: return "🚡";
+  case Mode::Funicular: return "🚞";
+  case Mode::Other: return "🚏";
+  }
+  UNREACHABLE();
+}
+
 std::string DebugPrint(Mode mode)
 {
   switch (mode)

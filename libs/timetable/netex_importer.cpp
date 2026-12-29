@@ -742,6 +742,13 @@ std::string ParseNetexFile(NetexSource & source, std::string const & file, Netex
   return {};
 }
 
+// Any character outside ASCII counts as one.
+bool IsPartOfAWord(char c)
+{
+  return static_cast<unsigned char>(c) >= 0x80 || (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
+         (c >= 'a' && c <= 'z');
+}
+
 class NetexImporter
 {
 public:
@@ -760,6 +767,7 @@ public:
 
     m_builder.SetAgency(m_data.m_operatorName, m_data.m_timezone);
     AddStops();
+    ForgetPlaceholderNames();
     NameUnknownModes();
     for (auto const & journey : m_data.m_journeys)
       if (!AddTrip(journey))
@@ -801,6 +809,25 @@ private:
       m_stopNames[i] = point.m_name.empty() && place ? place->m_name : point.m_name;
       m_stops[i] = m_builder.AddStop({stopPoints.Id(i), m_stopNames[i], *pos, kInvalidIdx});
     }
+  }
+
+  // A name such as "-" is not one. When lines of unknown mode without a name also share a code, it is not one either.
+  void ForgetPlaceholderNames()
+  {
+    std::unordered_map<std::string, std::vector<NetexLine *>> unknown;
+    for (uint32_t i = 0; i < m_data.m_lines.Size(); ++i)
+    {
+      auto & line = m_data.m_lines[i];
+      if (line.m_name.empty() || std::ranges::any_of(line.m_name, IsPartOfAWord))
+        continue;
+      line.m_name.clear();
+      if (!line.m_type)
+        unknown[line.m_code].push_back(&line);
+    }
+    for (auto const & [code, lines] : unknown)
+      if (lines.size() > 1)
+        for (auto * line : lines)
+          line->m_code.clear();
   }
 
   // A line of unknown mode takes the mode of the first journey that runs on it, so that it is not filed

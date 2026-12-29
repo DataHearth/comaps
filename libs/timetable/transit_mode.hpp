@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace timetable
 {
@@ -33,6 +34,9 @@ constexpr bool Has(Modes modes, Mode mode)
 
 // Basic GTFS route_type values and the extended ones of the Google Transit reference.
 Mode ModeOfRouteType(uint16_t routeType);
+
+// A character that stands for a line without a name, in any language.
+std::string_view SymbolOf(Mode mode);
 
 std::string DebugPrint(Mode mode);
 }  // namespace timetable

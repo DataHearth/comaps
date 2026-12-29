@@ -39,6 +39,18 @@ UNIT_TEST(TransitMode_ExtendedRouteTypes)
   TEST_EQUAL(ModeOfRouteType(1501), Mode::Other, ());
 }
 
+UNIT_TEST(TransitMode_Symbols)
+{
+  TEST_EQUAL(SymbolOf(Mode::Bus), "🚌", ());
+  TEST_EQUAL(SymbolOf(Mode::Tram), "🚊", ());
+  TEST_EQUAL(SymbolOf(Mode::Metro), "🚇", ());
+  TEST_EQUAL(SymbolOf(Mode::Rail), "🚆", ());
+  TEST_EQUAL(SymbolOf(Mode::Ferry), "⛴", ());
+  TEST_EQUAL(SymbolOf(Mode::AerialLift), "🚡", ());
+  TEST_EQUAL(SymbolOf(Mode::Funicular), "🚞", ());
+  TEST_EQUAL(SymbolOf(Mode::Other), "🚏", ());
+}
+
 UNIT_TEST(TransitMode_Bits)
 {
   Modes const metroOrTram = ModeBit(Mode::Metro) | ModeBit(Mode::Tram);

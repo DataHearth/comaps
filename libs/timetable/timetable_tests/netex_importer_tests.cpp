@@ -790,6 +790,34 @@ UNIT_TEST(NetexImport_SkipsCancelledJourneys)
   TEST_EQUAL(tt.TripId(tt.TripsOf(0)[0]), "FR:ServiceJourney::J1", ());
 }
 
+// The lines that SNCF does not know are of unknown mode, named " -", and all have the code "INCONNU".
+UNIT_TEST(NetexImport_PlaceholderNames)
+{
+  using Names = std::pair<std::string, std::string>;
+  auto const names = [](std::string const & mode, std::string const & name, std::string const & code,
+                        std::string const & codeOfAnother = "INCONNU")
+  {
+    Doc doc;
+    doc.m_line = "<Line id=\"FR:Line::K\" version=\"any\"><Name>" + name + "</Name><TransportMode>" + mode +
+                 "</TransportMode><PublicCode>" + code +
+                 "</PublicCode></Line><Line id=\"FR:Line::L\" version=\"any\"><Name> -</Name><TransportMode>unknown" +
+                 "</TransportMode><PublicCode>" + codeOfAnother + "</PublicCode></Line>";
+    Timetable tt;
+    auto const report = Import(doc, tt);
+    TEST_EQUAL(report.m_status, ImportReport::Status::Ok, (report.m_detail));
+    TEST_EQUAL(tt.Routes().size(), 1, ());
+    return Names(tt.Routes()[0].m_shortName, tt.Routes()[0].m_longName);
+  };
+
+  TEST_EQUAL(names("unknown", " -", "INCONNU"), Names("", ""), ());
+  TEST_EQUAL(names("unknown", "-", "12"), Names("12", ""), ("the only one with this code"));
+  TEST_EQUAL(names("rail", "-", "K", "K"), Names("K", ""), ());
+  TEST_EQUAL(names("unknown", "Brive - Toulouse", "K"), Names("K", "Brive - Toulouse"), ());
+  TEST_EQUAL(names("unknown", "", "K"), Names("K", ""), ("nothing says that it is not known"));
+  TEST_EQUAL(names("unknown", "7", "K"), Names("K", "7"), ());
+  TEST_EQUAL(names("unknown", "東京", "K"), Names("K", "東京"), ());
+}
+
 UNIT_TEST(NetexImport_UnknownLineModeTakesJourneyMode)
 {
   auto const routeType = [](std::string const & lineMode, std::string const & journeyMode)

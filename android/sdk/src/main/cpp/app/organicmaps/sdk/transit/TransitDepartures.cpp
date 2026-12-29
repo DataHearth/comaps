@@ -38,7 +38,7 @@ jobject ToJavaRow(JNIEnv * env, timetable::BoardRow const & row)
   static jclass const departureClazz = jni::GetGlobalClassRef(env, "app/organicmaps/sdk/transit/StopBoard$Departure");
 
   jni::TScopedLocalRef const networkId(env, jni::ToJavaString(env, row.m_networkId));
-  jni::TScopedLocalRef const shortName(env, ToJavaName(env, row.m_route.m_shortName));
+  jni::TScopedLocalRef const shortName(env, ToJavaShortName(env, row.m_route));
   jni::TScopedLocalRef const longName(env, ToJavaName(env, row.m_route.m_longName));
   jni::TScopedLocalRef const headsign(env, ToJavaName(env, row.m_headsign));
   jni::TScopedLocalObjectArrayRef const departures(

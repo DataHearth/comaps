@@ -62,7 +62,7 @@ jobject ToJavaRide(JNIEnv * env, timetable::JourneyRide const & ride, JourneyRid
 
   auto const & tt = data.m_timetable;
   jni::TScopedLocalRef const networkId(env, jni::ToJavaString(env, networks[ride.m_network].m_id));
-  jni::TScopedLocalRef const shortName(env, ToJavaName(env, data.m_route.m_shortName));
+  jni::TScopedLocalRef const shortName(env, ToJavaShortName(env, data.m_route));
   jni::TScopedLocalRef const longName(env, ToJavaName(env, data.m_route.m_longName));
   jni::TScopedLocalRef const headsign(env, ToJavaName(env, tt.Headsign(data.m_trip)));
   jni::TScopedLocalRef const from(env, ToJavaName(env, tt.StopName(data.m_stops.front().m_stop)));

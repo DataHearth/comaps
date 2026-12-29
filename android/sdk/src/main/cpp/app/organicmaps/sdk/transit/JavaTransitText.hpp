@@ -1,5 +1,8 @@
 #pragma once
 
+#include "timetable/timetable.hpp"
+#include "timetable/transit_mode.hpp"
+
 #include <jni.h>
 
 #include <cstddef>
@@ -38,4 +41,11 @@ inline jstring ToJavaText(JNIEnv * env, std::string_view text, size_t maxBytes)
 inline jstring ToJavaName(JNIEnv * env, std::string_view name)
 {
   return ToJavaText(env, name, 500 /* maxBytes */);
+}
+
+// The symbol of its mode for a line without any name.
+inline jstring ToJavaShortName(JNIEnv * env, timetable::Route const & route)
+{
+  bool const isNamed = !route.m_shortName.empty() || !route.m_longName.empty();
+  return ToJavaName(env, isNamed ? route.m_shortName : timetable::SymbolOf(timetable::ModeOfRouteType(route.m_type)));
 }
