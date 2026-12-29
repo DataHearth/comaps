@@ -37,11 +37,34 @@ int GetBrightness(uint32_t rgb)
   return static_cast<int>((299 * red + 587 * green + 114 * blue) / 1000);
 }
 
-// What to draw around a line, and inside its circles: black or white, the one further from its color. Whatever the
-// color and the style of the map, one of the two stands out.
+// How far the channels of a color may be from black or white, and still be lost on a map of that shade.
+uint32_t constexpr kLostOnMap = 0x40;
+
+// The colors of a line, or of a part of it, on a light map and on a dark one.
+struct MapRgb
+{
+  bool operator==(MapRgb const &) const = default;
+  df::ColorConstant Name() const { return df::GetRgbColorName(m_day, m_night); }
+
+  uint32_t m_day, m_night;
+};
+
+// Only the outline of a line that has the shade of the map would be seen, and it is thin.
+MapRgb GetLineRgb(uint32_t rgb)
+{
+  auto const [darkest, lightest] = std::minmax({rgb >> 16, (rgb >> 8) & 0xFF, rgb & 0xFF});
+  return {darkest >= 0xFF - kLostOnMap ? kBlack : rgb, lightest <= kLostOnMap ? kWhite : rgb};
+}
+
+// What to draw around a line, and inside its circles: black or white, the one further from its color.
 uint32_t GetOutlineRgb(uint32_t rgb)
 {
   return GetBrightness(rgb) < 128 ? kWhite : kBlack;
+}
+
+MapRgb GetOutlineRgb(MapRgb rgb)
+{
+  return {GetOutlineRgb(rgb.m_day), GetOutlineRgb(rgb.m_night)};
 }
 
 // Inside a circle of two colors. Next to a dark one and a light one, neither black nor white may stand out from both.
@@ -53,6 +76,11 @@ uint32_t GetInnerRgb(uint32_t rgb1, uint32_t rgb2)
     return std::min(std::abs(brightness - GetBrightness(rgb1)), std::abs(brightness - GetBrightness(rgb2)));
   };
   return std::ranges::max({kWhite, kBlack, kGrey}, {}, contrast);
+}
+
+MapRgb GetInnerRgb(MapRgb rgb1, MapRgb rgb2)
+{
+  return {GetInnerRgb(rgb1.m_day, rgb2.m_day), GetInnerRgb(rgb1.m_night, rgb2.m_night)};
 }
 
 bool IsInWorld(ms::LatLon const & p)
@@ -79,7 +107,7 @@ struct RideLine
   // From the one where the user boards to the one where they alight.
   std::span<timetable::PatternStop const> m_stops;
   timetable::Mode m_mode;
-  uint32_t m_rgb;
+  MapRgb m_rgb;
   df::ColorConstant m_color, m_outlineColor;
   // Of what is under the symbol of the vehicle, which is white.
   df::ColorConstant m_symbolColor;
@@ -92,15 +120,15 @@ std::optional<RideLine> GetRideLine(timetable::JourneyRide const & ride, Journey
     return {};
   // The file may hold more than 24 bits.
   uint32_t const rgb = data->m_route.m_color & 0xFFFFFF;
-  uint32_t const outlineRgb = GetOutlineRgb(rgb);
+  auto const lineRgb = GetLineRgb(rgb);
   return RideLine{data->m_timetable,
                   ride,
                   data->m_stops,
                   timetable::ModeOfRouteType(data->m_route.m_type),
-                  rgb,
-                  df::GetRgbColorName(rgb),
-                  df::GetRgbColorName(outlineRgb),
-                  df::GetRgbColorName(outlineRgb == kWhite ? rgb : outlineRgb)};
+                  lineRgb,
+                  lineRgb.Name(),
+                  GetOutlineRgb(lineRgb).Name(),
+                  df::GetRgbColorName(GetOutlineRgb(rgb) == kWhite ? rgb : kBlack)};
 }
 
 // Only what the textures of the map have.
@@ -298,7 +326,7 @@ private:
     if (m_lastRgb != line.m_rgb)
     {
       marker.m_colors.push_back(line.m_color);
-      marker.m_innerColor = df::GetRgbColorName(GetInnerRgb(m_lastRgb, line.m_rgb));
+      marker.m_innerColor = GetInnerRgb(m_lastRgb, line.m_rgb).Name();
     }
     auto & mark = m_drawing.m_marks.back();
     mark.m_symbolName = GetSymbolName(line.m_mode);
@@ -311,7 +339,7 @@ private:
   // Of m_points, in mercator.
   double m_length = 0.0;
   // Of the previous ride.
-  uint32_t m_lastRgb = 0;
+  MapRgb m_lastRgb = {};
 };
 
 bool AreSame(df::Subroute const & a, df::Subroute const & b)

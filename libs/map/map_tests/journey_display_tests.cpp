@@ -15,12 +15,17 @@
 #include "drape_frontend/route_renderer.hpp"
 #include "drape_frontend/route_shape.hpp"
 
+#include "indexer/map_style.hpp"
+#include "indexer/map_style_reader.hpp"
+
 #include "drape/color.hpp"
 #include "drape/glsl_func.hpp"
 
 #include "geometry/latlon.hpp"
 #include "geometry/mercator.hpp"
 #include "geometry/point2d.hpp"
+
+#include "base/scope_guard.hpp"
 
 #include <cstdint>
 #include <cstdlib>
@@ -132,6 +137,17 @@ void TestIsRide(JourneyDrawing const & drawing, size_t style, uint32_t rgb, uint
   TEST(!s.m_pattern.m_isDashed, ());
 }
 
+MapStyle constexpr kDay = MapStyleWalkingLight, kNight = MapStyleWalkingDark;
+
+uint32_t RgbIn(MapStyle style, df::ColorConstant const & name)
+{
+  auto const before = GetStyleReader().GetCurrentStyle();
+  SCOPE_GUARD(restoreStyle, [before] { GetStyleReader().SetCurrentStyle(before); });
+  GetStyleReader().SetCurrentStyle(style);
+  auto const color = df::GetColorConstant(name);
+  return uint32_t{color.GetRed()} << 16 | uint32_t{color.GetGreen()} << 8 | color.GetBlue();
+}
+
 std::string NameOf(TransitMarkInfo const & mark)
 {
   TEST_LESS_OR_EQUAL(mark.m_titles.size(), 1, ());
@@ -174,6 +190,12 @@ UNIT_TEST(JourneyDrawing_RgbColor)
   TEST_EQUAL(df::GetColorConstant(df::GetRgbColorName(0x00000A)), dp::Color(0x00, 0x00, 0x0A, 0xFF), ());
   // A timetable file may hold any number.
   TEST_EQUAL(df::GetRgbColorName(0xFFE2001A), name, ());
+
+  auto const byStyle = df::GetRgbColorName(0x000001, 0xFFFFFE);
+  TEST_EQUAL(byStyle, "rgb_000001_fffffe", ());
+  TEST_EQUAL(RgbIn(kDay, byStyle), 0x000001, ());
+  TEST_EQUAL(RgbIn(kNight, byStyle), 0xFFFFFE, ());
+  TEST_EQUAL(df::GetRgbColorName(0xE2001A, 0xE2001A), name, ());
 }
 
 UNIT_TEST(JourneyDrawing_WalkRideWalk)
@@ -249,17 +271,34 @@ UNIT_TEST(JourneyDrawing_WithoutShape)
 
   // White, which cannot be seen by day without its outline.
   journey.m_rides = {Ride(plain, 0, 1)};
-  TestIsRide(BuildJourneyDrawing(journey, networks), 0, 0xFFFFFF, 0x000000);
+  TEST_EQUAL(BuildJourneyDrawing(journey, networks).m_subroutes.at(0).m_style.at(0).m_color,
+             df::GetRgbColorName(0x000000, 0xFFFFFF), ("without color"));
 }
 
-// Each color stands out from the map of the day or from that of the night, and its outline from the other one.
+// The outline stands out from the color. A line without a hue takes the other end of the greys on a map that would hide
+// it: of its two thin outlines alone, nobody would see that they are a line.
 UNIT_TEST(JourneyDrawing_Outline)
 {
-  uint32_t constexpr kBlack = 0x000000, kWhite = 0xFFFFFF, kPaleYellow = 0xFFF6A0;
-  for (auto const & [rgb, outline] :
-       {std::pair(kBlack, kWhite), std::pair(kWhite, kBlack), std::pair(kPaleYellow, kBlack),
-        std::pair(0xE2001Au, kWhite), std::pair(0x00963Fu, kWhite), std::pair(0x0000FFu, kWhite),
-        std::pair(0x00FF00u, kBlack), std::pair(0xF39200u, kBlack)})
+  uint32_t constexpr kBlack = 0x000000, kWhite = 0xFFFFFF, kPaleYellow = 0xFFF6A0, kNavy = 0x000080;
+  struct Colors
+  {
+    uint32_t m_rgb;
+    uint32_t m_day, m_dayOutline;
+    uint32_t m_night, m_nightOutline;
+    uint32_t m_symbol;
+  };
+  for (auto const & [rgb, day, dayOutline, night, nightOutline, symbol] : {
+           Colors{kBlack, kBlack, kWhite, kWhite, kBlack, kBlack},
+           Colors{0x303438, 0x303438, kWhite, kWhite, kBlack, 0x303438},
+           Colors{kWhite, kBlack, kWhite, kWhite, kBlack, kBlack},
+           Colors{0xDCDCDC, kBlack, kWhite, 0xDCDCDC, kBlack, kBlack},
+           Colors{0x808080, 0x808080, kBlack, 0x808080, kBlack, kBlack},
+           Colors{kNavy, kNavy, kWhite, kNavy, kWhite, kNavy},
+           Colors{kPaleYellow, kPaleYellow, kBlack, kPaleYellow, kBlack, kBlack},
+           Colors{0xE2001A, 0xE2001A, kWhite, 0xE2001A, kWhite, 0xE2001A},
+           Colors{0x0000FF, 0x0000FF, kWhite, 0x0000FF, kWhite, 0x0000FF},
+           Colors{0x00FF00, 0x00FF00, kBlack, 0x00FF00, kBlack, kBlack},
+       })
   {
     TimetableBuilder b;
     b.SetAgency("Test", "Etc/GMT-1");
@@ -272,14 +311,18 @@ UNIT_TEST(JourneyDrawing_Outline)
     journey.m_walks.resize(2);
     journey.m_rides = {Ride(0, 0, 2)};
     auto const drawing = BuildJourneyDrawing(journey, {Load(std::move(b))});
-    TestIsRide(drawing, 0, rgb, outline);
+    auto const & style = drawing.m_subroutes.at(0).m_style.at(0);
+    TEST_EQUAL(RgbIn(kDay, style.m_color), day, (rgb));
+    TEST_EQUAL(RgbIn(kDay, style.m_outlineColor), dayOutline, (rgb));
+    TEST_EQUAL(RgbIn(kNight, style.m_color), night, (rgb));
+    TEST_EQUAL(RgbIn(kNight, style.m_outlineColor), nightOutline, (rgb));
     for (auto const & marker : drawing.m_subroutes[0].m_markers)
     {
-      TEST_EQUAL(marker.m_colors, std::vector<df::ColorConstant>({df::GetRgbColorName(rgb)}), ());
-      TEST_EQUAL(marker.m_innerColor, df::GetRgbColorName(outline), ());
+      TEST_EQUAL(marker.m_colors, std::vector<df::ColorConstant>({style.m_color}), ());
+      TEST_EQUAL(marker.m_innerColor, style.m_outlineColor, ());
     }
-    // The symbol on it is white.
-    TEST_EQUAL(drawing.m_marks[0].m_color, df::GetRgbColorName(outline == kWhite ? rgb : outline), ());
+    // The symbol on it is white, whatever the style of the map.
+    TEST_EQUAL(drawing.m_marks[0].m_color, df::GetRgbColorName(symbol), ());
   }
 }
 
@@ -321,10 +364,10 @@ UNIT_TEST(JourneyDrawing_TransferAtTheSameStop)
   // The inside is neither like one half nor like the other.
   journey.m_rides = {Ride(bus, 0, 1), Ride(white, 0, 1)};
   TEST_EQUAL(BuildJourneyDrawing(journey, networks).m_subroutes.at(0).m_markers.at(1).m_innerColor,
-             df::GetRgbColorName(0x000000), ("dark, then white"));
+             df::GetRgbColorName(0xFFFFFF, 0x000000), ("dark, then white, which is black by day"));
   journey.m_rides = {Ride(toBlack, 0, 1), Ride(black, 0, 1)};
   TEST_EQUAL(BuildJourneyDrawing(journey, networks).m_subroutes.at(0).m_markers.at(1).m_innerColor,
-             df::GetRgbColorName(0x808080), ("white, then black"));
+             df::GetRgbColorName(0xFFFFFF, 0x000000), ("white, then black: the same on both maps"));
 }
 
 UNIT_TEST(JourneyDrawing_TurnsBack)
@@ -409,8 +452,8 @@ UNIT_TEST(JourneyDrawing_TurnsBack)
   TEST_EQUAL(BuildJourneyDrawing(journey, networks).m_subroutes[0].m_style.size(), 1, ());
 }
 
-// Of the circle where a line of the first color ends and one of the second begins.
-uint32_t InnerRgbOfTransfer(uint32_t firstRgb, uint32_t secondRgb)
+// Where a line of the first color ends and one of the second begins.
+df::SubrouteMarker MarkerOfTransfer(uint32_t firstRgb, uint32_t secondRgb)
 {
   TimetableBuilder b;
   b.SetAgency("Test", "Etc/GMT-1");
@@ -424,12 +467,7 @@ uint32_t InnerRgbOfTransfer(uint32_t firstRgb, uint32_t secondRgb)
   Journey journey;
   journey.m_walks.resize(3);
   journey.m_rides = {Ride(first, 0, 1), Ride(second, 0, 1)};
-  auto const drawing = BuildJourneyDrawing(journey, {Load(std::move(b))});
-  auto const & marker = drawing.m_subroutes.at(0).m_markers.at(1);
-  TEST_EQUAL(marker.m_colors,
-             std::vector<df::ColorConstant>({df::GetRgbColorName(firstRgb), df::GetRgbColorName(secondRgb)}), ());
-  auto const inner = df::GetColorConstant(marker.m_innerColor);
-  return uint32_t{inner.GetRed()} << 16 | uint32_t{inner.GetGreen()} << 8 | inner.GetBlue();
+  return BuildJourneyDrawing(journey, {Load(std::move(b))}).m_subroutes.at(0).m_markers.at(1);
 }
 
 int Brightness(uint32_t rgb)
@@ -440,10 +478,9 @@ int Brightness(uint32_t rgb)
 UNIT_TEST(JourneyDrawing_InsideOfATransfer)
 {
   uint32_t constexpr kBlack = 0x000000, kWhite = 0xFFFFFF, kDarkGreen = 0x00602F;
-  TEST_EQUAL(InnerRgbOfTransfer(kDarkGreen, 0xE2001A), kWhite, ());
-  TEST_EQUAL(InnerRgbOfTransfer(kWhite, 0xFFCD00), kBlack, ());
+  TEST_EQUAL(RgbIn(kDay, MarkerOfTransfer(kDarkGreen, 0xE2001A).m_innerColor), kWhite, ());
+  TEST_EQUAL(RgbIn(kNight, MarkerOfTransfer(kWhite, 0xFFCD00).m_innerColor), kBlack, ());
 
-  // The colors of the map do not change with its style: what stands out by day does by night.
   uint32_t const colors[] = {kBlack, kWhite, kDarkGreen, 0x808080, 0xE2001A, 0xFFCD00, 0x0000FF, 0x404040, 0xC0C0C0};
   for (uint32_t const first : colors)
   {
@@ -451,9 +488,14 @@ UNIT_TEST(JourneyDrawing_InsideOfATransfer)
     {
       if (first == second)
         continue;
-      auto const inner = Brightness(InnerRgbOfTransfer(first, second));
-      TEST_GREATER(std::abs(inner - Brightness(first)), 60, (first, second));
-      TEST_GREATER(std::abs(inner - Brightness(second)), 60, (first, second));
+      auto const marker = MarkerOfTransfer(first, second);
+      TEST(!marker.m_colors.empty(), (first, second));
+      for (auto const style : {kDay, kNight})
+      {
+        auto const inner = Brightness(RgbIn(style, marker.m_innerColor));
+        for (auto const & half : marker.m_colors)
+          TEST_GREATER(std::abs(inner - Brightness(RgbIn(style, half))), 60, (first, second, style));
+      }
     }
   }
 }
