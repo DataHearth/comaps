@@ -113,6 +113,9 @@ public:
   void Stop();
   // nullopt: leave now. The journey that the user selected answered another question: it is forgotten.
   void SetTime(std::optional<timetable::JourneyTime> time);
+  // Before Start(): the time that the user chose for the same points before the application was closed. Once it is
+  // over, they leave now.
+  void RestoreTime(timetable::JourneyTime const & time);
   // Later journeys than those of the last answer, or earlier ones with ArriveBy: the next ones in order, whatever lines
   // they take, until SetTime() or other points. Where some were left out before the last of those, it goes on from
   // there, and a part of the answer may come again. The selected journey stays. Does nothing when the answer has none.

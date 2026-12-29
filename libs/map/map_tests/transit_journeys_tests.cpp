@@ -31,6 +31,8 @@
 #include "platform/platform.hpp"
 #include "platform/settings.hpp"
 
+#include "coding/file_writer.hpp"
+
 #include "geometry/latlon.hpp"
 #include "geometry/mercator.hpp"
 #include "geometry/point2d.hpp"
@@ -2677,6 +2679,156 @@ UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_DrawnByEachEngine)
   Routing().CloseRouting(true /* removeRoutePoints */);
   MakeEngine();
   TEST(Marks().empty(), ());
+}
+
+// The route comes back after the system has closed the application.
+class SavedRouteTest : public JourneysRoutingTest
+{
+public:
+  SavedRouteTest() : m_settingsDir(GetPlatform().SettingsDir())
+  {
+    // Not the route of the user of this computer.
+    GetPlatform().SetSettingsDir(m_dir);
+    Install(kTisseo);
+  }
+
+  ~SavedRouteTest() { GetPlatform().SetSettingsDir(m_settingsDir); }
+
+protected:
+  void Save()
+  {
+    Routing().SaveRoutePoints();
+    WaitForFileThread();
+    TEST(Routing().HasSavedRoutePoints(), ());
+  }
+
+  // What starts again knows neither the points nor the time.
+  void Load(bool isExpected = true)
+  {
+    Routing().CloseRouting(true /* removeRoutePoints */);
+    Routing().SetRouter(routing::RouterType::Vehicle);
+    std::optional<bool> isLoaded;
+    Routing().LoadRoutePoints([&isLoaded](bool success)
+    {
+      isLoaded = success;
+      testing::StopEventLoop();
+    });
+    testing::RunEventLoop();
+    TEST_EQUAL(isLoaded, isExpected, ());
+  }
+
+  void BuildLoaded()
+  {
+    Routing().SetRouter(routing::RouterType::Transit);
+    Routing().BuildRoute();
+  }
+
+  void WriteFile(std::string const & json)
+  {
+    FileWriter(GetPlatform().SettingsPathForFile("route_points.dat")).Write(json.data(), json.size());
+  }
+
+  static void WaitForFileThread()
+  {
+    GetPlatform().RunTask(Platform::Thread::File,
+                          [] { GetPlatform().RunTask(Platform::Thread::Gui, [] { testing::StopEventLoop(); }); });
+    testing::RunEventLoop();
+  }
+
+  void TestTime(std::optional<JourneyTime> const & expected)
+  {
+    TEST_EQUAL(Get().m_now, !expected, ());
+    if (!expected)
+      return;
+    TEST(Get().m_time.m_kind == expected->m_kind, ());
+    TEST_EQUAL(Get().m_time.m_utc, expected->m_utc, ());
+  }
+
+  std::string const m_settingsDir;
+};
+
+UNIT_CLASS_TEST(SavedRouteTest, TransitJourneys_TimeSavedWithTheRoute)
+{
+  Build(kA, kC);
+  for (auto const & time : {std::optional(JourneyTime{Kind::ArriveBy, At(11, 0)}),
+                            std::optional(JourneyTime{Kind::DepartAt, At(9, 30)}), std::optional<JourneyTime>()})
+  {
+    m_journeys->SetTime(time);
+    Save();
+    Load();
+    BuildLoaded();
+    TestTime(time);
+    WaitForStatus(Status::Ready);
+  }
+}
+
+UNIT_CLASS_TEST(SavedRouteTest, TransitJourneys_SavedTimeIsOver)
+{
+  Build(kA, kC);
+  JourneyTime const time{Kind::DepartAt, At(9, 0)};
+  m_journeys->SetTime(time);
+  Save();
+  m_nowUtc = At(9, 0);
+  Load();
+  BuildLoaded();
+  TestTime(time);
+
+  Save();
+  m_nowUtc = At(9, 0, 1);
+  Load();
+  BuildLoaded();
+  TestTime({});
+}
+
+UNIT_CLASS_TEST(SavedRouteTest, TransitJourneys_SavedTimeOfAnotherRoute)
+{
+  Build(kA, kC);
+  JourneyTime const time{Kind::DepartAt, At(9, 0)};
+  m_journeys->SetTime(time);
+  Save();
+  Load();
+  // The user does not want it any more.
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  Routing().SetRouter(routing::RouterType::Transit);
+  Build(kA, kB);
+  TestTime({});
+
+  m_journeys->SetTime(time);
+  Save();
+  Load();
+  // They go by car, then change their mind.
+  Routing().BuildRoute();
+  BuildLoaded();
+  TestTime({});
+}
+
+UNIT_CLASS_TEST(SavedRouteTest, TransitJourneys_SavedByAnotherVersion)
+{
+  auto const point = [](int type, ms::LatLon const & pos)
+  {
+    auto const p = mercator::FromLatLon(pos);
+    return R"({"type":)" + std::to_string(type) + R"(,"title":"","subtitle":"","x":)" + std::to_string(p.x) +
+           R"(,"y":)" + std::to_string(p.y) + R"(,"replaceWithMyPosition":false})";
+  };
+  auto const points = "[" + point(static_cast<int>(RouteMarkType::Start), kA) + "," +
+                      point(static_cast<int>(RouteMarkType::Finish), kC) + "]";
+  WriteFile(points);
+  Load();
+  TEST_EQUAL(Routing().GetRoutePointsCount(), 2, ());
+  BuildLoaded();
+  TestTime({});
+
+  WriteFile(R"({"points":)" + points + R"(,"journeyTime":"noon"})");
+  Load();
+  TEST_EQUAL(Routing().GetRoutePointsCount(), 2, ("a time that means nothing costs only the time"));
+  BuildLoaded();
+  TestTime({});
+
+  for (std::string const broken : {"", "[]", "{}", R"({"points":7})", R"({"points":[]})", "nothing"})
+  {
+    WriteFile(broken);
+    Load(false /* isExpected */);
+  }
 }
 
 UNIT_CLASS_TEST(JourneysRoutingTest, TransitJourneys_NotTriedWhenNotSet)

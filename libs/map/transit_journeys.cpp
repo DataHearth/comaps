@@ -269,6 +269,13 @@ void TransitJourneys::SetTime(std::optional<JourneyTime> time)
   AskAt(time, false /* isNext */);
 }
 
+void TransitJourneys::RestoreTime(JourneyTime const & time)
+{
+  ASSERT(m_threadChecker.CalledOnOriginalThread(), ());
+  if (time.m_utc >= m_env.m_nowUtc())
+    m_chosenTime = time;
+}
+
 void TransitJourneys::ShowNext()
 {
   ASSERT(m_threadChecker.CalledOnOriginalThread(), ());

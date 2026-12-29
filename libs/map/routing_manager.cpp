@@ -167,8 +167,17 @@ RouteMarkData DeserializeRoutePoint(json_t * node)
   return data;
 }
 
-string SerializeRoutePoints(vector<RouteMarkData> const & points)
+// What the file of the route points holds.
+struct SavedRoute
 {
+  vector<RouteMarkData> m_points;
+  // Chosen by the user.
+  optional<timetable::JourneyTime> m_journeyTime;
+};
+
+string SerializeRoute(SavedRoute const & route)
+{
+  auto const & points = route.m_points;
   ASSERT_GREATER_OR_EQUAL(points.size(), 2, ());
   auto pointsNode = base::NewJSONArray();
   for (auto const & p : points)
@@ -177,20 +186,54 @@ string SerializeRoutePoints(vector<RouteMarkData> const & points)
     SerializeRoutePoint(pointNode.get(), p);
     json_array_append_new(pointsNode.get(), pointNode.release());
   }
-  unique_ptr<char, JSONFreeDeleter> buffer(json_dumps(pointsNode.get(), JSON_COMPACT));
+  auto root = base::NewJSONObject();
+  ToJSONObject(*root, "points", pointsNode);
+  if (auto const & time = route.m_journeyTime)
+  {
+    auto timeNode = base::NewJSONObject();
+    ToJSONObject(*timeNode, "arriveBy", time->m_kind == timetable::JourneyTime::Kind::ArriveBy);
+    ToJSONObject(*timeNode, "utc", time->m_utc);
+    ToJSONObject(*root, "journeyTime", timeNode);
+  }
+  unique_ptr<char, JSONFreeDeleter> buffer(json_dumps(root.get(), JSON_COMPACT));
   return string(buffer.get());
 }
 
-vector<RouteMarkData> DeserializeRoutePoints(string const & data)
+optional<timetable::JourneyTime> DeserializeJourneyTime(json_t * root)
+{
+  try
+  {
+    auto * node = base::GetJSONOptionalField(root, "journeyTime");
+    if (!node)
+      return {};
+    bool arriveBy = false;
+    int64_t utc = 0;
+    FromJSONObject(node, "arriveBy", arriveBy);
+    FromJSONObject(node, "utc", utc);
+    using Kind = timetable::JourneyTime::Kind;
+    return timetable::JourneyTime{arriveBy ? Kind::ArriveBy : Kind::DepartAt, utc};
+  }
+  catch (base::Json::Exception const &)
+  {
+    return {};
+  }
+}
+
+SavedRoute DeserializeRoute(string const & data)
 {
   try
   {
     base::Json root(data.c_str());
-
-    if (root.get() == nullptr || !json_is_array(root.get()))
+    if (root.get() == nullptr)
       return {};
 
-    size_t const sz = json_array_size(root.get());
+    // The points alone were the whole file before the journeys.
+    bool const hasOnlyPoints = json_is_array(root.get());
+    auto * pointsNode = hasOnlyPoints ? root.get() : base::GetJSONObligatoryField(root.get(), "points");
+    if (!json_is_array(pointsNode))
+      return {};
+
+    size_t const sz = json_array_size(pointsNode);
     if (sz == 0)
       return {};
 
@@ -198,7 +241,7 @@ vector<RouteMarkData> DeserializeRoutePoints(string const & data)
     result.reserve(sz);
     for (size_t i = 0; i < sz; ++i)
     {
-      auto pointNode = json_array_get(root.get(), i);
+      auto pointNode = json_array_get(pointsNode, i);
       if (pointNode == nullptr)
         continue;
 
@@ -212,7 +255,7 @@ vector<RouteMarkData> DeserializeRoutePoints(string const & data)
     if (result.size() < 2)
       return {};
 
-    return result;
+    return {std::move(result), hasOnlyPoints ? nullopt : DeserializeJourneyTime(root.get())};
   }
   catch (base::Json::Exception const &)
   {
@@ -1221,6 +1264,7 @@ void RoutingManager::CloseRouting(bool removeRoutePoints)
 
   if (removeRoutePoints)
   {
+    m_loadedJourneyTime.reset();
     m_bmManager->GetEditSession().ClearGroup(UserMark::Type::ROUTING);
     CancelRecommendation(Recommendation::RebuildAfterPointsLoading);
   }
@@ -1516,8 +1560,11 @@ void RoutingManager::BuildRoute(uint32_t timeoutSec)
   for (auto const & point : routePoints)
     points.push_back(point.m_position);
 
+  auto const loadedTime = std::exchange(m_loadedJourneyTime, {});
   if (m_transitJourneys && m_currentRouterType == RouterType::Transit)
   {
+    if (loadedTime)
+      m_transitJourneys->RestoreTime(*loadedTime);
     vector<ms::LatLon> places;
     places.reserve(points.size());
     for (auto const & point : points)
@@ -1898,22 +1945,23 @@ void RoutingManager::LoadRoutePoints(LoadRouteHandler const & handler)
       return;
     }
 
-    auto points = DeserializeRoutePoints(data);
-    if (handler && points.empty())
+    auto route = DeserializeRoute(data);
+    if (handler && route.m_points.empty())
     {
       handler(false /* success */);
       return;
     }
 
-    GetPlatform().RunTask(Platform::Thread::Gui, [this, handler, points = std::move(points)]() mutable
+    GetPlatform().RunTask(Platform::Thread::Gui, [this, handler, route = std::move(route)]() mutable
     {
       ASSERT(m_bmManager != nullptr, ());
+      m_loadedJourneyTime = route.m_journeyTime;
       // If we have found my position and the saved route used the user's position, we use my position as start point.
       bool routeUsedPosition = false;
       auto const & myPosMark = m_bmManager->MyPositionMark();
       auto editSession = m_bmManager->GetEditSession();
       editSession.ClearGroup(UserMark::Type::ROUTING);
-      for (auto & p : points)
+      for (auto & p : route.m_points)
       {
         // Check if the saved route used the user's position
         if (p.m_replaceWithMyPositionAfterRestart && p.m_pointType == RouteMarkType::Start)
@@ -1946,20 +1994,22 @@ void RoutingManager::LoadRoutePoints(LoadRouteHandler const & handler)
 
 void RoutingManager::SaveRoutePoints()
 {
-  auto points = GetRoutePointsToSave();
-  if (points.empty())
+  SavedRoute route{GetRoutePointsToSave(), {}};
+  if (route.m_points.empty())
   {
     DeleteSavedRoutePoints();
     return;
   }
+  if (m_transitJourneys && !m_transitJourneys->Get().m_now)
+    route.m_journeyTime = m_transitJourneys->Get().m_time;
 
-  GetPlatform().RunTask(Platform::Thread::File, [points = std::move(points)]()
+  GetPlatform().RunTask(Platform::Thread::File, [route = std::move(route)]()
   {
     try
     {
       auto const fileName = GetPlatform().SettingsPathForFile(kRoutePointsFile);
       FileWriter writer(fileName);
-      string const pointsData = SerializeRoutePoints(points);
+      string const pointsData = SerializeRoute(route);
       writer.Write(pointsData.c_str(), pointsData.length());
     }
     catch (RootException const & ex)

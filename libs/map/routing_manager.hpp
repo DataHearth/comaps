@@ -14,6 +14,8 @@
 #include "routing/routing_session.hpp"
 #include "routing/turns.hpp"
 
+#include "timetable/journey.hpp"
+
 #include "storage/storage_defines.hpp"
 
 #include "drape_frontend/drape_engine_safe_ptr.hpp"
@@ -379,11 +381,12 @@ public:
 
   /// \returns true if there are route points saved in file and false otherwise.
   bool HasSavedRoutePoints() const;
-  /// \brief It loads road points from file and delete file after loading.
+  /// \brief It loads road points from file and delete file after loading. The time chosen for the journeys comes back
+  /// with the next BuildRoute().
   /// The result of the loading will be sent via SafeCallback.
   using LoadRouteHandler = platform::SafeCallback<void(bool success)>;
   void LoadRoutePoints(LoadRouteHandler const & handler);
-  /// \brief It saves route points to file.
+  /// \brief It saves route points to file, with the time that the user chose for the journeys.
   void SaveRoutePoints();
   /// \brief It deletes file with saved route points if it exists.
   void DeleteSavedRoutePoints();
@@ -542,6 +545,8 @@ private:
   };
   TransitJourneys * m_transitJourneys = nullptr;
   std::optional<JourneysRequest> m_journeysRequest;
+  // Loaded with the route points, until they are built: the platforms close the route or change the router before.
+  std::optional<timetable::JourneyTime> m_loadedJourneyTime;
   // Set while the subroutes and the transit marks are those of a journey.
   std::optional<JourneyDrawing> m_journeyDrawing;
 
