@@ -313,7 +313,7 @@ UNIT_TEST(JourneyChoice_DifferentProposalsFirst)
   auto const chosen =
       Choose({MakeJourney(Sec(8, 0), Sec(8, 10), {{"1"}}), MakeJourney(Sec(8, 5), Sec(8, 15), {{"1-later"}}),
               MakeJourney(Sec(8, 10), Sec(8, 20), {{"1"}}), MakeJourney(Sec(8, 15), Sec(8, 25), {{"1"}}),
-              MakeJourney(Sec(8, 20), Sec(8, 40), {{"2"}}), MakeJourney(Sec(8, 25), Sec(8, 45), {{"1-CD"}, {"2-CD"}})});
+              MakeJourney(Sec(8, 20), Sec(8, 30), {{"2"}}), MakeJourney(Sec(8, 25), Sec(8, 35), {{"1-CD"}, {"2-CD"}})});
   TEST_EQUAL(Departures(chosen), Times({Sec(8, 0), Sec(8, 20), Sec(8, 25)}), ());
 }
 
@@ -335,13 +335,51 @@ UNIT_TEST(JourneyChoice_FurtherDeparturesFillThePlacesLeft)
   TEST_EQUAL(Departures(chosen), Times({Sec(8, 0), Sec(8, 5), Sec(8, 20)}), ());
 }
 
+// Another line hours later says less than the next departures.
+UNIT_TEST(JourneyChoice_OtherLinesWithinHalfAnHour)
+{
+  auto const secondDeparture = [](uint32_t otherSec)
+  {
+    auto const chosen =
+        Choose({MakeJourney(Sec(8, 0), Sec(8, 10), {{"1"}}), MakeJourney(Sec(8, 5), Sec(8, 15), {{"1-later"}}),
+                MakeJourney(otherSec, otherSec + 600, {{"2"}})},
+               Kind::DepartAt, 2);
+    return Departures(chosen).at(1);
+  };
+  TEST_EQUAL(secondDeparture(Sec(8, 30)), Sec(8, 30), ());
+  TEST_EQUAL(secondDeparture(Sec(8, 30, 1)), Sec(8, 5), ());
+
+  auto const firstDeparture = [](uint32_t otherSec)
+  {
+    auto const chosen =
+        Choose({MakeJourney(Sec(9, 0), Sec(9, 10), {{"1"}}), MakeJourney(Sec(8, 55), Sec(9, 5), {{"1-later"}}),
+                MakeJourney(otherSec, otherSec + 600, {{"2"}})},
+               Kind::ArriveBy, 2);
+    return Departures(chosen).at(0);
+  };
+  TEST_EQUAL(firstDeparture(Sec(8, 30)), Sec(8, 30), ());
+  TEST_EQUAL(firstDeparture(Sec(8, 29, 59)), Sec(8, 55), ());
+}
+
+// Counted from the best of those that are no last resort.
+UNIT_TEST(JourneyChoice_OtherLinesNextToALastResort)
+{
+  std::vector<JourneySource> const sources{{"first", &Network()}, {"second", &Network()}};
+  auto const chosen =
+      ChooseJourneys({MakeJourney(Sec(1, 0), Sec(6, 0), {{"1-CD"}}), MakeJourney(Sec(8, 0), Sec(8, 10), {{"1"}}),
+                      MakeJourney(Sec(8, 5), Sec(8, 15), {{"1-later"}}), MakeJourney(Sec(8, 20), Sec(8, 30), {{"2"}})},
+                     Kind::DepartAt, sources, 3,
+                     [](Journey const & journey) { return journey.m_arrivalUtc - journey.m_departureUtc > 7200; });
+  TEST_EQUAL(Departures(chosen), Times({Sec(1, 0), Sec(8, 0), Sec(8, 20)}), ());
+}
+
 UNIT_TEST(JourneyChoice_WhatMakesAProposal)
 {
   // Whether a journey with |rides| is another proposal than one with |base|, or gives way to a third one.
   auto const isOther = [](std::vector<Ride> const & base, std::vector<Ride> const & rides)
   {
     auto const chosen = Choose({MakeJourney(Sec(8, 0), Sec(8, 10), base), MakeJourney(Sec(8, 5), Sec(8, 15), rides),
-                                MakeJourney(Sec(8, 40), Sec(8, 50), {{"2"}, {"1"}, {"2"}})},
+                                MakeJourney(Sec(8, 10), Sec(8, 20), {{"2"}, {"1"}, {"2"}})},
                                Kind::DepartAt, 2);
     TEST_EQUAL(chosen.size(), 2, ());
     return Departures(chosen)[1] == Sec(8, 5);
@@ -486,7 +524,7 @@ UNIT_TEST(JourneyChoice_Next)
 {
   auto const next = [](std::vector<Journey> candidates, Kind kind = Kind::DepartAt, size_t count = 3)
   {
-    return Departures(ChooseNextJourneys(std::move(candidates), kind, count,
+    return Departures(ChooseNextJourneys(std::move(candidates), kind, count, count,
                                          [](Journey const & journey) { return journey.m_arrivalUtc % 2 == 1; }));
   };
   TEST(next({}).empty(), ());
@@ -512,11 +550,18 @@ UNIT_TEST(JourneyChoice_Next)
     TEST_EQUAL(next(candidates, kind, 5).size(), 5, ());
   }
 
+  auto const isLastResort = [](Journey const & journey) { return journey.m_arrivalUtc % 2 == 1; };
+  auto const count = [&](size_t minCount, size_t maxCount)
+  { return ChooseNextJourneys(candidates, Kind::DepartAt, minCount, maxCount, isLastResort).size(); };
+  TEST_EQUAL(count(3, 6), 4, ("the last resort is not needed"));
+  TEST_EQUAL(count(5, 6), 5, ());
+  TEST_EQUAL(count(2, 3), 3, ());
+
   // Getting off later on the same trip saves a walk of 20 minutes, for 10 minutes more.
   std::vector<Journey> const sameTrip{MakeJourney(Sec(8, 0), Sec(8, 30), {{"1-long", 0, 1}}, 1800),
                                       MakeJourney(Sec(8, 0), Sec(8, 40), {{"1-long", 0, 2}}, 600),
                                       MakeJourney(Sec(8, 10), Sec(8, 50), {{"2"}})};
-  auto const chosen = ChooseNextJourneys(sameTrip, Kind::DepartAt);
+  auto const chosen = ChooseNextJourneys(sameTrip, Kind::DepartAt, 3, 3);
   TEST_EQUAL(Arrivals(chosen), Times({Sec(8, 40), Sec(8, 50)}), ("the best one"));
 }
 

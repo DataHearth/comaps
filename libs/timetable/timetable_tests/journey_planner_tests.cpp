@@ -169,7 +169,7 @@ private:
   // What holds for every plan.
   void TestSound(PlanResult const & result) const
   {
-    TEST_LESS_OR_EQUAL(result.m_journeys.size(), 3, ());
+    TEST_LESS_OR_EQUAL(result.m_journeys.size(), m_inOrder ? 6 : 3, ());
     TEST_EQUAL(result.m_status == Status::Ok, !result.m_journeys.empty() || result.m_walkOnly.has_value(), ());
     TEST(std::ranges::is_sorted(result.m_journeys, {}, &Journey::m_departureUtc), ());
     for (Journey const & journey : result.m_journeys)
@@ -883,10 +883,10 @@ UNIT_TEST(JourneyPlanner_LongestWait)
       AddRide(b, "2", 1, kStopB, kStopD, Sec(9, 20) + publishedSec + more, Sec(9, 40));
       AddRide(b, "8:00", 0, kStopA, kStopD, Sec(8, 0), Sec(9, 50));
       AddRide(b, "8:10", 0, kStopA, kStopD, Sec(8, 10), Sec(10, 0));
-      AddRide(b, "12:00", 1, kStopA, kStopD, Sec(12, 0), Sec(12, 20));
+      AddRide(b, "9:30", 1, kStopA, kStopD, Sec(9, 30), Sec(10, 15));
       World world(b.Build());
-      // The other line at 12:00 is preferred once it is looked for.
-      auto const expected = more == 0 ? Ids({"wait", "8:00", "8:10"}) : Ids({"wait", "8:00", "12:00"});
+      // The other line at 09:30 is preferred once it is looked for.
+      auto const expected = more == 0 ? Ids({"wait", "8:00", "8:10"}) : Ids({"wait", "8:00", "9:30"});
       TEST_EQUAL(world.FirstTripIds(world.Plan()), expected, (publishedSec, more));
     }
   }
@@ -1449,25 +1449,20 @@ Timetable FrequentAndRare(uint32_t rareSec)
 
 UNIT_TEST(JourneyPlanner_LeftOutLater)
 {
-  World world(FrequentAndRare(Sec(8, 45)));
+  World world(FrequentAndRare(Sec(8, 25)));
   auto result = world.Plan();
   TEST_EQUAL(world.FirstTripIds(result), Ids({"1-0", "1-10", "2"}), ());
   TEST_EQUAL(result.m_leftOutUtc, JourneyUtc(kTuesday, Sec(8, 17)), ("two minutes and a margin before 08:20"));
 
   world.m_utc = *result.m_leftOutUtc;
   result = world.Plan();
-  TEST_EQUAL(world.FirstTripIds(result), Ids({"1-20", "1-30", "2"}), ());
-  TEST_EQUAL(result.m_leftOutUtc, JourneyUtc(kTuesday, Sec(8, 37)), ());
-
-  world.m_utc = *result.m_leftOutUtc;
-  result = world.Plan();
-  TEST_EQUAL(world.FirstTripIds(result), Ids({"1-40", "2", "1-50"}), ());
+  TEST_EQUAL(world.FirstTripIds(result), Ids({"1-20", "2", "1-30"}), ());
   TEST(!result.m_leftOutUtc, ("the next ones leave after all of them"));
 }
 
 UNIT_TEST(JourneyPlanner_LeftOutEarlier)
 {
-  World world(FrequentAndRare(Sec(8, 55)));
+  World world(FrequentAndRare(Sec(9, 35)));
   world.m_kind = Kind::ArriveBy;
   world.m_utc = JourneyUtc(kTuesday, Sec(10, 23));
   auto result = world.Plan();
@@ -1476,12 +1471,7 @@ UNIT_TEST(JourneyPlanner_LeftOutEarlier)
 
   world.m_utc = *result.m_leftOutUtc;
   result = world.Plan();
-  TEST_EQUAL(world.FirstTripIds(result), Ids({"2", "1-90", "1-100"}), ());
-  TEST_EQUAL(result.m_leftOutUtc, JourneyUtc(kTuesday, Sec(9, 43)), ());
-
-  world.m_utc = JourneyUtc(kTuesday, Sec(9, 33));
-  result = world.Plan();
-  TEST_EQUAL(world.FirstTripIds(result), Ids({"2", "1-60", "1-70"}), ());
+  TEST_EQUAL(world.FirstTripIds(result), Ids({"1-90", "2", "1-100"}), ());
   TEST(!result.m_leftOutUtc, ());
 }
 
@@ -1497,8 +1487,8 @@ UNIT_TEST(JourneyPlanner_LeftOutTogetherWithOneShown)
     uint32_t const sec = isFirst ? Sec(8, 0) : Sec(8, 40);
     AddRide(b, "1-short", 0, kStopA, stopE, sec, sec + 480);
     AddRide(b, "1-long", 0, kStopA, kStopD, sec, sec + 960);
-    AddRide(b, "2", 1, kStopA, kStopD, Sec(8, 20), Sec(8, 40));
-    AddRide(b, "3", line3, kStopA, kStopD, Sec(8, 30), Sec(8, 50));
+    AddRide(b, "2", 1, kStopA, kStopD, Sec(8, 20), Sec(8, 30));
+    AddRide(b, "3", line3, kStopA, kStopD, Sec(8, 25), Sec(8, 35));
     World world(b.Build());
     auto result = world.Plan();
     TEST_EQUAL(world.FirstTripIds(result), isFirst ? Ids({"1-short", "2", "3"}) : Ids({"2", "3", "1-short"}), ());
@@ -1595,25 +1585,70 @@ UNIT_TEST(JourneyPlanner_NextInOrder)
   };
 
   auto result = world.Plan();
-  test(result, {{"1-0", "2", "3"},
-                {"1-10", "1-20", "1-30"},
-                {"1-40", "1-50", "1-60"},
-                {"2", "1-70", "1-80"},
-                {"3", "1-90", "1-100"},
-                {"1-110", "1-120", "1-130"},
-                {"1-140", "1-150", "1-0"}});
+  test(result, {{"1-0", "1-10", "1-20"},
+                {"1-30", "1-40", "1-50", "1-60", "2", "1-70"},
+                {"1-80", "3", "1-90", "1-100", "1-110", "1-120"},
+                {"1-130", "1-140", "1-150"},
+                {"1-0", "1-10", "1-20", "1-30", "1-40", "1-50"}});
 
   world.m_kind = Kind::ArriveBy;
   world.m_inOrder = false;
   world.m_utc = JourneyUtc(kTuesday, Sec(11, 0));
   result = world.Plan();
-  test(result, {{"2", "3", "1-150"},
-                {"1-120", "1-130", "1-140"},
-                {"1-90", "1-100", "1-110"},
-                {"1-70", "1-80", "3"},
-                {"1-50", "1-60", "2"},
-                {"1-20", "1-30", "1-40"},
-                {"1-150", "1-0", "1-10"}});
+  test(result, {{"1-130", "1-140", "1-150"},
+                {"1-80", "3", "1-90", "1-100", "1-110", "1-120"},
+                {"1-30", "1-40", "1-50", "1-60", "2", "1-70"},
+                {"1-0", "1-10", "1-20"}});
+}
+
+// Less to walk makes up for a longer ride: a bus may leave before a metro and arrive after it.
+UNIT_TEST(JourneyPlanner_NextOfUnequalLengths)
+{
+  auto b = FarStops();
+  auto const stopE = b.AddStop({"E", "E", Away(kPosA, 660)});
+  auto const stopF = b.AddStop({"F", "F", Away(kPosD, -600)});
+  Ids all;
+  for (uint32_t minute = 0; minute < 4 * 60; minute += 20)
+  {
+    all.push_back("metro" + std::to_string(minute));
+    AddRide(b, all.back(), 0, stopE, stopF, Sec(8, minute), Sec(8, minute + 4));
+  }
+  for (uint32_t minute = 35; minute < 4 * 60; minute += 60)
+  {
+    all.push_back("bus" + std::to_string(minute));
+    AddRide(b, all.back(), 1, kStopA, kStopD, Sec(8, minute), Sec(8, minute + 44));
+  }
+  std::ranges::sort(all);
+  World world(b.Build());
+
+  for (auto const kind : {Kind::DepartAt, Kind::ArriveBy})
+  {
+    // Whichever minute the pages start from.
+    for (uint32_t minute = 0; minute < 60; minute += 5)
+    {
+      world.m_kind = kind;
+      world.m_inOrder = false;
+      world.m_utc = JourneyUtc(kTuesday, kind == Kind::ArriveBy ? Sec(13, minute) : Sec(6, minute));
+      Ids seen;
+      auto const isSameDay = [](Journey const & journey)
+      {
+        return journey.m_departureUtc > JourneyUtc(kTuesday, Sec(5, 0)) &&
+               journey.m_departureUtc < JourneyUtc(kTuesday, Sec(14, 0));
+      };
+      bool isLast = false;
+      for (auto result = world.Plan(); !isLast; result = world.PlanNext(result))
+      {
+        isLast = !std::ranges::all_of(result.m_journeys, isSameDay);
+        for (Journey const & journey : result.m_journeys)
+          if (isSameDay(journey))
+            seen.push_back(world.TripId(journey.m_rides[0]));
+      }
+      std::ranges::sort(seen);
+      auto const repeated = std::ranges::unique(seen);
+      seen.erase(repeated.begin(), repeated.end());
+      TEST_EQUAL(seen, all, (kind == Kind::ArriveBy, minute));
+    }
+  }
 }
 
 // Two of the three journeys of the first two hours are on the same bus, for who walks more or less at the end.
@@ -1638,7 +1673,7 @@ UNIT_TEST(JourneyPlanner_NextAfterLongWaits)
   World world(Night({Sec(7, 0), Sec(7, 10), Sec(7, 20), Sec(7, 30)}));
   world.m_utc = JourneyUtc(kTuesday, Sec(23, 30));
   world.m_inOrder = true;
-  TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"420", "430", "440"}), ());
+  TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"420", "430", "440", "450"}), ());
   world.m_timetables[0] = Night({Sec(7, 0), Sec(7, 10)});
   TEST_EQUAL(world.FirstTripIds(world.Plan()), Ids({"evening0", "420", "430"}), ("the place left"));
 }

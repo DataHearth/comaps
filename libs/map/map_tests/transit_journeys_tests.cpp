@@ -1458,30 +1458,31 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNext)
   m_journeys->ShowNext();
   TEST_EQUAL(Get().m_time.m_utc, At(8, 19, 1), ("the next ones are not there yet"));
   WaitForStatus(Status::Ready);
-  TEST_EQUAL(Departures(), Times({At(8, 30), At(8, 40), At(8, 50)}), ());
+  TEST_EQUAL(Departures(), Times({At(8, 30), At(8, 40), At(8, 50), At(9, 0), At(9, 10), At(9, 20)}), ());
 
   // A journey that was selected stays in the list, but does not count.
-  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::ArriveBy, At(10, 0)}); });
-  TEST_EQUAL(Departures(), Times({At(9, 10), At(9, 20), At(9, 30)}), ());
+  WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::ArriveBy, At(12, 0)}); });
+  TEST_EQUAL(Departures(), Times({At(11, 10), At(11, 20), At(11, 30)}), ());
   m_journeys->Select(0);
   WaitForSearch([this] { m_journeys->ShowNext(); });
-  TEST_EQUAL(Get().m_time.m_utc, At(9, 31, 59), ("the first one arrives at 09:32"));
+  TEST_EQUAL(Get().m_time.m_utc, At(11, 31, 59), ("the first one arrives at 11:32"));
   TEST(Get().m_time.m_kind == Kind::ArriveBy, ());
-  TEST_EQUAL(Departures(), Times({At(8, 40), At(8, 50), At(9, 0), At(9, 10)}), ());
-  TEST_EQUAL(Get().m_selected, 3, ());
+  TEST_EQUAL(Departures(), Times({At(10, 10), At(10, 20), At(10, 30), At(10, 40), At(10, 50), At(11, 0), At(11, 10)}),
+             ());
+  TEST_EQUAL(Get().m_selected, 6, ());
   WaitForSearch([this] { m_journeys->ShowNext(); });
-  TEST_EQUAL(Get().m_time.m_utc, At(9, 1, 59), ());
+  TEST_EQUAL(Get().m_time.m_utc, At(10, 31, 59), ());
 
   // From the list on the screen, whatever is searched.
   m_streets.Hold(true);
   m_journeys->SetTime(JourneyTime{Kind::DepartAt, At(11, 0)});
   int const made = m_streets.RestartHeld([this] { m_journeys->ShowNext(); });
   TEST(Get().m_time.m_kind == Kind::ArriveBy, ());
-  TEST_EQUAL(Get().m_time.m_utc, At(8, 31, 59), ());
+  TEST_EQUAL(Get().m_time.m_utc, At(9, 31, 59), ());
   // Again: it is what is searched already.
   m_journeys->ShowNext();
   WaitForSearch([this] { m_streets.Hold(false); });
-  TEST_EQUAL(Get().m_time.m_utc, At(8, 31, 59), ());
+  TEST_EQUAL(Get().m_time.m_utc, At(9, 31, 59), ());
   TEST_EQUAL(m_streets.m_made, made, ());
 }
 
@@ -1490,9 +1491,10 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNext)
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNextSkipsNothing)
 {
   auto files = TwoLines(8 * 60, 10 * 60);
-  files["trips.txt"] += "R3,WK,3-0905,\nR1,WK,1-0840b,\nR1,WK,1-0919,\n";
+  files["trips.txt"] += "R3,WK,3-0825,\nR3,WK,3-0935,\nR1,WK,1-0840b,\nR1,WK,1-0919,\n";
   files["stop_times.txt"] +=
-      "3-0905,09:05:00,09:05:00,A,1\n3-0905,09:15:00,09:15:00,B,2\n"
+      "3-0825,08:25:00,08:25:00,A,1\n3-0825,08:35:00,08:35:00,B,2\n"
+      "3-0935,09:35:00,09:35:00,A,1\n3-0935,09:45:00,09:45:00,B,2\n"
       "1-0840b,08:40:30,08:40:30,A,1\n1-0840b,08:50:30,08:50:30,B,2\n"
       "1-0919,09:19:30,09:19:30,A,1\n1-0919,09:29:30,09:29:30,B,2\n";
   Publish(kTisseo, files);
@@ -1512,17 +1514,17 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNextSkipsNothing)
       TEST(isLater ? Get().m_time.m_utc > before : Get().m_time.m_utc < before, ());
     }
   };
-  std::set<int64_t> all{At(9, 5), At(8, 40, 30), At(9, 19, 30)};
+  std::set<int64_t> all{At(8, 25), At(9, 35), At(8, 40, 30), At(9, 19, 30)};
   for (int minute = 0; minute <= 120; minute += 10)
     all.insert(At(8, minute));
 
   StartAndWait({kA, kB});
-  TEST_EQUAL(Departures(), Times({At(8, 0), At(8, 10), At(9, 5)}), ());
+  TEST_EQUAL(Departures(), Times({At(8, 0), At(8, 10), At(8, 25)}), ());
   auto seen = showAll(At(10, 0));
   TEST(std::ranges::includes(seen, all), (seen));
 
   WaitForSearch([this] { m_journeys->SetTime(JourneyTime{Kind::ArriveBy, At(10, 10)}); });
-  TEST_EQUAL(Departures(), Times({At(9, 5), At(9, 50), At(10, 0)}), ());
+  TEST_EQUAL(Departures(), Times({At(9, 35), At(9, 50), At(10, 0)}), ());
   seen = showAll(At(8, 0));
   TEST(std::ranges::includes(seen, all), (seen));
 }
@@ -1532,18 +1534,19 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNextSkipsNothing)
 UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNextInOrder)
 {
   auto files = TwoLines(8 * 60, 10 * 60);
-  files["trips.txt"] += "R2,WK,2-0905,\nR3,WK,3-0915,\n";
+  files["trips.txt"] += "R2,WK,2-0815,\nR3,WK,3-0825,\n";
   files["stop_times.txt"] +=
-      "2-0905,09:05:00,09:05:00,A,1\n2-0905,09:15:00,09:15:00,B,2\n"
-      "3-0915,09:15:00,09:15:00,A,1\n3-0915,09:25:00,09:25:00,B,2\n";
+      "2-0815,08:15:00,08:15:00,A,1\n2-0815,08:25:00,08:25:00,B,2\n"
+      "3-0825,08:25:00,08:25:00,A,1\n3-0825,08:35:00,08:35:00,B,2\n";
   Publish(kTisseo, files);
   Publish(kLio, TwoLines(20 * 60, 21 * 60));
   Install(kTisseo);
   SetFeed(kTisseoRtUrl, {});
   m_journeys->SetPanelOpen(true);
   StartAndWait({kA, kB});
-  Times const different{At(8, 0), At(9, 5), At(9, 15)}, next{At(8, 10), At(8, 20), At(8, 30)},
-      afterNext{At(8, 40), At(8, 50), At(9, 0)};
+  Times const different{At(8, 0), At(8, 15), At(8, 25)},
+      next{At(8, 10), At(8, 15), At(8, 20), At(8, 25), At(8, 30), At(8, 40)},
+      afterNext{At(8, 50), At(9, 0), At(9, 10), At(9, 20), At(9, 30), At(9, 40)};
   TEST_EQUAL(Departures(), different, ());
   WaitUntil([this] { return !Get().m_networks[0].m_feeds.empty(); });
   WaitForSearch([this] { m_journeys->ShowNext(); });
@@ -1579,7 +1582,7 @@ UNIT_CLASS_TEST(JourneysTest, TransitJourneys_ShowNextInOrder)
   // The time stays, the question is another one.
   WaitForSearch([this] { m_journeys->ShowNext(); });
   StartAndWait({kA, {43.6499, 1.44}});
-  TEST_EQUAL(Departures(), Times({At(8, 10), At(9, 5), At(9, 15)}), ("other ends"));
+  TEST_EQUAL(Departures(), Times({At(8, 10), At(8, 15), At(8, 25)}), ("other ends"));
   WaitForSearch([this] { m_journeys->ShowNext(); });
   m_journeys->Stop();
   WaitForSearch([&]

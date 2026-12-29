@@ -31,6 +31,8 @@ uint32_t constexpr kMaxWalkOnlySec = 2 * 3600;
 uint32_t constexpr kShortWalkOnlySec = 30 * 60;
 
 size_t constexpr kOfferedCount = 3;
+// With three, a user in a dense centre goes forward by a few minutes only.
+size_t constexpr kNextCount = 6;
 uint32_t constexpr kMaxRepeats = 3;
 int64_t constexpr kReachSec = 24 * 3600;
 // One after the other, kReachSec in all.
@@ -184,7 +186,8 @@ private:
   struct Candidates
   {
     std::vector<Journey> m_journeys;
-    // For DepartAt: those that leave before the first time or arrive by the second one are all known.
+    // Those that leave before the first time, or for ArriveBy from it on, are all known, and so are those that arrive
+    // by the second one, or for ArriveBy from it on.
     int64_t m_searchedUtc, m_completeUtc;
   };
 
@@ -327,7 +330,7 @@ private:
     {
       int64_t const fromUtc = IsArriveBy() ? m_time.m_utc - reachSec - windowSec : m_time.m_utc + reachSec;
       std::ranges::move(FindInWindow(fromUtc, fromUtc + windowSec), std::back_inserter(candidates.m_journeys));
-      candidates.m_searchedUtc = fromUtc + windowSec;
+      candidates.m_searchedUtc = IsArriveBy() ? fromUtc : fromUtc + windowSec;
       reachSec += windowSec;
 
       // For ArriveBy, a journey with intermediate points may leave before the window: until the search gets there, one
@@ -340,11 +343,11 @@ private:
         return Choose(std::move(good));
       };
       auto good = chooseGood();
-      while (good.size() == kOfferedCount && AddBetterLater(candidates, good))
+      while (good.size() >= kOfferedCount && AddBetterLater(candidates, good))
         good = chooseGood();
       if (m_cancellable.IsCancelled())
         return {};
-      if (good.size() == kOfferedCount)
+      if (good.size() >= kOfferedCount)
         break;
     }
     return candidates;
@@ -365,10 +368,26 @@ private:
     return true;
   }
 
+  // The same for ArriveBy: a journey that leaves before the last window may still arrive after one of |chosen|. It is
+  // then longer than the one that arrives first, and worth offering only up to the cost of that one.
+  bool AddLongerEarlier(Candidates & candidates, std::vector<Journey> const & chosen)
+  {
+    if (!IsArriveBy() || chosen.empty())
+      return false;
+    Journey const & first = *std::ranges::min_element(chosen, {}, &Journey::m_arrivalUtc);
+    if (first.m_arrivalUtc >= candidates.m_completeUtc)
+      return false;
+    int64_t const fromUtc = std::max(first.m_arrivalUtc - CostOf(first), m_time.m_utc - kReachSec);
+    if (fromUtc < candidates.m_searchedUtc)
+      std::ranges::move(FindInWindow(fromUtc, candidates.m_searchedUtc), std::back_inserter(candidates.m_journeys));
+    candidates.m_completeUtc = first.m_arrivalUtc;
+    return fromUtc < candidates.m_searchedUtc;
+  }
+
   std::vector<Journey> OfferTheBest(Candidates & candidates, std::optional<WalkRouter::Path> const & walkOnly)
   {
     auto offered = Offer(candidates.m_journeys, walkOnly);
-    while (AddBetterLater(candidates, offered))
+    while (AddBetterLater(candidates, offered) || AddLongerEarlier(candidates, offered))
       offered = Offer(candidates.m_journeys, walkOnly);
     return offered;
   }
@@ -518,7 +537,7 @@ private:
   std::vector<Journey> Choose(std::vector<Journey> journeys) const
   {
     auto const isLastResort = [this](Journey const & journey) { return HasLongWait(journey); };
-    return m_inOrder ? ChooseNextJourneys(std::move(journeys), m_time.m_kind, kOfferedCount, isLastResort)
+    return m_inOrder ? ChooseNextJourneys(std::move(journeys), m_time.m_kind, kOfferedCount, kNextCount, isLastResort)
                      : ChooseJourneys(std::move(journeys), m_time.m_kind, m_sources, kOfferedCount, isLastResort);
   }
 

@@ -89,7 +89,8 @@ struct PlanResult
   Status m_status = Status::NoTimetable;
   // As the crow flies, whatever the streets say: when they are not on the device, the map is what is missing.
   bool m_hasStopsNearEnds = false;
-  // Three at most, sorted by departure. Every walk is routed, or estimated outside the maps.
+  // Three at most, or six with PlanRequest::m_inOrder, sorted by departure. Every walk is routed, or estimated outside
+  // the maps.
   std::vector<Journey> m_journeys;
   // Set when journeys were left out, for want of room, after the first of m_journeys, up to the time of the last one:
   // when the first of them leaves, or for ArriveBy when the last of them arrives. The next journeys are to be looked
