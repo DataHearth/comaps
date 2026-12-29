@@ -36,14 +36,17 @@ std::string HostOf(std::string_view url)
   return std::string(url.substr(0, url.find(':')));
 }
 
-uint32_t WaitSec(uint32_t intervalSec, uint32_t failures)
-{
-  return failures == 0 ? intervalSec : timetable::RetryDelaySec(intervalSec, failures - 1);
-}
-
 bool IsHeavy(uint64_t size)
 {
   return size > timetable::kHeavyFeedBytes;
+}
+
+uint32_t WaitSec(uint32_t intervalSec, uint32_t failures, uint64_t size)
+{
+  if (failures == 0)
+    return intervalSec;
+  // One failure at the pace that saves data would be enough for the estimates to grow too old.
+  return timetable::RetryDelaySec(IsHeavy(size) ? intervalSec : timetable::kLightRefreshSec, failures - 1);
 }
 
 // Not just "not heavy": the size may not be known yet.
@@ -262,7 +265,7 @@ std::optional<int64_t> TransitRealtime::NextReadUtc(RealtimeFeed const & feed, F
   auto const interval = IntervalSec(feed, &state, connection);
   if (!interval)
     return {};
-  return state.m_endedAtUtc ? *state.m_endedAtUtc + WaitSec(*interval, state.m_failures) : nowUtc;
+  return state.m_endedAtUtc ? *state.m_endedAtUtc + WaitSec(*interval, state.m_failures, SizeOf(feed, &state)) : nowUtc;
 }
 
 void TransitRealtime::Start(std::string const & networkId, RealtimeFeed const & feed, int64_t nowUtc)
@@ -323,7 +326,7 @@ void TransitRealtime::OnDownloaded(std::string const & networkId, RealtimeFeed c
   {
     bool const classChanged = state.m_size == 0 || IsHeavy(state.m_size) != IsHeavy(response.m_size);
     state.m_size = response.m_size;
-    // Only the class is read back, so the file is not rewritten at every download.
+    // Only being heavy matters before the next answer, so the file is not rewritten at every download.
     if (classChanged)
       SaveSizes();
   }

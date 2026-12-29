@@ -302,6 +302,38 @@ UNIT_TEST(TransitRealtime_HeavyFeedOnMobileIsManual)
   TEST_EQUAL(f.Gets(), 3, ());
 }
 
+UNIT_TEST(TransitRealtime_MediumFeedOnMobileEvery2Min)
+{
+  Fixture f;
+  f.Serve(kUrl, 200, DelayFeed(0 /* timestampUtc */, 400 * 1024));
+  f.m_connection = Connection::Mobile;
+
+  f.Watch({kLight});
+  TEST_EQUAL(f.Gets(), 1, ("nothing says its size yet"));
+  f.Advance(119);
+  TEST_EQUAL(f.Gets(), 1, ());
+  TEST(!f.Rt().Get(kLight).m_manual, ());
+  TEST_EQUAL(f.Rt().Get(kLight).m_fresh.size(), 1, ());
+  f.Advance(1);
+  TEST_EQUAL(f.Gets(), 2, ());
+
+  // The estimates must not grow too old meanwhile.
+  f.Serve(kUrl, 500, {});
+  f.Advance(120);
+  TEST_EQUAL(f.Gets(), 3, ());
+  f.Serve(kUrl, 200, DelayFeed(0 /* timestampUtc */, 400 * 1024));
+  f.Advance(30);
+  TEST_EQUAL(f.Gets(), 4, ());
+  f.Advance(119);
+  TEST_EQUAL(f.Gets(), 4, ());
+
+  f.m_connection = Connection::Wifi;
+  f.Advance(30);
+  TEST_EQUAL(f.Gets(), 5, ());
+  f.Advance(30);
+  TEST_EQUAL(f.Gets(), 6, ());
+}
+
 UNIT_TEST(TransitRealtime_SizeLearnedFromTheAnswer)
 {
   Fixture f;

@@ -10,7 +10,8 @@ namespace realtime_policy_tests
 {
 using namespace timetable;
 
-uint64_t constexpr kLight = 100 * 1024;
+uint64_t constexpr kLight = kSmallFeedBytes;
+uint64_t constexpr kMedium = kSmallFeedBytes + 1;
 uint64_t constexpr kHeavy = kHeavyFeedBytes + 1;
 
 UNIT_TEST(Policy_RefreshInterval)
@@ -27,12 +28,20 @@ UNIT_TEST(Policy_RefreshInterval)
   TEST_EQUAL(RefreshIntervalSec(kHeavy, Connection::None, saving), std::nullopt, ());
   TEST_EQUAL(RefreshIntervalSec(kHeavy, Connection::Mobile, unlimited), std::optional<uint32_t>(30), ());
   TEST_EQUAL(RefreshIntervalSec(kHeavy, Connection::Wifi, unlimited), std::optional<uint32_t>(30), ());
-  TEST_EQUAL(RefreshIntervalSec(kHeavyFeedBytes, Connection::Mobile, saving), std::optional<uint32_t>(30), ());
+  for (auto const size : {kMedium, kHeavyFeedBytes})
+  {
+    TEST_EQUAL(RefreshIntervalSec(size, Connection::Wifi, saving), std::optional<uint32_t>(30), (size));
+    for (auto const connection : {Connection::None, Connection::Mobile})
+    {
+      TEST_EQUAL(RefreshIntervalSec(size, connection, saving), std::optional<uint32_t>(120), (size, connection));
+      TEST_EQUAL(RefreshIntervalSec(size, connection, unlimited), std::optional<uint32_t>(30), (size, connection));
+    }
+  }
   TEST_EQUAL(RefreshIntervalSec(0, Connection::Mobile, saving), std::optional<uint32_t>(30), ());
 
   for (auto const connection : {Connection::None, Connection::Wifi, Connection::Mobile})
   {
-    for (auto const size : {uint64_t{0}, kLight, kHeavy})
+    for (auto const size : {uint64_t{0}, kLight, kMedium, kHeavy})
     {
       TEST_EQUAL(RefreshIntervalSec(size, connection, disabled), std::nullopt, (size, connection));
       TEST_EQUAL(RefreshIntervalSec(size, connection, {.m_enabled = false, .m_saveData = false}), std::nullopt,

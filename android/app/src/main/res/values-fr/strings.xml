@@ -1063,7 +1063,7 @@
     <string name="transit_realtime">Temps réel</string>
     <string name="transit_realtime_summary">Retards, annulations et perturbations quand une fiche d\'arrêt ou un itinéraire est ouvert</string>
     <string name="transit_realtime_save_data">Économiser les données</string>
-    <string name="transit_realtime_save_data_summary">En données mobiles, les flux lourds ne sont actualisés qu\'à la demande</string>
+    <string name="transit_realtime_save_data_summary">En données mobiles, actualiser moins souvent, et les flux lourds à la demande seulement</string>
     <string name="transit_realtime_key_required">Temps réel : clé requise</string>
     <string name="transit_realtime_key_refused">Temps réel : clé refusée</string>
     <string name="transit_realtime_key_saved">Temps réel : clé enregistrée</string>

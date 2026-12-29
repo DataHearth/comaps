@@ -6,9 +6,10 @@
 
 namespace timetable
 {
+uint64_t constexpr kSmallFeedBytes = 100 * 1024;
 uint64_t constexpr kHeavyFeedBytes = 2 * 1024 * 1024;
 uint32_t constexpr kLightRefreshSec = 30;
-uint32_t constexpr kHeavyWifiRefreshSec = 120;
+uint32_t constexpr kSavingRefreshSec = 120;
 uint32_t constexpr kMaxRetrySec = 300;
 int64_t constexpr kFeedMaxAgeSec = 300;
 

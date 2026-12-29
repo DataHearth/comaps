@@ -8,12 +8,13 @@ std::optional<uint32_t> RefreshIntervalSec(uint64_t sizeBytes, Connection connec
 {
   if (!policy.m_enabled)
     return std::nullopt;
-  if (sizeBytes <= kHeavyFeedBytes || !policy.m_saveData)
+  if (sizeBytes <= kSmallFeedBytes || !policy.m_saveData)
     return kLightRefreshSec;
+  bool const isHeavy = sizeBytes > kHeavyFeedBytes;
   // A connection of unknown kind (VPN, Ethernet) is spared like mobile data.
   if (connection == Connection::Wifi)
-    return kHeavyWifiRefreshSec;
-  return std::nullopt;
+    return isHeavy ? kSavingRefreshSec : kLightRefreshSec;
+  return isHeavy ? std::nullopt : std::optional(kSavingRefreshSec);
 }
 
 uint32_t RetryDelaySec(uint32_t intervalSec, uint32_t doublings)
