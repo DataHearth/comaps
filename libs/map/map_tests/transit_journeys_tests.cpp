@@ -2550,6 +2550,23 @@ UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_NotFramedAfterTwoQuestionsW
   WaitForStatus(Status::Ready);
   TEST(!Marks().empty(), ());
   TEST(!IsFramed(), ("nobody asked"));
+
+  // The same when the network went away in between.
+  Routing().CloseRouting(true /* removeRoutePoints */);
+  m_journeys->SetPanelOpen(true);
+  int64_t const newLastTrip = At(19, 0) + lastDay;
+  m_journeys->SetTime(JourneyTime{Kind::DepartAt, newLastTrip});
+  Build(kA, kC);
+  WaitForStatus(Status::NoJourney);
+  WaitForSearch([&] { m_journeys->SetTime(JourneyTime{Kind::DepartAt, newLastTrip + 3600}); });
+  TEST_EQUAL(Get().m_status, Status::NoJourney, ());
+  Change([this] { m_manager->Remove(kTisseo); });
+  WaitForStatus(Status::NoTimetable);
+  Publish(kTisseo, TwoLines(8 * 60, 22 * 60));
+  Install(kTisseo);
+  WaitForStatus(Status::Ready);
+  TEST(!Marks().empty(), ());
+  TEST(!IsFramed(), ("nobody asked"));
 }
 
 // The map moves to the journeys that are there when the panel is laid out.
