@@ -2290,6 +2290,35 @@ protected:
   }
 };
 
+// The place page names every stop, though the map only shows the names of those where the user boards or alights.
+UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_NamesOfTheStops)
+{
+  std::vector<TransitMarkInfo> marks(3);
+  marks[0].m_type = TransitMarkInfo::Type::KeyStop;
+  marks[0].m_titles = {{"Capitole", df::ColorConstant()}};
+  marks[1].m_undrawnName = "Jean Jaurès";
+  for (size_t i = 0; i < marks.size(); ++i)
+    marks[i].m_point = mercator::FromLatLon(43.60 + 0.01 * i, 1.44);
+  auto & bookmarks = m_framework->GetBookmarkManager();
+  CreateTransitMarks(marks, bookmarks, {}, 10.0f /* maxSubrouteWidth */);
+
+  std::map<double, std::pair<std::string, bool>> names;
+  for (auto const id : Marks())
+  {
+    place_page::BuildInfo info;
+    info.m_userMarkId = id;
+    m_framework->BuildAndSetPlacePageInfo(info);
+    auto const * mark = static_cast<TransitMark const *>(bookmarks.GetUserMark(id));
+    names[mark->GetPivot().y] = {m_framework->GetCurrentPlacePageInfo().GetTitle(), !mark->GetTitleDecl()->empty()};
+  }
+  std::vector<std::pair<std::string, bool>> inOrder;
+  for (auto const & [y, name] : names)
+    inOrder.push_back(name);
+  TEST_EQUAL(inOrder[0], std::pair(std::string("Capitole"), true), ());
+  TEST_EQUAL(inOrder[1], std::pair(std::string("Jean Jaurès"), false), ());
+  TEST(!inOrder[2].first.empty() && !inOrder[2].second, ("a point of the map"));
+}
+
 UNIT_CLASS_TEST(JourneysDrawingTest, TransitJourneys_DrawnOnlyWhenTheyChange)
 {
   MakeEngine();

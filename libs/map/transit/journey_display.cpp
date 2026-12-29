@@ -67,6 +67,12 @@ struct RideLine
 {
   timetable::StopRef StopAt(size_t i) const { return {m_ride.m_network, m_stops[i].m_stop}; }
   ms::LatLon PositionAt(size_t i) const { return m_timetable.StopPos(m_stops[i].m_stop); }
+  // Empty when it is not UTF-8.
+  std::string NameAt(size_t i) const
+  {
+    auto const name = m_timetable.StopName(m_stops[i].m_stop);
+    return utf8::is_valid(name.begin(), name.end()) ? std::string(name) : std::string();
+  }
 
   timetable::Timetable const & m_timetable;
   timetable::JourneyRide const & m_ride;
@@ -178,6 +184,7 @@ public:
       AddMarker(point, line, kStopMarkerScale);
       TransitMarkInfo mark;
       mark.m_point = point;
+      mark.m_undrawnName = line.NameAt(i);
       mark.m_color = line.m_color;
       m_drawing.m_marks.push_back(std::move(mark));
     }
@@ -279,9 +286,8 @@ private:
     mark.m_point = point;
     mark.m_symbolName = std::move(symbolName);
     mark.m_color = line.m_symbolColor;
-    auto const name = line.m_timetable.StopName(line.m_stops[stop].m_stop);
-    if (!name.empty() && utf8::is_valid(name.begin(), name.end()))
-      mark.m_titles.emplace_back(std::string(name), df::ColorConstant());
+    if (auto name = line.NameAt(stop); !name.empty())
+      mark.m_titles.emplace_back(std::move(name), df::ColorConstant());
     m_drawing.m_marks.push_back(std::move(mark));
   }
 

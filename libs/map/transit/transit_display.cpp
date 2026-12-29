@@ -820,6 +820,7 @@ void CreateTransitMarks(vector<TransitMarkInfo> const & marks, BookmarkManager &
   for (auto const & mark : marks)
   {
     auto transitMark = CreateMark(bmManager, mark.m_point, mark.m_featureId);
+    transitMark->SetUndrawnName(mark.m_undrawnName);
 
     dp::TitleDecl titleDecl;
     if (mark.m_type == TransitMarkInfo::Type::Gate)

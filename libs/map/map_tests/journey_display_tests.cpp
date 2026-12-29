@@ -211,6 +211,7 @@ UNIT_TEST(JourneyDrawing_WalkRideWalk)
   TEST_EQUAL(drawing.m_marks[0].m_symbolName, "transit_subway", ());
   TEST_EQUAL(drawing.m_marks[0].m_color, df::GetRgbColorName(0xE2001A), ());
   TEST(drawing.m_marks[1].m_type == MarkType::Stop, ());
+  TEST_EQUAL(drawing.m_marks[1].m_undrawnName, "Jean Jaurès", ("known, but not on the map"));
   TEST(drawing.m_marks[2].m_type == MarkType::KeyStop, ());
 
   // The stop on the way is a point of the line.
@@ -517,6 +518,7 @@ UNIT_TEST(JourneyDrawing_BrokenData)
   auto const inNowhere = AddLine(b, kBus, {4, 4});
   auto const outOfNowhere = AddLine(b, kPlainBus, {4, kStopD});
   auto const latin1 = AddLine(b, kBus, {kStopA, 5});
+  auto const throughLatin1 = AddLine(b, kBus, {kStopA, 5, kStopB});
   std::vector networks = {Load(std::move(b)), JourneyNetwork{}};
 
   Journey journey;
@@ -571,6 +573,8 @@ UNIT_TEST(JourneyDrawing_BrokenData)
   // Not UTF-8: no name.
   journey.m_rides = {Ride(latin1, 0, 1)};
   TEST_EQUAL(NamesOf(BuildJourneyDrawing(journey, networks)), std::vector<std::string>({"Capitole", ""}), ());
+  journey.m_rides = {Ride(throughLatin1, 0, 2)};
+  TEST_EQUAL(BuildJourneyDrawing(journey, networks).m_marks.at(1).m_undrawnName, "", ());
 
   // As many walks as one likes.
   journey.m_rides = {Ride(line, 0, 1)};

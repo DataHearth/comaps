@@ -125,6 +125,8 @@ struct TransitMarkInfo
   Type m_type = Type::Stop;
   m2::PointD m_point;
   std::vector<TransitTitle> m_titles;
+  // For the place page of a stop without titles nor feature.
+  std::string m_undrawnName;
   // Empty for a KeyStop that only has the circle of the line.
   std::string m_symbolName;
   df::ColorConstant m_color;
