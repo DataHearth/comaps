@@ -229,6 +229,7 @@ public class JourneyFormatterTest
     final Journey early = journey(at(tomorrow, "06:12"), at(tomorrow, "06:40"));
     assertEquals("Demain 06:12 → 06:40", row(early).ends());
     final Journey overnight = journey(at("23:50"), at(tomorrow, "00:20"));
+    assertEquals("De demain 06:12 à 06:40, 28 min", row(early).spoken());
     assertEquals("23:50 → demain 00:20", row(overnight).ends());
     assertEquals("30 min", row(overnight).duration());
     assertEquals("De 23:50 à demain 00:20, 30 min", row(overnight).spoken());
@@ -392,7 +393,7 @@ public class JourneyFormatterTest
 
     // Only the departure says the day that all of them have.
     final Journey early = journey(at(tomorrow, "06:00"), at(tomorrow, "06:30"), later);
-    assertEquals("De Demain 06:00 à 06:30, 30 min, 41 ~06:10", row(early).spoken());
+    assertEquals("De demain 06:00 à 06:30, 30 min, 41 ~06:10", row(early).spoken());
   }
 
   @Test
@@ -429,7 +430,7 @@ public class JourneyFormatterTest
     for (JourneyFormatter.StepRow step : steps)
       broken.add(step.broken());
     assertEquals(List.of("", "", "Course annulée", "", "Correspondance manquée", "", ""), broken);
-    assertEquals("14:27, 41, Course annulée, Jean Jaurès → direction Ramonville, 5 arrêts, 9 min",
+    assertEquals("14:27, 41, Course annulée, Jean Jaurès, direction Ramonville, 5 arrêts, 9 min",
                  steps.get(2).spoken());
   }
 
@@ -542,8 +543,7 @@ public class JourneyFormatterTest
     final List<JourneyFormatter.StepRow> steps =
         mFormatter.steps(journey("14:07", "14:41", walk(4), estimated("B", "14:14", "14:12"), walk(3)), at("14:00"));
     assertEquals("14:07, Marcher 4 min (280 m)", steps.get(0).spoken());
-    assertEquals("14:14 (+2) Temps réel, B, Jean Jaurès → direction Ramonville, 5 arrêts, 9 min",
-                 steps.get(1).spoken());
+    assertEquals("14:14 (+2) Temps réel, B, Jean Jaurès, direction Ramonville, 5 arrêts, 9 min", steps.get(1).spoken());
     assertEquals("14:23, Descendre à Université, Marcher 3 min (210 m)", steps.get(2).spoken());
     assertEquals("14:41, Arrivée", steps.get(3).spoken());
   }

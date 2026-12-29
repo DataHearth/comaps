@@ -6,6 +6,7 @@
   android:layout_height="wrap_content"
   android:background="@drawable/bg_bottomsheet"
   android:clickable="true"
+  android:importantForAccessibility="no"
   android:visibility="gone"
   tools:visibility="visible">
 

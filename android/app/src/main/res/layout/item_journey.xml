@@ -58,7 +58,6 @@
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_marginTop="@dimen/margin_eighth"
-      android:importantForAccessibility="noHideDescendants"
       app:chipSpacingHorizontal="@dimen/margin_quarter"
       app:chipSpacingVertical="@dimen/margin_eighth" />
 

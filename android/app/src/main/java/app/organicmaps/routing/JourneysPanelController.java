@@ -1,5 +1,6 @@
 package app.organicmaps.routing;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Rect;
@@ -14,6 +15,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -21,7 +23,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat;
 import androidx.fragment.app.FragmentActivity;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
@@ -34,6 +35,7 @@ import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.settings.SettingsActivity;
 import app.organicmaps.util.ThemeUtils;
 import app.organicmaps.util.UiUtils;
+import app.organicmaps.widget.TransitAccessibility;
 import app.organicmaps.widget.TransitAlertsView;
 import app.organicmaps.widget.TransitMessages;
 import app.organicmaps.widget.TransitRealtimeView;
@@ -148,6 +150,8 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
     mSuggestions = new JourneySuggestions(MwmApplication.prefs(activity));
 
     ViewCompat.setAccessibilityHeading(mTime, true);
+    // It changes only when the user asks for other journeys, and tells them that the list is another one.
+    mTime.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     ViewCompat.setAccessibilityLiveRegion(mMessageText, ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
     final MaterialTextView noticeText = mNoticeMessage.findViewById(R.id.transit_message_text);
     noticeText.setMaxLines(NOTICE_MAX_LINES);
@@ -341,6 +345,8 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
 
     mNext.setText(view.timeKind == TransitJourneys.KIND_ARRIVE ? R.string.transit_journey_earlier
                                                                : R.string.transit_journey_later);
+    if (mIsSearching && !isSearching)
+      moveScreenReaderToHeading();
     UiUtils.showIf(view.hasNext, mNext);
     if (view.walkOnly != null)
       setText(mWalk, context.getString(R.string.transit_journey_walk_only, formatter.duration(view.walkOnly)));
@@ -356,6 +362,14 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
         mScroll.post(() -> scrollTo(openKey));
     }
     mIsSearching = isSearching;
+  }
+
+  // Before the button is hidden or scrolled away: a screen reader would go on from anywhere.
+  @SuppressLint("AccessibilityFocus")
+  private void moveScreenReaderToHeading()
+  {
+    if (mNext.isAccessibilityFocused())
+      mTime.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null);
   }
 
   private boolean showNotice(@NonNull JourneysView view)
@@ -424,6 +438,9 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
   private View createRow()
   {
     final View row = LayoutInflater.from(mRows.getContext()).inflate(R.layout.item_journey, mRows, false);
+    // The row speaks for them. ChipGroup ignores this attribute in a layout (Material 1.7.0).
+    row.findViewById(R.id.journey_pieces)
+        .setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     row.setOnClickListener(v -> onRowClick(((ShownRow) v.getTag()).key()));
     return row;
   }
@@ -460,14 +477,10 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
       return;
     view.setTag(shown);
     view.setSelected(shown.selected());
-    ViewCompat.removeAccessibilityAction(view, AccessibilityActionCompat.ACTION_EXPAND.getId());
-    ViewCompat.removeAccessibilityAction(view, AccessibilityActionCompat.ACTION_COLLAPSE.getId());
-    // Screen readers tell from it that there is a detail, open or not.
     if (shown.selected())
-      ViewCompat.replaceAccessibilityAction(
-          view,
-          shown.steps() == null ? AccessibilityActionCompat.ACTION_EXPAND : AccessibilityActionCompat.ACTION_COLLAPSE,
-          null, (v, args) -> v.performClick());
+      TransitAccessibility.showExpandable(view, shown.steps() != null);
+    else
+      TransitAccessibility.clearExpandable(view);
 
     final JourneyFormatter.Row row = shown.row();
     view.setContentDescription(row.spoken());
@@ -504,8 +517,7 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
 
   private static void showStep(@NonNull View view, @NonNull JourneyFormatter.StepRow step)
   {
-    // The row speaks for all that is in it, unless a part asks for the focus.
-    ViewCompat.setScreenReaderFocusable(view, true);
+    TransitAccessibility.showAlone(view);
     view.setContentDescription(step.spoken());
 
     final MaterialTextView time = view.findViewById(R.id.journey_step_time);

@@ -78,8 +78,8 @@ public class DepartureTimesFormatterTest
   public void nextDayWithoutLabelHasNoPrefix()
   {
     final StringBuilder text = new StringBuilder();
-    for (DepartureTimesFormatter.Piece piece :
-         DepartureTimesFormatter.pieces(new StopBoard.Departure[] {scheduled(NOW + 22320)}, NOW, true, "min", "", mClock))
+    for (DepartureTimesFormatter.Piece piece : DepartureTimesFormatter.pieces(
+             new StopBoard.Departure[] {scheduled(NOW + 22320)}, NOW, true, "min", "", mClock))
       text.append(piece.text());
     assertEquals("06:12", text.toString());
   }
@@ -143,5 +143,34 @@ public class DepartureTimesFormatterTest
     final List<DepartureTimesFormatter.Piece> result = pieces(false, departure);
     assertEquals("01:15", result.get(0).text());
     assertTrue(result.get(0).cancelled());
+  }
+
+  private String spoken(StopBoard.Departure... departures)
+  {
+    return DepartureTimesFormatter.spoken("L1", "Lully", pieces(false, departures), "then ^1", "Real time",
+                                          "Cancelled");
+  }
+
+  @Test
+  public void spokenRow()
+  {
+    assertEquals("L1, Lully, 2 min, then 9, 16 min",
+                 spoken(scheduled(NOW + 120), scheduled(NOW + 540), scheduled(NOW + 960)));
+    assertEquals("L1, Lully, 2 min", spoken(scheduled(NOW + 120)));
+    assertEquals("L1, Lully", spoken());
+    assertEquals("L1, 2 min", DepartureTimesFormatter.spoken("L1", "", pieces(false, scheduled(NOW + 120)), "then ^1",
+                                                             "Real time", "Cancelled"));
+  }
+
+  // What the eye gets from a mark, a color and a strikethrough.
+  @Test
+  public void spokenRowTellsWhatIsRealtimeOrCancelled()
+  {
+    assertEquals("L1, Lully, 3 min (+1) Real time, then 9, 16 min",
+                 spoken(estimated(NOW + 180, NOW + 120), scheduled(NOW + 540), scheduled(NOW + 960)));
+    assertEquals("L1, Lully, 2 min Cancelled, then 9, 16 min Real time",
+                 spoken(cancelled(NOW + 120), estimated(NOW + 540, NOW + 540), estimated(NOW + 960, NOW + 960)));
+    assertEquals("L1, Lully, 2 min, then 9 Cancelled, 16 min",
+                 spoken(scheduled(NOW + 120), cancelled(NOW + 540), scheduled(NOW + 960)));
   }
 }

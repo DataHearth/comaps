@@ -67,12 +67,12 @@ public final class TransitAlertsView extends LinearLayout
       final MaterialTextView text = item.findViewById(R.id.transit_alert_text);
       title.setText(alert.title());
       text.setText(alert.text());
-      showOpen(title, text, mOpen.contains(alert));
+      showOpen(item, title, text, mOpen.contains(alert));
       item.setOnClickListener(v -> {
         final boolean open = !mOpen.remove(alert);
         if (open)
           mOpen.add(alert);
-        showOpen(title, text, open);
+        showOpen(item, title, text, open);
       });
       addView(item);
     }
@@ -88,8 +88,11 @@ public final class TransitAlertsView extends LinearLayout
     addView(more);
   }
 
-  private static void showOpen(@NonNull MaterialTextView title, @NonNull MaterialTextView text, boolean open)
+  private static void showOpen(@NonNull View item, @NonNull MaterialTextView title, @NonNull MaterialTextView text,
+                               boolean open)
   {
+    if (text.length() > 0)
+      TransitAccessibility.showExpandable(item, open);
     title.setMaxLines(open ? Integer.MAX_VALUE : 1);
     UiUtils.showIf(open && text.length() > 0, text);
   }

@@ -81,7 +81,8 @@ final class JourneyFormatter
     final StringBuilder spoken = new StringBuilder();
     if (!broken.isEmpty())
       spoken.append(broken).append(", ");
-    spoken.append(String.format(Locale.ROOT, mTexts.spoken(), departure, arrival, duration));
+    spoken.append(String.format(Locale.ROOT, mTexts.spoken(),
+                                time(journey.departureUtc(), nowUtcSec, tomorrowInASentence()), arrival, duration));
     for (JourneysView.Step step : journey.steps())
     {
       if (step instanceof JourneysView.Walk walk && walk.minutes() > 0)
@@ -174,10 +175,17 @@ final class JourneyFormatter
                           @NonNull String broken, @NonNull String text, @NonNull String note)
   {
     final StringBuilder spoken = new StringBuilder(realtime ? time + " " + mTexts.realtime() : time);
-    for (String part : List.of(line, broken, text, note))
+    for (String part : List.of(line, broken, withoutArrow(text), note))
       if (!part.isEmpty())
         spoken.append(", ").append(part);
     return new StepRow(time, realtime, line, color, textColor, broken, text, note, spoken.toString());
+  }
+
+  // Speech engines skip the arrow of "Jean Jaurès → towards Ramonville", or say its name.
+  @NonNull
+  private static String withoutArrow(@NonNull String text)
+  {
+    return text.replaceAll("\\s*[\u2190\u2192]\\s*", ", ").replaceFirst("^, ", "");
   }
 
   @NonNull

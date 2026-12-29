@@ -45,6 +45,7 @@ public final class TransitRealtimeView extends LinearLayout
     setOrientation(VERTICAL);
     LayoutInflater.from(context).inflate(R.layout.item_transit_realtime, this);
     mText = findViewById(R.id.transit_realtime_text);
+    TransitAccessibility.showAlone(mText);
     mButton = findViewById(R.id.transit_realtime_refresh);
     mButton.setOnClickListener(v -> request());
     UiUtils.hide(this);

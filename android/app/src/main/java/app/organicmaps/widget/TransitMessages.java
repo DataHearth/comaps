@@ -39,6 +39,7 @@ public final class TransitMessages
                           @Nullable View.OnClickListener onAction)
   {
     final MaterialTextView message = view.findViewById(R.id.transit_message_text);
+    TransitAccessibility.showAlone(message);
     if (!TextUtils.equals(message.getText(), text))
       message.setText(text);
     final MaterialButton button = view.findViewById(R.id.transit_message_action);

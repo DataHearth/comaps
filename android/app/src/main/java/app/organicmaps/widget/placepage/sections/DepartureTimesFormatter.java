@@ -61,6 +61,43 @@ public final class DepartureTimesFormatter
     return pieces;
   }
 
+  /// The row for a screen reader: "L1, Lully, 3 min (+1) Real time, then 9 Cancelled, 16 min". later is the text before
+  /// the departures that follow the first, with ^1 in their place.
+  @NonNull
+  static String spoken(@NonNull String route, @NonNull String headsign, @NonNull List<Piece> pieces,
+                       @NonNull String later, @NonNull String realtime, @NonNull String cancelled)
+  {
+    final StringBuilder spoken = new StringBuilder(route);
+    if (!headsign.isEmpty())
+      spoken.append(", ").append(headsign);
+    if (!pieces.isEmpty())
+      spoken.append(", ").append(spoken(pieces.subList(0, 1), realtime, cancelled));
+    if (pieces.size() > 1)
+      spoken.append(", ").append(later.replace("^1", spoken(pieces.subList(1, pieces.size()), realtime, cancelled)));
+    return spoken.toString();
+  }
+
+  // As on the screen, the departures share one mark of real time.
+  @NonNull
+  private static String spoken(@NonNull List<Piece> pieces, @NonNull String realtime, @NonNull String cancelled)
+  {
+    final StringBuilder spoken = new StringBuilder();
+    boolean isRealtime = false;
+    for (Piece piece : pieces)
+    {
+      if (spoken.length() > 0)
+        spoken.append(", ");
+      spoken.append(piece.text());
+      if (piece.cancelled())
+        spoken.append(' ').append(cancelled);
+      else if (piece.realtime())
+        isRealtime = true;
+    }
+    if (isRealtime)
+      spoken.append(' ').append(realtime);
+    return spoken.toString();
+  }
+
   private static long shownTimeUtc(@NonNull StopBoard.Departure departure)
   {
     return departure.cancelled() ? departure.scheduledUtc() : departure.timeUtc();

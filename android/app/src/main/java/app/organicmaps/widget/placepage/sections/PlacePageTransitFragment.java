@@ -12,6 +12,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import androidx.annotation.ColorInt;
+import androidx.annotation.LayoutRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
@@ -27,6 +28,7 @@ import app.organicmaps.sdk.transit.TransitNetworks;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.settings.SettingsActivity;
 import app.organicmaps.util.UiUtils;
+import app.organicmaps.widget.TransitAccessibility;
 import app.organicmaps.widget.TransitAlertsView;
 import app.organicmaps.widget.TransitMessages;
 import app.organicmaps.widget.TransitRealtimeView;
@@ -42,6 +44,11 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
   private static final long REFRESH_INTERVAL_MS = TimeUnit.SECONDS.toMillis(30);
   // While a requested refresh runs, the board is read often so that the estimates show as soon as they land.
   private static final long REFRESHING_INTERVAL_MS = TimeUnit.SECONDS.toMillis(1);
+
+  // What a row shows.
+  private record ShownRow(@NonNull String route, @ColorInt int color, @ColorInt int textColor, @NonNull String headsign,
+                          @NonNull List<DepartureTimesFormatter.Piece> pieces)
+  {}
 
   private final Runnable mRefreshTask = this::refresh;
   private PlacePageViewModel mViewModel;
@@ -131,8 +138,6 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
     // Read before the board: the board has no departure before the native clock, so formatting drops none.
     final long nowUtcSec = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis());
     final StopBoard board = TransitDepartures.nativeGetForSelection();
-    mMessages.removeAllViews();
-    mRows.removeAllViews();
     if (!hasContent(board))
     {
       UiUtils.hide(requireView());
@@ -144,14 +149,17 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
     // with the networks.
     UiThread.runLater(mRefreshTask, mRealtime.isRefreshing() ? REFRESHING_INTERVAL_MS : REFRESH_INTERVAL_MS);
 
+    // The views stay from a refresh to the next, or a screen reader would lose its place.
+    int messages = 0;
     if (board.status == StopBoard.STATUS_NO_MORE_TODAY)
-      TransitMessages.show(addMessage(), getString(R.string.transit_departures_no_more_today));
+      TransitMessages.show(message(messages++), getString(R.string.transit_departures_no_more_today));
     else if (board.status == StopBoard.STATUS_NO_SERVICE)
-      TransitMessages.show(addMessage(), getString(R.string.transit_departures_no_service));
+      TransitMessages.show(message(messages++), getString(R.string.transit_departures_no_service));
     else if (board.status == StopBoard.STATUS_NO_NETWORK && board.suggestInstall)
     {
       final String map = MapManager.nativeGetSelectedCountry();
-      TransitMessages.show(addMessage(), getString(R.string.transit_networks_available), R.string.transit_networks_view,
+      TransitMessages.show(message(messages++), getString(R.string.transit_networks_available),
+                           R.string.transit_networks_view,
                            v -> SettingsActivity.openTransitNetworks(requireActivity(), map));
     }
     mAlerts.show(List.of(board.alerts));
@@ -159,54 +167,72 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
     final TransitNetwork[] networks =
         board.expired.length == 0 ? new TransitNetwork[0] : TransitNetworks.nativeGetNetworks();
     for (StopBoard.Expired expired : board.expired)
-      TransitMessages.showExpired(addMessage(), expired, networks);
+      TransitMessages.showExpired(message(messages++), expired, networks);
+    mMessages.removeViews(messages, mMessages.getChildCount() - messages);
 
-    final LayoutInflater inflater = LayoutInflater.from(requireContext());
     final java.text.DateFormat clock = DateFormat.getTimeFormat(requireContext());
     final String minutesUnit = getString(R.string.minute);
     // The "no more today" message already says that every row is tomorrow's.
     final String tomorrow =
         board.status == StopBoard.STATUS_NO_MORE_TODAY ? "" : getString(R.string.transit_departures_tomorrow);
-    final int realtimeColor = TransitStyle.realtimeColor(requireContext());
-    final List<MaterialTextView> routes = new ArrayList<>(board.rows.length);
-    for (StopBoard.Row row : board.rows)
+    for (int i = 0; i < board.rows.length; ++i)
     {
-      final View item = inflater.inflate(R.layout.item_transit_departure_row, mRows, false);
-      final MaterialTextView route = item.findViewById(R.id.transit_route);
-      TransitStyle.showRoute(route, row.shortName().isEmpty() ? row.longName() : row.shortName(), row.color(),
-                             row.textColor());
-      routes.add(route);
-      final MaterialTextView headsign = item.findViewById(R.id.transit_headsign);
-      headsign.setText(row.headsign());
-      final List<DepartureTimesFormatter.Piece> pieces =
-          DepartureTimesFormatter.pieces(row.departures(), nowUtcSec, row.nextDay(), minutesUnit, tomorrow, clock);
-      final MaterialTextView next = item.findViewById(R.id.transit_time_next);
-      final MaterialTextView later = item.findViewById(R.id.transit_time_later);
-      next.setText(pieces.isEmpty() ? "" : departuresText(pieces.subList(0, 1), realtimeColor));
-      if (pieces.size() > 1)
-      {
-        later.setText(TextUtils.expandTemplate(getText(R.string.transit_departures_later),
-                                               departuresText(pieces.subList(1, pieces.size()), realtimeColor)));
-        UiUtils.show(later);
-      }
-      mRows.addView(item);
+      final StopBoard.Row row = board.rows[i];
+      showRow(childAt(mRows, i, R.layout.item_transit_departure_row),
+              new ShownRow(row.shortName().isEmpty() ? row.longName() : row.shortName(), row.color(), row.textColor(),
+                           row.headsign(),
+                           DepartureTimesFormatter.pieces(row.departures(), nowUtcSec, row.nextDay(), minutesUnit,
+                                                          tomorrow, clock)));
     }
-    alignRouteColumn(routes);
+    mRows.removeViews(board.rows.length, mRows.getChildCount() - board.rows.length);
+    alignRouteColumn();
+  }
+
+  private void showRow(@NonNull View item, @NonNull ShownRow row)
+  {
+    if (row.equals(item.getTag()))
+      return;
+    item.setTag(row);
+    TransitAccessibility.showAlone(item);
+    final List<DepartureTimesFormatter.Piece> pieces = row.pieces();
+    item.setContentDescription(DepartureTimesFormatter.spoken(
+        row.route(), row.headsign(), pieces, getString(R.string.transit_departures_later),
+        getString(R.string.transit_realtime), getString(R.string.transit_journey_cancelled)));
+
+    TransitStyle.showRoute(item.findViewById(R.id.transit_route), row.route(), row.color(), row.textColor());
+    final MaterialTextView headsign = item.findViewById(R.id.transit_headsign);
+    headsign.setText(row.headsign());
+    final int realtimeColor = TransitStyle.realtimeColor(requireContext());
+    final MaterialTextView next = item.findViewById(R.id.transit_time_next);
+    next.setText(pieces.isEmpty() ? "" : departuresText(pieces.subList(0, 1), realtimeColor));
+    final MaterialTextView later = item.findViewById(R.id.transit_time_later);
+    if (pieces.size() > 1)
+      later.setText(TextUtils.expandTemplate(getText(R.string.transit_departures_later),
+                                             departuresText(pieces.subList(1, pieces.size()), realtimeColor)));
+    UiUtils.showIf(pieces.size() > 1, later);
   }
 
   // One width for every route badge, so that headsigns start in one column; a long name is cut rather than
   // squeezing the headsigns.
-  private void alignRouteColumn(@NonNull List<MaterialTextView> routes)
+  private void alignRouteColumn()
   {
+    final List<View> routes = new ArrayList<>(mRows.getChildCount());
+    for (int i = 0; i < mRows.getChildCount(); ++i)
+      routes.add(mRows.getChildAt(i).findViewById(R.id.transit_route));
     final int maxWidth = TransitStyle.maxRouteWidth(getResources());
     int width = 0;
-    for (MaterialTextView route : routes)
+    for (View route : routes)
     {
       route.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
       width = Math.max(width, Math.min(route.getMeasuredWidth(), maxWidth));
     }
-    for (MaterialTextView route : routes)
-      route.setWidth(width);
+    for (View route : routes)
+    {
+      // Even with the same width: the measure above has to be undone.
+      final ViewGroup.LayoutParams params = route.getLayoutParams();
+      params.width = width;
+      route.setLayoutParams(params);
+    }
   }
 
   @NonNull
@@ -239,10 +265,17 @@ public class PlacePageTransitFragment extends Fragment implements Observer<MapOb
   }
 
   @NonNull
-  private View addMessage()
+  private View message(int i)
   {
-    final View item = LayoutInflater.from(requireContext()).inflate(R.layout.item_transit_message, mMessages, false);
-    mMessages.addView(item);
-    return item;
+    return childAt(mMessages, i, R.layout.item_transit_message);
+  }
+
+  // i is at most the number of children.
+  @NonNull
+  private static View childAt(@NonNull ViewGroup parent, int i, @LayoutRes int layout)
+  {
+    if (i == parent.getChildCount())
+      LayoutInflater.from(parent.getContext()).inflate(layout, parent);
+    return parent.getChildAt(i);
   }
 }
