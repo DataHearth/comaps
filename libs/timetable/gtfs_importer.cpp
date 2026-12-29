@@ -468,6 +468,7 @@ private:
       m_served.assign(m_stops.size(), false);
       m_patternShape.clear();
       m_frequencyTrips = 0;
+      m_refusedFrequencies = 0;
 
       std::vector<RawStopTime> all;
       if (!Read("stop_times.txt", columns, 5, [&](Row const & row)
@@ -493,6 +494,8 @@ private:
       }
     }
 
+    if (m_refusedFrequencies != 0)
+      LOG(LWARNING, ("Lines of frequencies.txt that make too many trips:", m_refusedFrequencies));
     m_report.m_skippedTrips += static_cast<size_t>(std::count(seen.begin(), seen.end(), false));
     return true;
   }
@@ -738,6 +741,7 @@ private:
       uint64_t const count = (uint64_t{f.m_endSec} - f.m_startSec + f.m_headwaySec - 1) / f.m_headwaySec;
       if (m_frequencyTrips + count > kMaxFrequencyTrips)
       {
+        ++m_refusedFrequencies;
         ++m_report.m_skippedTrips;
         continue;
       }
@@ -779,6 +783,7 @@ private:
   std::unordered_map<uint32_t, std::vector<Frequency>> m_frequencies;
   // Made so far from m_frequencies.
   uint64_t m_frequencyTrips = 0;
+  size_t m_refusedFrequencies = 0;
 };
 
 class BlockDelegate : public ZipFileReader::Delegate

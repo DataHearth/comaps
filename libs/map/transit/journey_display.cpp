@@ -109,6 +109,31 @@ std::string GetSymbolName(timetable::Mode mode)
   }
 }
 
+// Which of |points|, between two of them, the line comes back from over itself.
+std::vector<size_t> FindHalfTurns(std::vector<m2::PointD> const & points, size_t start, size_t end)
+{
+  // With some margin over what df::GenerateJoinNormals() takes for a half-turn.
+  double constexpr kHalfTurnCos = -0.9999;
+  // The same points as df::ConstructLineSegments(), which leaves out the closer ones and works with floats.
+  float constexpr kMinDistance = 1.0E-5f;
+
+  std::vector<size_t> turns;
+  size_t last = start;
+  std::optional<m2::PointD> direction;
+  for (size_t i = start + 1; i <= end; ++i)
+  {
+    m2::PointF const from(points[last]), to(points[i]);
+    if (from.EqualDxDy(to, kMinDistance))
+      continue;
+    auto const next = m2::PointD(to - from).Normalize();
+    if (direction && m2::DotProduct(*direction, next) < kHalfTurnCos)
+      turns.push_back(last);
+    direction = next;
+    last = i;
+  }
+  return turns;
+}
+
 class JourneyDrawer
 {
 public:
@@ -182,12 +207,19 @@ public:
 private:
   void AddLine(std::span<ms::LatLon const> path, df::SubrouteStyle style)
   {
-    size_t const start = m_points.empty() ? 0 : m_points.size() - 1;
+    // Each half-turn makes one more line to draw. No vehicle makes that many between two stops: the shape is damaged.
+    size_t constexpr kMaxHalfTurns = 50;
+
+    std::vector<m2::PointD> points;
     for (auto const & p : path)
+      if (IsInWorld(p))
+        points.push_back(mercator::FromLatLon(p));
+    if (!points.empty() && FindHalfTurns(points, 0, points.size() - 1).size() > kMaxHalfTurns)
+      points = {points.front(), points.back()};
+
+    size_t const start = m_points.empty() ? 0 : m_points.size() - 1;
+    for (auto const & point : points)
     {
-      if (!IsInWorld(p))
-        continue;
-      auto const point = mercator::FromLatLon(p);
       if (!m_points.empty())
       {
         if (AlmostEqualAbs(m_points.back(), point, mercator::kPointEqualityEps))
@@ -207,31 +239,15 @@ private:
   // the street and back to it, into a dead end and out.
   void SplitWhereLineTurnsBack()
   {
-    // With some margin over what df::GenerateJoinNormals() takes for a half-turn.
-    double constexpr kHalfTurnCos = -0.9999;
-    // The same points as df::ConstructLineSegments(), which leaves out the closer ones and works with floats.
-    float constexpr kMinDistance = 1.0E-5f;
-
     std::vector<df::SubrouteStyle> styles;
     for (auto style : m_subroute.m_style)
     {
       size_t const end = style.m_endIndex;
-      size_t last = style.m_startIndex;
-      std::optional<m2::PointD> direction;
-      for (size_t i = last + 1; i <= end; ++i)
+      for (size_t const turn : FindHalfTurns(m_points, style.m_startIndex, end))
       {
-        m2::PointF const from(m_points[last]), to(m_points[i]);
-        if (from.EqualDxDy(to, kMinDistance))
-          continue;
-        auto const next = m2::PointD(to - from).Normalize();
-        if (direction && m2::DotProduct(*direction, next) < kHalfTurnCos)
-        {
-          style.m_endIndex = last;
-          styles.push_back(style);
-          style.m_startIndex = last;
-        }
-        direction = next;
-        last = i;
+        style.m_endIndex = turn;
+        styles.push_back(style);
+        style.m_startIndex = turn;
       }
       style.m_endIndex = end;
       styles.push_back(std::move(style));

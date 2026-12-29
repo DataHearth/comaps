@@ -388,6 +388,21 @@ UNIT_TEST(JourneyDrawing_TurnsBack)
   TestIsWalk(drawing, 0);
   TestIsWalk(drawing, 1);
 
+  // A damaged line that only goes to and fro is drawn straight.
+  for (bool const isDamaged : {false, true})
+  {
+    Points toAndFro = {kPosA};
+    for (size_t i = 0; i < (isDamaged ? 20000 : 50); ++i)
+      toAndFro.push_back(i % 2 == 0 ? kStreet : kEnd);
+    toAndFro.push_back(kPosC);
+    journey.m_walks = {Walk(toAndFro)};
+    drawing = BuildJourneyDrawing(journey, networks);
+    TestIsDrawable(drawing);
+    TEST_EQUAL(drawing.m_subroutes[0].m_style.size(), isDamaged ? 1 : 50, ());
+    if (isDamaged)
+      TestLine(drawing, 0, {kPosA, kPosC});
+  }
+
   // A turn like any other.
   journey.m_walks = {Walk({kPosA, kPosB, kPosC, {43.6000, 1.4410}, {43.6090, 1.4420}})};
   TEST_EQUAL(BuildJourneyDrawing(journey, networks).m_subroutes[0].m_style.size(), 1, ());
