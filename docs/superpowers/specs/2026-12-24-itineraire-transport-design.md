@@ -126,7 +126,7 @@ Plus tard
 - L'heure de départ d'un trajet est le moment où il faut se mettre à marcher
   pour arriver à l'arrêt une minute avant le premier passage, pas l'heure de
   la recherche.
-- « Plus tard » remplace la liste par les trajets suivants, dans l'ordre où
+- « Plus tard » remplace la liste par les six trajets suivants, dans l'ordre où
   ils partent, sans préférer d'autres lignes. En « arriver avant », le bouton
   devient « Plus tôt » et la liste remonte depuis l'arrivée la plus tardive.
   La suite repart du premier trajet utile qui n'a pas été montré, pas du
@@ -162,7 +162,8 @@ tirée d'une fréquence que le réseau ne dit pas exacte) s'affiche « ~14:12 »
 « Partir maintenant » ouvre un choix : partir maintenant, partir à, arriver
 avant, avec un jour et une heure. Les jours proposés s'arrêtent à la fin de
 validité la plus lointaine des réseaux installés. Le choix revient à « partir
-maintenant » quand on ferme l'itinéraire.
+maintenant » quand on ferme l'itinéraire. Il est gardé avec les points quand
+Android ferme l'application, sauf si l'heure est passée entre-temps.
 
 Les heures sont affichées et choisies dans le fuseau du téléphone, comme sur
 les fiches d'arrêt.
@@ -173,7 +174,20 @@ les fiches d'arrêt.
   publié. Sans tracé, segments droits d'arrêt en arrêt.
 - La marche : le trait pointillé actuel, sur les vraies rues.
 - Les arrêts de montée, de descente et de correspondance sont marqués et
-  nommés ; les arrêts intermédiaires sont de simples points.
+  nommés ; les arrêts intermédiaires sont de simples points, dont la fiche
+  donne le nom quand on les touche.
+- Une couleur de ligne que le fond de carte cacherait est remplacée : blanc la
+  nuit pour une ligne presque noire, noir le jour pour une ligne presque
+  blanche ou sans couleur. Les pastilles des listes gardent la vraie couleur.
+
+### Avec un lecteur d'écran
+
+- Un arrêt par trajet, par étape et par ligne de la fiche d'arrêt, avec un
+  texte complet : ligne, direction, heures, temps réel, annulation.
+- Une vue dont le contenu n'a pas changé reste en place d'une mise à jour à
+  l'autre, pour que le lecteur garde sa position.
+- Une nouvelle heure de recherche est annoncée. Après « Plus tard », la lecture
+  reprend au titre de la liste.
 
 ### Quand il n'y a pas d'horaires
 
@@ -245,7 +259,8 @@ les fiches d'arrêt.
   correspondance, plus une minute par minute de marche au-delà de 10.
 - Deux trajets qui prennent les mêmes lignes dans le même ordre, même à des
   arrêts voisins, ne comptent comme deux propositions que s'il n'y a pas trois
-  trajets différents. La suite d'une liste (« Plus tard », « Plus tôt ») ne
+  trajets différents, ou si le troisième arriverait plus de 30 minutes après le
+  meilleur. La suite d'une liste (« Plus tard », « Plus tôt ») ne
   suit pas cette règle.
 - La liste est triée par heure de départ. En « arriver avant », c'est l'heure
   de départ la plus tardive qui compte à la place de l'arrivée la plus tôt.
@@ -263,7 +278,8 @@ les fiches d'arrêt.
   retards, ses annulations et ses correspondances sont revérifiés. Un passage
   déjà fait garde son dernier retard connu quand le flux n'en dit plus rien.
   S'il casse, il reste affiché, marqué « Correspondance manquée » ou « Course
-  annulée », à côté des nouvelles propositions. Choisir une autre heure,
+  annulée », à côté des nouvelles propositions. La course en cause porte la
+  même mention dans le détail, et son heure est barrée. Choisir une autre heure,
   « Partir maintenant » compris, le libère ; « Plus tard » et « Plus tôt » le
   gardent.
 - Les autres propositions suivent l'heure : en « partir maintenant », la liste
