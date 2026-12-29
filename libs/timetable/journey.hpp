@@ -36,6 +36,14 @@ struct JourneyTime
   int64_t m_utc;
 };
 
+// From the lightest to the worst.
+enum class JourneyBreak : uint8_t
+{
+  None,
+  MissedConnection,
+  Cancelled
+};
+
 struct JourneyRide
 {
   uint32_t m_network;
@@ -53,6 +61,8 @@ struct JourneyRide
   bool m_approximateDeparture = false, m_approximateArrival = false;
   // The last known delay of the departure, once the feed says nothing about it any more.
   int64_t m_lostDelaySec = 0;
+  // Cancelled for this ride itself, MissedConnection for one that the previous ride arrives too late for.
+  JourneyBreak m_break = JourneyBreak::None;
 };
 
 struct JourneyWalk

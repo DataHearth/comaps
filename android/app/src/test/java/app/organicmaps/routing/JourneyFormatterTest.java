@@ -70,20 +70,21 @@ public class JourneyFormatterTest
                            boolean approximate)
   {
     return new Ride("tisseo", shortName, longName, METRO_YELLOW, BLACK, "Ramonville", "Jean Jaurès", "Université", 5,
-                    departure, scheduled, departure + 540, scheduled + 540, realtime, false, approximate, false);
+                    departure, scheduled, departure + 540, scheduled + 540, realtime, false, approximate, false,
+                    JourneysView.BREAK_NONE);
   }
 
   private static Ride ride(String line, String headsign, String from, String to, int stops, String departure,
                            String arrival, boolean realtime)
   {
     return new Ride("tisseo", line, "", METRO_YELLOW, BLACK, headsign, from, to, stops, at(departure), at(departure),
-                    at(arrival), at(arrival), realtime, false, false, false);
+                    at(arrival), at(arrival), realtime, false, false, false, JourneysView.BREAK_NONE);
   }
 
   private static Ride arriving(String time, String scheduled, boolean realtime, boolean approximate)
   {
     return new Ride("tisseo", "B", "", METRO_YELLOW, BLACK, "Ramonville", "Jean Jaurès", "Université", 5, at("14:12"),
-                    at("14:12"), at(time), at(scheduled), false, realtime, false, approximate);
+                    at("14:12"), at(time), at(scheduled), false, realtime, false, approximate, JourneysView.BREAK_NONE);
   }
 
   private static Ride scheduled(String line, String time)
@@ -94,6 +95,15 @@ public class JourneyFormatterTest
   private static Ride estimated(String line, String time, String scheduled)
   {
     return ride(line, "", at(time), at(scheduled), true, false);
+  }
+
+  private static Ride broken(int breakKind, Ride ride)
+  {
+    return new Ride(ride.networkId(), ride.shortName(), ride.longName(), ride.color(), ride.textColor(),
+                    ride.headsign(), ride.from(), ride.to(), ride.stops(), ride.departureUtc(),
+                    ride.scheduledDepartureUtc(), ride.arrivalUtc(), ride.scheduledArrivalUtc(),
+                    ride.realtimeDeparture(), ride.realtimeArrival(), ride.approximateDeparture(),
+                    ride.approximateArrival(), breakKind);
   }
 
   private static Walk walk(int minutes)
@@ -400,6 +410,30 @@ public class JourneyFormatterTest
   }
 
   @Test
+  public void onlyTheRideConcernedIsBroken()
+  {
+    final Journey journey = broken(JourneysView.BREAK_CANCELLED, "14:07", "14:41", scheduled("B", "14:12"),
+                                   broken(JourneysView.BREAK_CANCELLED, scheduled("41", "14:27")),
+                                   broken(JourneysView.BREAK_MISSED_CONNECTION, scheduled("42", "14:33")));
+    final JourneyFormatter.Row row = row(journey);
+    final List<Boolean> pieces = new ArrayList<>();
+    for (JourneyFormatter.Piece piece : row.pieces())
+      pieces.add(((JourneyFormatter.RidePiece) piece).broken());
+    assertEquals(List.of(false, true, true), pieces);
+    assertEquals("Course annulée, De 14:07 à 14:41, 34 min, B 14:12, 41 14:27 Course annulée, "
+                     + "42 14:33 Correspondance manquée",
+                 row.spoken());
+
+    final List<String> broken = new ArrayList<>();
+    final List<JourneyFormatter.StepRow> steps = mFormatter.steps(journey, at("14:00"));
+    for (JourneyFormatter.StepRow step : steps)
+      broken.add(step.broken());
+    assertEquals(List.of("", "", "Course annulée", "", "Correspondance manquée", "", ""), broken);
+    assertEquals("14:27, 41, Course annulée, Jean Jaurès → direction Ramonville, 5 arrêts, 9 min",
+                 steps.get(2).spoken());
+  }
+
+  @Test
   public void stepsOfAJourney()
   {
     final Journey journey =
@@ -445,9 +479,9 @@ public class JourneyFormatterTest
   {
     final LocalDate tomorrow = TODAY.plusDays(1);
     final Ride evening = ride("B", "Ramonville", "Jean Jaurès", "Palais", 5, "23:40", "23:50", false);
-    final Ride night =
-        new Ride("tisseo", "N1", "", METRO_YELLOW, BLACK, "Gare", "Palais", "Carmes", 3, at(tomorrow, "00:10"),
-                 at(tomorrow, "00:09"), at(tomorrow, "00:20"), at(tomorrow, "00:20"), true, false, false, true);
+    final Ride night = new Ride("tisseo", "N1", "", METRO_YELLOW, BLACK, "Gare", "Palais", "Carmes", 3,
+                                at(tomorrow, "00:10"), at(tomorrow, "00:09"), at(tomorrow, "00:20"),
+                                at(tomorrow, "00:20"), true, false, false, true, JourneysView.BREAK_NONE);
     final Journey journey = journey(at("23:35"), at(tomorrow, "00:24"), evening, night);
     assertEquals(List.of("23:40  [B] Jean Jaurès → direction Ramonville", //
                          "       5 arrêts, 10 min", //

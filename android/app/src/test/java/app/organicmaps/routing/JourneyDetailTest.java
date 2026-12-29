@@ -22,7 +22,7 @@ public class JourneyDetailTest
   private static Ride ride(String line, long departure, long arrival, int stops, long delay)
   {
     return new Ride("tisseo", line, "", 0, 0, "Ramonville", "Jean Jaurès", "Palais", stops, departure + delay,
-                    departure, arrival + delay, arrival, delay != 0, delay != 0, false, false);
+                    departure, arrival + delay, arrival, delay != 0, delay != 0, false, false, JourneysView.BREAK_NONE);
   }
 
   private static Journey journey(long departure, long delay)

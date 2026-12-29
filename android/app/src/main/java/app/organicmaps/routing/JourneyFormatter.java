@@ -35,14 +35,14 @@ final class JourneyFormatter
 
   record WalkPiece(@NonNull String text) implements Piece {}
 
-  record RidePiece(@NonNull String line, int color, int textColor, @NonNull String time, boolean realtime)
-      implements Piece
+  record RidePiece(@NonNull String line, int color, int textColor, @NonNull String time, boolean realtime,
+                   boolean broken) implements Piece
   {}
 
   /// A line of the detail: "14:12 [B] Jean Jaurès → towards Ramonville", and the note under it, "5 stops, 9 min". Only
-  /// a ride has a line and its colors.
+  /// a ride has a line and its colors. broken says why it cannot be taken any more, and is empty for the others.
   record StepRow(@NonNull String time, boolean realtime, @NonNull String line, int color, int textColor,
-                 @NonNull String text, @NonNull String note, @NonNull String spoken)
+                 @NonNull String broken, @NonNull String text, @NonNull String note, @NonNull String spoken)
   {}
 
   /// broken says why the journey cannot be made any more, and is empty for the others.
@@ -76,13 +76,7 @@ final class JourneyFormatter
         withDay(clock(journey.arrivalUtc()), journey.arrivalUtc(), journey, nowUtcSec, tomorrowInASentence());
     final String duration = duration(minutesBetween(journey.departureUtc(), journey.arrivalUtc()));
 
-    final String broken = switch (journey.breakKind())
-    {
-      case JourneysView.BREAK_MISSED_CONNECTION -> mTexts.missedConnection();
-      case JourneysView.BREAK_CANCELLED -> mTexts.cancelled();
-      default -> "";
-    };
-
+    final String broken = broken(journey.breakKind());
     final List<Piece> pieces = new ArrayList<>();
     final StringBuilder spoken = new StringBuilder();
     if (!broken.isEmpty())
@@ -100,11 +94,14 @@ final class JourneyFormatter
       {
         final String line = line(ride);
         final String time = departure(ride);
-        pieces.add(new RidePiece(line, ride.color(), ride.textColor(), time, ride.realtimeDeparture()));
+        pieces.add(new RidePiece(line, ride.color(), ride.textColor(), time, ride.realtimeDeparture(),
+                                 ride.breakKind() != JourneysView.BREAK_NONE));
         spoken.append(", ").append(line).append(' ').append(
             withDay(time, ride.departureUtc(), journey, nowUtcSec, tomorrowInASentence()));
         if (ride.realtimeDeparture())
           spoken.append(' ').append(mTexts.realtime());
+        if (ride.breakKind() != JourneysView.BREAK_NONE)
+          spoken.append(' ').append(broken(ride.breakKind()));
       }
     }
     return new Row(broken, departure + mArrow + arrival, duration, pieces, spoken.toString());
@@ -134,7 +131,7 @@ final class JourneyFormatter
       final String length =
           mTexts.stops().apply(ride.stops()) + ", " + duration(minutesBetween(ride.departureUtc(), ride.arrivalUtc()));
       rows.add(stepRow(withDay.apply(departure(ride), ride.departureUtc()), ride.realtimeDeparture(), line(ride),
-                       ride.color(), ride.textColor(), direction, length));
+                       ride.color(), ride.textColor(), broken(ride.breakKind()), direction, length));
       final String alight = ride.to().trim().isEmpty() ? mTexts.stepAlightUnnamed()
                                                        : String.format(Locale.ROOT, mTexts.stepAlight(), ride.to());
       rows.add(stepRow(withDay.apply(arrival(ride), ride.arrivalUtc()), ride.realtimeArrival(), alight,
@@ -143,6 +140,17 @@ final class JourneyFormatter
     rows.add(
         stepRow(withDay.apply(clock(journey.arrivalUtc()), journey.arrivalUtc()), false, mTexts.stepArrival(), ""));
     return rows;
+  }
+
+  @NonNull
+  private String broken(int breakKind)
+  {
+    return switch (breakKind)
+    {
+      case JourneysView.BREAK_MISSED_CONNECTION -> mTexts.missedConnection();
+      case JourneysView.BREAK_CANCELLED -> mTexts.cancelled();
+      default -> "";
+    };
   }
 
   /// Empty for a ride, and for a walk of less than a minute.
@@ -158,18 +166,18 @@ final class JourneyFormatter
   @NonNull
   private StepRow stepRow(@NonNull String time, boolean realtime, @NonNull String text, @NonNull String note)
   {
-    return stepRow(time, realtime, "", 0, 0, text, note);
+    return stepRow(time, realtime, "", 0, 0, "", text, note);
   }
 
   @NonNull
   private StepRow stepRow(@NonNull String time, boolean realtime, @NonNull String line, int color, int textColor,
-                          @NonNull String text, @NonNull String note)
+                          @NonNull String broken, @NonNull String text, @NonNull String note)
   {
     final StringBuilder spoken = new StringBuilder(realtime ? time + " " + mTexts.realtime() : time);
-    for (String part : List.of(line, text, note))
+    for (String part : List.of(line, broken, text, note))
       if (!part.isEmpty())
         spoken.append(", ").append(part);
-    return new StepRow(time, realtime, line, color, textColor, text, note, spoken.toString());
+    return new StepRow(time, realtime, line, color, textColor, broken, text, note, spoken.toString());
   }
 
   @NonNull

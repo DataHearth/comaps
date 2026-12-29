@@ -101,7 +101,9 @@ std::string DebugPrint(JourneyBreak journeyBreak)
 JourneyBreak RecheckJourney(Journey & journey, std::vector<JourneySource> const & sources, StopLinks const & links,
                             RecheckTime time)
 {
-  if (!std::ranges::all_of(journey.m_rides, [&](JourneyRide const & ride) { return IsIn(sources, ride); }))
+  for (JourneyRide & ride : journey.m_rides)
+    ride.m_break = IsIn(sources, ride) ? JourneyBreak::None : JourneyBreak::Cancelled;
+  if (std::ranges::any_of(journey.m_rides, [](JourneyRide const & r) { return r.m_break != JourneyBreak::None; }))
     return JourneyBreak::Cancelled;
 
   std::vector<JourneyRide> const last = journey.m_rides;
@@ -109,14 +111,13 @@ JourneyBreak RecheckJourney(Journey & journey, std::vector<JourneySource> const 
   for (JourneyRide & ride : journey.m_rides)
     canTake.push_back(Refresh(ride, sources[ride.m_network]));
 
-  bool isCancelled = false;
   for (size_t i = 0; i < last.size(); ++i)
   {
     JourneyRide & ride = journey.m_rides[i];
     if (canTake[i])
       KeepPassedEstimates(ride, last[i], time);
     else
-      isCancelled = true;
+      ride.m_break = JourneyBreak::Cancelled;
 
     if (ride.m_realtimeDeparture)
       ride.m_lostDelaySec = 0;
@@ -124,18 +125,22 @@ JourneyBreak RecheckJourney(Journey & journey, std::vector<JourneySource> const 
       ride.m_lostDelaySec = std::max<int64_t>(0, last[i].m_departureUtc - last[i].m_scheduledDepartureUtc);
   }
 
-  bool isMissed = false;
   for (size_t i = 1; i < last.size(); ++i)
   {
+    JourneyRide & ride = journey.m_rides[i];
+    if (!canTake[i - 1] || !canTake[i])
+      continue;
     // A ride that was late when the feed fell silent may still be.
     auto const spareSec = SpareSec(journey, i, sources, links);
-    isMissed = isMissed || !spareSec || *spareSec + journey.m_rides[i].m_lostDelaySec < 0;
+    if (!spareSec || *spareSec + ride.m_lostDelaySec < 0)
+      ride.m_break = JourneyBreak::MissedConnection;
   }
   UpdateEnds(journey);
 
-  if (isCancelled)
-    return JourneyBreak::Cancelled;
-  return isMissed ? JourneyBreak::MissedConnection : JourneyBreak::None;
+  auto worst = JourneyBreak::None;
+  for (JourneyRide const & ride : journey.m_rides)
+    worst = std::max(worst, ride.m_break);
+  return worst;
 }
 
 StopRef BoardStop(JourneyRide const & ride, std::vector<JourneySource> const & sources)

@@ -25,8 +25,8 @@ public class JourneyNetworksTest
       final Step[] steps = new Step[journeys[i].length + 1];
       steps[0] = new Walk(4, 280, false);
       for (int j = 0; j < journeys[i].length; ++j)
-        steps[j + 1] =
-            new Ride(journeys[i][j], "B", "", 0, 0, "", "", "", 1, 1000, 1000, 2000, 2000, false, false, false, false);
+        steps[j + 1] = new Ride(journeys[i][j], "B", "", 0, 0, "", "", "", 1, 1000, 1000, 2000, 2000, false, false,
+                                false, false, JourneysView.BREAK_NONE);
       list[i] = new Journey(1000, 2000, JourneysView.BREAK_NONE, steps, new StopBoard.Alert[0]);
     }
     return new JourneysView(JourneysView.STATUS_READY, JourneysView.STATUS_READY, true, TransitJourneys.KIND_NOW, 0,

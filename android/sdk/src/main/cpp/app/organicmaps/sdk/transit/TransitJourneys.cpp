@@ -58,7 +58,7 @@ jobject ToJavaRide(JNIEnv * env, timetable::JourneyRide const & ride, JourneyRid
   static jmethodID const ctor =
       jni::GetConstructorID(env, clazz,
                             "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;"
-                            "Ljava/lang/String;Ljava/lang/String;IJJJJZZZZ)V");
+                            "Ljava/lang/String;Ljava/lang/String;IJJJJZZZZI)V");
 
   auto const & tt = data.m_timetable;
   jni::TScopedLocalRef const networkId(env, jni::ToJavaString(env, networks[ride.m_network].m_id));
@@ -74,7 +74,7 @@ jobject ToJavaRide(JNIEnv * env, timetable::JourneyRide const & ride, JourneyRid
                         static_cast<jlong>(ride.m_arrivalUtc), static_cast<jlong>(ride.m_scheduledArrivalUtc),
                         static_cast<jboolean>(ride.m_realtimeDeparture), static_cast<jboolean>(ride.m_realtimeArrival),
                         static_cast<jboolean>(ride.m_approximateDeparture),
-                        static_cast<jboolean>(ride.m_approximateArrival));
+                        static_cast<jboolean>(ride.m_approximateArrival), static_cast<jint>(ride.m_break));
 }
 
 jobject ToJavaJourney(JNIEnv * env, TransitJourneys::Shown const & shown, JourneyNetworks const & networks)

@@ -160,6 +160,36 @@ UNIT_TEST(JourneyCheck_Cancelled)
   TEST_EQUAL(chosen.m_journey.m_departureUtc, At(8, 7), ());
 }
 
+// Only the ride concerned is marked, and only while it is.
+UNIT_TEST(JourneyCheck_BreakOfEachRide)
+{
+  using Breaks = std::vector<JourneyBreak>;
+  Chosen chosen(TwoRides().Build());
+  auto const breaks = [&chosen]
+  {
+    chosen.Recheck();
+    Breaks breaks;
+    for (JourneyRide const & ride : chosen.m_journey.m_rides)
+      breaks.push_back(ride.m_break);
+    return breaks;
+  };
+  TEST_EQUAL(breaks(), Breaks({JourneyBreak::None, JourneyBreak::None}), ());
+  chosen.Set("2", {kDeleted, kDeleted});
+  TEST_EQUAL(breaks(), Breaks({JourneyBreak::None, JourneyBreak::Cancelled}), ());
+  chosen.Set("1", {LateBy(0), LateBy(kSpareSec + 1)});
+  TEST_EQUAL(breaks(), Breaks({JourneyBreak::None, JourneyBreak::Cancelled}), ("late for nothing"));
+  chosen.Set("2", {LateBy(0), LateBy(0)});
+  TEST_EQUAL(breaks(), Breaks({JourneyBreak::None, JourneyBreak::MissedConnection}), ());
+  chosen.Set("1", {kSkipped, LateBy(kSpareSec + 1)});
+  TEST_EQUAL(breaks(), Breaks({JourneyBreak::Cancelled, JourneyBreak::None}), ("nothing to be late with"));
+  chosen.Set("1", {LateBy(0), LateBy(0)});
+  TEST_EQUAL(breaks(), Breaks({JourneyBreak::None, JourneyBreak::None}), ());
+
+  // A trip that the timetable does not have.
+  chosen.m_journey.m_rides[1].m_tripInPattern = 100;
+  TEST_EQUAL(breaks(), Breaks({JourneyBreak::None, JourneyBreak::Cancelled}), ());
+}
+
 // The trip runs late, but no longer calls at one of the two stops.
 UNIT_TEST(JourneyCheck_OneEndSkipped)
 {

@@ -9,6 +9,7 @@ import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.StrikethroughSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -31,6 +32,7 @@ import app.organicmaps.sdk.transit.TransitJourneys;
 import app.organicmaps.sdk.transit.TransitNetworks;
 import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.settings.SettingsActivity;
+import app.organicmaps.util.ThemeUtils;
 import app.organicmaps.util.UiUtils;
 import app.organicmaps.widget.TransitAlertsView;
 import app.organicmaps.widget.TransitMessages;
@@ -507,11 +509,13 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
     view.setContentDescription(step.spoken());
 
     final MaterialTextView time = view.findViewById(R.id.journey_step_time);
-    time.setText(timeText(view.getContext(), step.time(), step.realtime()));
+    time.setText(timeText(view.getContext(), step.time(), step.realtime(), !step.broken().isEmpty()));
     final MaterialTextView route = view.findViewById(R.id.transit_route);
     if (!step.line().isEmpty())
       showRoute(route, step.line(), step.color(), step.textColor());
     UiUtils.showIf(!step.line().isEmpty(), route);
+    final MaterialTextView broken = view.findViewById(R.id.journey_step_broken);
+    UiUtils.setTextAndHideIfEmpty(broken, step.broken());
     final MaterialTextView text = view.findViewById(R.id.journey_step_text);
     text.setText(step.text());
     final MaterialTextView note = view.findViewById(R.id.journey_step_note);
@@ -525,10 +529,17 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
   }
 
   @NonNull
-  private static SpannableStringBuilder timeText(@NonNull Context context, @NonNull String time, boolean realtime)
+  private static SpannableStringBuilder timeText(@NonNull Context context, @NonNull String time, boolean realtime,
+                                                 boolean broken)
   {
     final SpannableStringBuilder text = new SpannableStringBuilder(time);
-    if (realtime)
+    if (broken)
+    {
+      text.setSpan(new StrikethroughSpan(), 0, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+      text.setSpan(new ForegroundColorSpan(ThemeUtils.getColor(context, androidx.appcompat.R.attr.colorError)), 0,
+                   text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    else if (realtime)
     {
       text.append(' ').append(TransitStyle.REALTIME_MARK);
       text.setSpan(new ForegroundColorSpan(TransitStyle.realtimeColor(context)), 0, text.length(),
@@ -553,7 +564,7 @@ final class JourneysPanelController implements TransitJourneys.Listener, Transit
       final View item = inflater.inflate(R.layout.item_journey_ride, pieces, false);
       showRoute(item.findViewById(R.id.transit_route), ride.line(), ride.color(), ride.textColor());
       final MaterialTextView time = item.findViewById(R.id.journey_ride_time);
-      time.setText(timeText(context, ride.time(), ride.realtime()).append(separator));
+      time.setText(timeText(context, ride.time(), ride.realtime(), ride.broken()).append(separator));
       pieces.addView(item);
     }
   }

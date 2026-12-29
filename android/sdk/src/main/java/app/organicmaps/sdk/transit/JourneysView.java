@@ -20,12 +20,13 @@ public final class JourneysView
   {}
 
   /// departureUtc is the estimate when realtimeDeparture, else scheduledDepartureUtc; the same for the arrival.
+  /// breakKind is one of BREAK_*: BREAK_MISSED_CONNECTION when the ride before arrives too late for this one.
   @Keep
   public record Ride(@NonNull String networkId, @NonNull String shortName, @NonNull String longName, int color,
                      int textColor, @NonNull String headsign, @NonNull String from, @NonNull String to, int stops,
                      long departureUtc, long scheduledDepartureUtc, long arrivalUtc, long scheduledArrivalUtc,
                      boolean realtimeDeparture, boolean realtimeArrival, boolean approximateDeparture,
-                     boolean approximateArrival) implements Step
+                     boolean approximateArrival, int breakKind) implements Step
   {}
 
   /// breakKind is one of BREAK_*. Only the journey that the user selected stays when it breaks.
