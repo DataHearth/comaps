@@ -18,7 +18,8 @@ class CarModel : public VehicleModel
 {
 public:
   CarModel();
-  explicit CarModel(LimitsInitList const & roadLimits);
+  explicit CarModel(LimitsInitList const & roadLimits,
+                    MaxspeedType highestSpeedLimitKmPH = kWorldHighestSpeedLimitKmPH);
 
   /// VehicleModelInterface overrides:
   SpeedKMpH GetSpeed(FeatureTypes const & types, SpeedParams const & speedParams) const override;

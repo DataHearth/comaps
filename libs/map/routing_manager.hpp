@@ -2,6 +2,8 @@
 
 #include "map/extrapolation/extrapolator.hpp"
 #include "map/routing_mark.hpp"
+#include "map/transit/journey_display.hpp"
+#include "map/transit/journey_framing.hpp"
 #include "map/transit/transit_display.hpp"
 
 #include "routing/route.hpp"
@@ -11,6 +13,8 @@
 #include "routing/routing_options.hpp"
 #include "routing/routing_session.hpp"
 #include "routing/turns.hpp"
+
+#include "timetable/journey.hpp"
 
 #include "storage/storage_defines.hpp"
 
@@ -40,6 +44,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class StringsBundle;
@@ -62,6 +67,7 @@ class CountryInfoGetter;
 
 namespace routing
 {
+class IndexRouter;
 class MwmRoadData;
 class NumMwmIds;
 class SpeedCameraTracker;
@@ -70,6 +76,7 @@ RouterType GetLastUsedRouter();
 }  // namespace routing
 
 class DataSource;
+class TransitJourneys;
 
 namespace power_management
 {
@@ -153,6 +160,9 @@ public:
 
   void SetBookmarkManager(BookmarkManager * bmManager);
   void SetTransitManager(TransitReadManager * transitManager);
+  // Tried first in transit mode, from the next BuildRoute(). nullptr: not tried. It must not change or go away while
+  // the manager is used.
+  void SetTransitJourneys(TransitJourneys * journeys);
 
   routing::RoutingSession const & RoutingSession() const { return m_routingSession; }
   routing::RoutingSession & RoutingSession() { return m_routingSession; }
@@ -166,6 +176,11 @@ public:
   bool IsOnRoute() const { return m_routingSession.IsOnRoute(); }
   bool IsRoutingFollowing() const { return m_routingSession.IsFollowing(); }
   bool IsRouteValid() const { return m_routingSession.IsRouteValid(); }
+  // Whether the last BuildRoute() was answered, or is about to be, by journeys with timetables: the routing session has
+  // no route then, and IsRoutingActive() is false.
+  bool AreJourneysShown() const;
+  // For what is the same with a route and with journeys.
+  bool IsRouteOrJourneysActive() const { return IsRoutingActive() || AreJourneysShown(); }
   void BuildRoute(uint32_t timeoutSec = routing::RouterDelegate::kNoTimeout);
   void SetUserCurrentPosition(m2::PointD const & position);
   void ResetRoutingSession()
@@ -258,7 +273,26 @@ public:
     return turns;
   }
 
+  /// Moves the map to the journey that the user asked for, if it was not done yet, so that all of it is in |mapPart|,
+  /// in pixels. By the panel of the journeys, once it is laid out: only then is it known what it leaves of the map.
+  void FrameJourney(m2::RectD const & mapPart);
+
   Callbacks & GetCallbacksForTests() { return m_callbacks; }
+  // As SetDrapeEngine() does once the engine has answered.
+  void SetTransitSymbolSizesForTesting(std::map<std::string, m2::PointF> sizes)
+  {
+    OnDrapeEngineReady(std::move(sizes));
+  }
+  // What FrameJourney() would move the map to, but for want of an engine.
+  std::optional<m2::RectD> TakeRectToShowForTesting()
+  {
+    if (!m_journeysRequest)
+      return {};
+    auto & framing = m_journeysRequest->m_framing;
+    framing.SetMapPart(m2::RectD(0.0, 0.0, 1000.0, 1000.0));
+    auto const frame = framing.TakeFrame();
+    return frame ? std::optional(frame->m_rect) : std::nullopt;
+  }
   /// \brief Adds to @param notifications strings - notifications, which are ready to be
   /// pronounced to end user right now.
   /// Adds notifications about turns and speed camera on the road.
@@ -347,11 +381,12 @@ public:
 
   /// \returns true if there are route points saved in file and false otherwise.
   bool HasSavedRoutePoints() const;
-  /// \brief It loads road points from file and delete file after loading.
+  /// \brief It loads road points from file and delete file after loading. The time chosen for the journeys comes back
+  /// with the next BuildRoute().
   /// The result of the loading will be sent via SafeCallback.
   using LoadRouteHandler = platform::SafeCallback<void(bool success)>;
   void LoadRoutePoints(LoadRouteHandler const & handler);
-  /// \brief It saves route points to file.
+  /// \brief It saves route points to file, with the time that the user chose for the journeys.
   void SaveRoutePoints();
   /// \brief It deletes file with saved route points if it exists.
   void DeleteSavedRoutePoints();
@@ -368,6 +403,12 @@ public:
 
   routing::RouterType GetCurrentRouterType() const { return m_currentRouterType; }
 
+  // On the maps of the device, for a use of its own. Callable from any thread after Init(); the router must be used on
+  // a single one, and not after the manager is destroyed.
+  std::unique_ptr<routing::IndexRouter> MakeIndexRouter(routing::VehicleType type);
+  // Whether the map of the region is on the device. Callable from any thread.
+  bool HasMap(std::string const & countryId) const;
+
   m2::PointD GetJunctionPointForUpcomingTurn(uint32_t segmentIndex) const;
   double GetDirectionForUpcomingTurn(uint32_t segmentIndex) const;
 
@@ -375,6 +416,21 @@ public:
 
 private:
   void SetRouterImpl(routing::RouterType type);
+
+  // By the routing session, without timetables.
+  void BuildSessionRoute(std::vector<m2::PointD> points, uint32_t timeoutSec);
+  void RemoveSessionRoute();
+  void OnJourneysChanged();
+  // The answer to a BuildRoute(). The user did not ask for a refresh: it may bring a route, but tells no error.
+  void AnswerRequest(routing::RouterResultCode code, storage::CountriesSet const & absentCountries);
+  void StopJourneys();
+  // Replaces what is drawn, unless it is the same.
+  void DrawJourney(JourneyDrawing drawing);
+  void ShowRouteRect(m2::RectD rect);
+  // Once everything is there for it.
+  void ShowJourneyFrame();
+  // Of a new engine, that has drawn nothing yet.
+  void OnDrapeEngineReady(std::map<std::string, m2::PointF> transitSymbolSizes);
 
   /// \returns true if the route has warnings.
   bool InsertRoute(routing::Route const & route);
@@ -469,6 +525,30 @@ private:
   std::shared_ptr<m4::Tree<routing::NumMwmId>> m_numMwmTree;
 
   TransitReadManager * m_transitReadManager = nullptr;
+
+  // A BuildRoute() given to the journeys, until the route is closed or its mode changed.
+  struct JourneysRequest
+  {
+    std::vector<m2::PointD> m_points;
+    uint32_t m_timeoutSec;
+    bool m_isAnswered = false;
+    // Once answered. nullopt: they have no timetable for it, and the session has the route.
+    std::optional<routing::RouterResultCode> m_result;
+    // The listener has heard of it.
+    bool m_isTold = false;
+    // The last result comes from a refresh, after the listener was told of another one.
+    bool m_isRefreshed = false;
+    // Since |m_result| became nullopt, and until the session has an answer, told or not.
+    bool m_isSessionSearching = false;
+    // Of the route of the session too, when it comes instead of the journeys.
+    JourneyFraming m_framing;
+  };
+  TransitJourneys * m_transitJourneys = nullptr;
+  std::optional<JourneysRequest> m_journeysRequest;
+  // Loaded with the route points, until they are built: the platforms close the route or change the router before.
+  std::optional<timetable::JourneyTime> m_loadedJourneyTime;
+  // Set while the subroutes and the transit marks are those of a journey.
+  std::optional<JourneyDrawing> m_journeyDrawing;
 
   DECLARE_THREAD_CHECKER(m_threadChecker);
 };

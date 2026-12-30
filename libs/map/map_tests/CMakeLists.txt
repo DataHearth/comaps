@@ -14,6 +14,8 @@ set(SRC
   gps_track_collection_test.cpp
   gps_track_storage_test.cpp
   gps_track_test.cpp
+  journey_display_tests.cpp
+  journey_framing_tests.cpp
   kmz_unarchive_test.cpp
   mwm_url_tests.cpp
   power_manager_tests.cpp
@@ -21,6 +23,9 @@ set(SRC
   speed_cameras_without_route_tests.cpp
   elevation_info_tests.cpp
   track_statistics_tests.cpp
+  transit_journeys_tests.cpp
+  transit_networks_manager_tests.cpp
+  transit_realtime_tests.cpp
 )
 
 omim_add_test(${PROJECT_NAME} ${SRC} REQUIRE_QT REQUIRE_SERVER)

@@ -26,6 +26,9 @@ namespace routing
 {
 double constexpr kNotUsed = std::numeric_limits<double>::max();
 
+/// Highest speed limit posted anywhere, on motorways of the United Arab Emirates.
+MaxspeedType constexpr kWorldHighestSpeedLimitKmPH = 160;
+
 struct InOutCityFactor;
 struct InOutCitySpeedKMpH;
 
@@ -342,7 +345,11 @@ protected:
   /// Do not mix with maxspeed value tag, which defines maximum legal speed on a feature.
   SpeedKMpH m_maxModelSpeed;
 
+  /// A car ignores the maxspeed of a feature above this value: it is a mistake in OSM.
+  MaxspeedType m_highestSpeedLimitKmPH = kWorldHighestSpeedLimitKmPH;
+
 private:
+  bool IsPossibleSpeedLimit(Maxspeed const & maxspeed, bool forward) const;
   std::optional<HighwayType> GetHighwayType(uint32_t type) const;
   void GetSurfaceFactor(uint32_t type, SpeedFactor & factor) const;
   void GetAdditionalRoadSpeed(uint32_t type, bool isCityRoad, std::optional<SpeedKMpH> & speed) const;

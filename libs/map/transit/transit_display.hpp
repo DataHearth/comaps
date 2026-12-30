@@ -21,7 +21,6 @@
 #include <vector>
 
 class BookmarkManager;
-class TransitMark;
 class TransitReadManager;
 class StringsBundle;
 
@@ -29,6 +28,10 @@ namespace routing
 {
 class RouteSegment;
 }  // namespace routing
+
+// Of a circle on the line, relative to the width of the line.
+float constexpr kStopMarkerScale = 2.2f;
+float constexpr kTransferMarkerScale = 4.0f;
 
 enum class TransitType : uint32_t
 {
@@ -100,7 +103,10 @@ struct TransitTitle
   TransitTitle() = default;
   TransitTitle(std::string const & text, df::ColorConstant const & color) : m_text(text), m_color(color) {}
 
+  bool operator==(TransitTitle const &) const = default;
+
   std::string m_text;
+  // Empty: that of the names on the map.
   df::ColorConstant m_color;
 };
 
@@ -113,13 +119,26 @@ struct TransitMarkInfo
     Transfer,
     Gate
   };
+
+  bool operator==(TransitMarkInfo const &) const = default;
+
   Type m_type = Type::Stop;
   m2::PointD m_point;
   std::vector<TransitTitle> m_titles;
+  // For the place page of a stop without titles nor feature.
+  std::string m_undrawnName;
+  // Empty for a KeyStop that only has the circle of the line.
   std::string m_symbolName;
   df::ColorConstant m_color;
   FeatureID m_featureId;
 };
+
+// The widest line that suits the symbols of the stops, in pixels.
+float GetMaxTransitSubrouteWidth(std::map<std::string, m2::PointF> const & symbolSizes);
+
+// |symbolSizes| must hold the symbols of |marks|.
+void CreateTransitMarks(std::vector<TransitMarkInfo> const & marks, BookmarkManager & bmManager,
+                        std::map<std::string, m2::PointF> const & symbolSizes, float maxSubrouteWidth);
 
 struct SubrouteParams
 {
@@ -173,7 +192,6 @@ private:
 
   void CollectTransitDisplayInfo(std::vector<routing::RouteSegment> const & segments,
                                  TransitDisplayInfos & transitDisplayInfos);
-  TransitMark * CreateMark(m2::PointD const & pt, FeatureID const & fid);
 
   TransitReadManager & m_transitReadManager;
   GetMwmIdFn m_getMwmIdFn;

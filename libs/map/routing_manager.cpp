@@ -6,6 +6,7 @@
 #include "map/chart_generator.hpp"
 #include "map/routing_mark.hpp"
 #include "map/transit/transit_reader.hpp"
+#include "map/transit_journeys.hpp"
 #include "map/user_mark.hpp"
 
 #include "routing/absent_regions_finder.hpp"
@@ -166,8 +167,17 @@ RouteMarkData DeserializeRoutePoint(json_t * node)
   return data;
 }
 
-string SerializeRoutePoints(vector<RouteMarkData> const & points)
+// What the file of the route points holds.
+struct SavedRoute
 {
+  vector<RouteMarkData> m_points;
+  // Chosen by the user.
+  optional<timetable::JourneyTime> m_journeyTime;
+};
+
+string SerializeRoute(SavedRoute const & route)
+{
+  auto const & points = route.m_points;
   ASSERT_GREATER_OR_EQUAL(points.size(), 2, ());
   auto pointsNode = base::NewJSONArray();
   for (auto const & p : points)
@@ -176,20 +186,54 @@ string SerializeRoutePoints(vector<RouteMarkData> const & points)
     SerializeRoutePoint(pointNode.get(), p);
     json_array_append_new(pointsNode.get(), pointNode.release());
   }
-  unique_ptr<char, JSONFreeDeleter> buffer(json_dumps(pointsNode.get(), JSON_COMPACT));
+  auto root = base::NewJSONObject();
+  ToJSONObject(*root, "points", pointsNode);
+  if (auto const & time = route.m_journeyTime)
+  {
+    auto timeNode = base::NewJSONObject();
+    ToJSONObject(*timeNode, "arriveBy", time->m_kind == timetable::JourneyTime::Kind::ArriveBy);
+    ToJSONObject(*timeNode, "utc", time->m_utc);
+    ToJSONObject(*root, "journeyTime", timeNode);
+  }
+  unique_ptr<char, JSONFreeDeleter> buffer(json_dumps(root.get(), JSON_COMPACT));
   return string(buffer.get());
 }
 
-vector<RouteMarkData> DeserializeRoutePoints(string const & data)
+optional<timetable::JourneyTime> DeserializeJourneyTime(json_t * root)
+{
+  try
+  {
+    auto * node = base::GetJSONOptionalField(root, "journeyTime");
+    if (!node)
+      return {};
+    bool arriveBy = false;
+    int64_t utc = 0;
+    FromJSONObject(node, "arriveBy", arriveBy);
+    FromJSONObject(node, "utc", utc);
+    using Kind = timetable::JourneyTime::Kind;
+    return timetable::JourneyTime{arriveBy ? Kind::ArriveBy : Kind::DepartAt, utc};
+  }
+  catch (base::Json::Exception const &)
+  {
+    return {};
+  }
+}
+
+SavedRoute DeserializeRoute(string const & data)
 {
   try
   {
     base::Json root(data.c_str());
-
-    if (root.get() == nullptr || !json_is_array(root.get()))
+    if (root.get() == nullptr)
       return {};
 
-    size_t const sz = json_array_size(root.get());
+    // The points alone were the whole file before the journeys.
+    bool const hasOnlyPoints = json_is_array(root.get());
+    auto * pointsNode = hasOnlyPoints ? root.get() : base::GetJSONObligatoryField(root.get(), "points");
+    if (!json_is_array(pointsNode))
+      return {};
+
+    size_t const sz = json_array_size(pointsNode);
     if (sz == 0)
       return {};
 
@@ -197,7 +241,7 @@ vector<RouteMarkData> DeserializeRoutePoints(string const & data)
     result.reserve(sz);
     for (size_t i = 0; i < sz; ++i)
     {
-      auto pointNode = json_array_get(root.get(), i);
+      auto pointNode = json_array_get(pointsNode, i);
       if (pointNode == nullptr)
         continue;
 
@@ -211,12 +255,17 @@ vector<RouteMarkData> DeserializeRoutePoints(string const & data)
     if (result.size() < 2)
       return {};
 
-    return result;
+    return {std::move(result), hasOnlyPoints ? nullopt : DeserializeJourneyTime(root.get())};
   }
   catch (base::Json::Exception const &)
   {
     return {};
   }
+}
+
+bool HasAltitudes(VehicleType type)
+{
+  return type != VehicleType::Car && type != VehicleType::Decoder;
 }
 
 VehicleType GetVehicleType(RouterType routerType)
@@ -510,6 +559,181 @@ void RoutingManager::SetTransitManager(TransitReadManager * transitManager)
   m_transitReadManager = transitManager;
 }
 
+void RoutingManager::SetTransitJourneys(TransitJourneys * journeys)
+{
+  if (m_transitJourneys)
+    m_transitJourneys->SetRoutingListener({});
+  m_transitJourneys = journeys;
+  if (m_transitJourneys)
+    m_transitJourneys->SetRoutingListener([this] { OnJourneysChanged(); });
+}
+
+bool RoutingManager::AreJourneysShown() const
+{
+  return m_journeysRequest && (!m_journeysRequest->m_isAnswered || m_journeysRequest->m_result);
+}
+
+void RoutingManager::OnJourneysChanged()
+{
+  auto const & view = m_transitJourneys->Get();
+  if (!m_journeysRequest || view.m_status == TransitJourneys::Status::Idle)
+    return;
+
+  auto & request = *m_journeysRequest;
+  if (view.m_status == TransitJourneys::Status::Searching)
+  {
+    request.m_framing.OnAsked();
+    // The user may choose among the journeys of the previous answer, which are still offered.
+    if (request.m_result)
+      DrawJourney(BuildJourneyDrawing(view));
+    return;
+  }
+
+  // The journeys are refreshed every minute: only another kind of answer is told.
+  // Next to a journey that the user selected, the maps of the others may be missing.
+  auto const result = ResultOf(view.m_found == TransitJourneys::Status::MissingMaps ? view.m_found : view.m_status);
+  bool const isNewKind = !request.m_isAnswered || request.m_result != result;
+  if (isNewKind)
+  {
+    bool const hadSessionRoute = request.m_isAnswered && !request.m_result;
+    request.m_isAnswered = true;
+    request.m_result = result;
+    request.m_isRefreshed = request.m_isTold;
+
+    if (!result)
+    {
+      if (m_journeyDrawing)
+        RemoveRoute(true /* deactivateFollowing */);
+      request.m_framing.SetRect({});
+      request.m_isSessionSearching = true;
+      BuildSessionRoute(request.m_points, request.m_timeoutSec);
+      return;
+    }
+
+    if (hadSessionRoute)
+      RemoveSessionRoute();
+    HidePreviewSegments();
+  }
+  if (!result)
+  {
+    // The question brings nothing. What comes later, a network say, is not its answer, except the first route of the
+    // session, which the user still waits for.
+    if (!request.m_isSessionSearching)
+      request.m_framing.OnAnswered();
+    return;
+  }
+
+  auto drawing = BuildJourneyDrawing(view);
+  if (drawing.m_subroutes.empty())
+  {
+    request.m_framing.SetRect({});
+    // AnswerRequest() is only for the first answer of a kind.
+    request.m_framing.OnAnswered();
+  }
+  else if (request.m_points.size() == 2)
+  {
+    request.m_framing.SetRect(drawing.m_rect);
+  }
+  else if (request.m_framing.IsWanted())
+  {
+    // As for a route with stops, see OnBuildRouteReady().
+    m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+    request.m_framing.OnFramed();
+  }
+  DrawJourney(std::move(drawing));
+  ShowJourneyFrame();
+
+  if (isNewKind)
+    AnswerRequest(*result, storage::CountriesSet(view.m_missingMaps.begin(), view.m_missingMaps.end()));
+}
+
+void RoutingManager::DrawJourney(JourneyDrawing drawing)
+{
+  // OnDrapeEngineReady() draws it.
+  if (m_transitSymbolSizes.empty() || m_journeyDrawing == drawing)
+    return;
+
+  RemoveRoute(false /* deactivateFollowing */);
+  float const maxWidth = GetMaxTransitSubrouteWidth(m_transitSymbolSizes);
+  for (auto const & subroute : drawing.m_subroutes)
+  {
+    auto drawn = std::make_shared<df::Subroute>(subroute);
+    drawn->m_maxPixelWidth = maxWidth;
+    auto const id = m_drapeEngine.SafeCallWithResult(&df::DrapeEngine::AddSubroute, df::SubrouteConstPtr(drawn));
+    lock_guard<mutex> lock(m_drapeSubroutesMutex);
+    m_drapeSubroutes.push_back(id);
+  }
+  // After the task of RemoveRoute() that clears the previous ones.
+  GetPlatform().RunTask(Platform::Thread::Gui, [this, marks = drawing.m_marks, maxWidth]
+  { CreateTransitMarks(marks, *m_bmManager, m_transitSymbolSizes, maxWidth); });
+  m_journeyDrawing = std::move(drawing);
+}
+
+void RoutingManager::ShowRouteRect(m2::RectD rect)
+{
+  m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+  rect.Scale(kRouteScaleMultiplier);
+  m_drapeEngine.SafeCall(&df::DrapeEngine::SetModelViewRect, rect, true /* applyRotation */, -1 /* zoom */,
+                         true /* isAnim */, true /* useVisibleViewport */);
+}
+
+void RoutingManager::FrameJourney(m2::RectD const & mapPart)
+{
+  if (!m_journeysRequest)
+    return;
+  m_journeysRequest->m_framing.SetMapPart(mapPart);
+  ShowJourneyFrame();
+}
+
+void RoutingManager::ShowJourneyFrame()
+{
+  if (!m_drapeEngine)
+    return;
+  auto const frame = m_journeysRequest->m_framing.TakeFrame();
+  if (!frame)
+    return;
+  if (!frame->m_mapPart)
+  {
+    ShowRouteRect(frame->m_rect);
+    return;
+  }
+  m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+  auto rect = frame->m_rect;
+  rect.Scale(kRouteScaleMultiplier);
+  m_drapeEngine.SafeCall(&df::DrapeEngine::SetModelViewRectInPart, rect, *frame->m_mapPart);
+}
+
+void RoutingManager::AnswerRequest(RouterResultCode code, storage::CountriesSet const & absentCountries)
+{
+  if (m_journeysRequest)
+  {
+    m_journeysRequest->m_isSessionSearching = false;
+    if (m_transitJourneys->Get().m_status != TransitJourneys::Status::Searching)
+      m_journeysRequest->m_framing.OnAnswered();
+    bool const isRoute = code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings;
+    if (m_journeysRequest->m_isRefreshed && !isRoute)
+    {
+      if (!m_journeysRequest->m_result && code != RouterResultCode::Cancelled)
+      {
+        m_transitJourneys->SetUntoldResult(code == RouterResultCode::NeedMoreMaps ? TransitJourneys::Status::MissingMaps
+                                                                                  : TransitJourneys::Status::NoJourney);
+      }
+      return;
+    }
+    m_journeysRequest->m_isTold = true;
+  }
+  CallRouteBuilded(code, absentCountries);
+}
+
+void RoutingManager::StopJourneys()
+{
+  m_journeysRequest.reset();
+  if (m_journeyDrawing)
+    RemoveRoute(true /* deactivateFollowing */);
+  if (m_transitJourneys)
+    m_transitJourneys->Stop();
+}
+
 void RoutingManager::OnBuildRouteReady(Route const & route, RouterResultCode code)
 {
   // @TODO(bykoianko) Remove |code| from callback signature.
@@ -517,20 +741,21 @@ void RoutingManager::OnBuildRouteReady(Route const & route, RouterResultCode cod
   HidePreviewSegments();
 
   auto const hasWarnings = InsertRoute(route);
-  m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
 
   // Validate route (in case of bicycle routing it can be invalid).
   ASSERT(route.IsValid(), ());
-  // Do not show the full route if one or more stops were added, for easier multi-stop trip planning.
-  if (route.IsValid() && route.GetSubrouteCount() < 2 && m_currentRouterType != routing::RouterType::Ruler)
+  if (!m_journeysRequest || m_journeysRequest->m_framing.IsWanted())
   {
-    m2::RectD routeRect = route.GetPoly().GetLimitRect();
-    routeRect.Scale(kRouteScaleMultiplier);
-    m_drapeEngine.SafeCall(&df::DrapeEngine::SetModelViewRect, routeRect, true /* applyRotation */, -1 /* zoom */,
-                           true /* isAnim */, true /* useVisibleViewport */);
+    // Do not show the full route if one or more stops were added, for easier multi-stop trip planning.
+    if (route.IsValid() && route.GetSubrouteCount() < 2 && m_currentRouterType != routing::RouterType::Ruler)
+      ShowRouteRect(route.GetPoly().GetLimitRect());
+    else
+      m_drapeEngine.SafeCall(&df::DrapeEngine::StopLocationFollow);
+    if (m_journeysRequest)
+      m_journeysRequest->m_framing.OnFramed();
   }
 
-  CallRouteBuilded(hasWarnings ? RouterResultCode::HasWarnings : code, storage::CountriesSet());
+  AnswerRequest(hasWarnings ? RouterResultCode::HasWarnings : code, storage::CountriesSet());
 }
 
 void RoutingManager::OnRebuildRouteReady(Route const & route, RouterResultCode code)
@@ -552,14 +777,14 @@ void RoutingManager::OnNeedMoreMaps(uint64_t routeId, storage::CountriesSet cons
     return;
 
   HidePreviewSegments();
-  CallRouteBuilded(RouterResultCode::NeedMoreMaps, absentCountries);
+  AnswerRequest(RouterResultCode::NeedMoreMaps, absentCountries);
 }
 
 void RoutingManager::OnRemoveRoute(routing::RouterResultCode code)
 {
   HidePreviewSegments();
   RemoveRoute(true /* deactivateFollowing */);
-  CallRouteBuilded(code, storage::CountriesSet());
+  AnswerRequest(code, storage::CountriesSet());
 }
 
 void RoutingManager::OnRoutePointPassed(RouteMarkType type, size_t intermediateIndex)
@@ -612,11 +837,36 @@ void RoutingManager::Init(std::shared_ptr<routing::NumMwmIds> ptr)
   SetRouterImpl(GetLastUsedRouter());
 }
 
+std::unique_ptr<IndexRouter> RoutingManager::MakeIndexRouter(VehicleType type)
+{
+  return make_unique<IndexRouter>(type, HasAltitudes(type), m_callbacks.m_countryParentNameGetterFn,
+                                  [this](m2::PointD const & p)
+  { return m_callbacks.m_countryInfoGetter().GetRegionCountryId(p); }, [this](string const & countryId)
+  { return m_callbacks.m_countryInfoGetter().GetLimitRectForLeaf(countryId); }, m_numMwmIDs, m_numMwmTree,
+                                  m_routingSession, m_callbacks.m_dataSourceGetter());
+}
+
+bool RoutingManager::HasMap(string const & countryId) const
+{
+  auto const & dataSource = m_callbacks.m_dataSourceGetter();
+  MwmSet::MwmId mwmId = dataSource.GetMwmIdByCountryFile(platform::CountryFile(countryId));
+  if (!mwmId.IsAlive())
+  {
+    /// @todo Temporary hack, works only for splitted regions.
+    /// Should delegate "old" (outdated) countries check to the Framework.
+    platform::CountryFile parent(m_callbacks.m_countryParentNameGetterFn(countryId));
+    if (!parent.IsEmpty())
+      mwmId = dataSource.GetMwmIdByCountryFile(parent);
+  }
+
+  return mwmId.IsAlive();
+}
+
 void RoutingManager::SetRouterImpl(RouterType type)
 {
   VehicleType const vehicleType = GetVehicleType(type);
 
-  m_loadAltitudes = (vehicleType != VehicleType::Car) && (vehicleType != VehicleType::Decoder);
+  m_loadAltitudes = HasAltitudes(vehicleType);
 
   std::unique_ptr<IRouter> router;
   std::unique_ptr<AbsentRegionsFinder> absentFinder;
@@ -630,27 +880,9 @@ void RoutingManager::SetRouterImpl(RouterType type)
     auto const countryFileGetter = [this](m2::PointD const & p)
     { return m_callbacks.m_countryInfoGetter().GetRegionCountryId(p); };
 
-    auto const localFileChecker = [this, &dataSource](string const & countryFile)
-    {
-      MwmSet::MwmId mwmId = dataSource.GetMwmIdByCountryFile(platform::CountryFile(countryFile));
-      if (!mwmId.IsAlive())
-      {
-        /// @todo Temporary hack, works only for splitted regions.
-        /// Should delegate "old" (outdated) countries check to the Framework.
-        platform::CountryFile parent(m_callbacks.m_countryParentNameGetterFn(countryFile));
-        if (!parent.IsEmpty())
-          mwmId = dataSource.GetMwmIdByCountryFile(parent);
-      }
+    auto const localFileChecker = [this](string const & countryFile) { return HasMap(countryFile); };
 
-      return mwmId.IsAlive();
-    };
-
-    auto const getMwmRectByName = [this](string const & countryId)
-    { return m_callbacks.m_countryInfoGetter().GetLimitRectForLeaf(countryId); };
-
-    router = make_unique<IndexRouter>(vehicleType, m_loadAltitudes, m_callbacks.m_countryParentNameGetterFn,
-                                      countryFileGetter, getMwmRectByName, m_numMwmIDs, m_numMwmTree, m_routingSession,
-                                      dataSource);
+    router = MakeIndexRouter(vehicleType);
     absentFinder = make_unique<AbsentRegionsFinder>(countryFileGetter, localFileChecker, m_numMwmIDs, dataSource);
   }
 
@@ -700,6 +932,7 @@ void RoutingManager::RemoveRoute(bool deactivateFollowing)
     m_drapeSubroutes.clear();
     m_transitRouteInfo = TransitRouteInfo();
   }
+  m_journeyDrawing.reset();
 }
 
 void RoutingManager::CollectFeaturesAlongRoute(vector<RouteSegment> const & segments, m2::PointD const & startPt,
@@ -1009,6 +1242,8 @@ void RoutingManager::FollowRoute()
   if (!m_routingSession.EnableFollowMode())
     return;
 
+  // They must not replace the route that is followed, once a network is installed.
+  StopJourneys();
   ClearPreviewedTurn();
 
   m_transitReadManager->BlockTransitSchemeMode(true /* isBlocked */);
@@ -1024,6 +1259,19 @@ void RoutingManager::FollowRoute()
 
 void RoutingManager::CloseRouting(bool removeRoutePoints)
 {
+  StopJourneys();
+  RemoveSessionRoute();
+
+  if (removeRoutePoints)
+  {
+    m_loadedJourneyTime.reset();
+    m_bmManager->GetEditSession().ClearGroup(UserMark::Type::ROUTING);
+    CancelRecommendation(Recommendation::RebuildAfterPointsLoading);
+  }
+}
+
+void RoutingManager::RemoveSessionRoute()
+{
   // Hide preview.
   HidePreviewSegments();
 
@@ -1031,12 +1279,6 @@ void RoutingManager::CloseRouting(bool removeRoutePoints)
     m_routingSession.EmitCloseRoutingEvent();
   m_routingSession.Reset();
   RemoveRoute(true /* deactivateFollowing */);
-
-  if (removeRoutePoints)
-  {
-    m_bmManager->GetEditSession().ClearGroup(UserMark::Type::ROUTING);
-    CancelRecommendation(Recommendation::RebuildAfterPointsLoading);
-  }
 }
 
 void RoutingManager::SetLastUsedRouter(RouterType type)
@@ -1076,7 +1318,7 @@ size_t RoutingManager::GetRoutePointsCount() const
 
 bool RoutingManager::CouldAddIntermediatePoint() const
 {
-  if (!IsRoutingActive())
+  if (!IsRouteOrJourneysActive())
     return false;
 
   return m_bmManager->GetUserMarkIds(UserMark::Type::ROUTING).size() <
@@ -1238,7 +1480,10 @@ void RoutingManager::ReorderIntermediatePoints()
   if (addedPoint == nullptr)
     return;
 
-  CheckpointPredictor predictor(m_routingSession.GetStartPoint(), m_routingSession.GetEndPoint());
+  // The session does not know the ends of the journeys.
+  auto const start = AreJourneysShown() ? m_journeysRequest->m_points.front() : m_routingSession.GetStartPoint();
+  auto const finish = AreJourneysShown() ? m_journeysRequest->m_points.back() : m_routingSession.GetEndPoint();
+  CheckpointPredictor predictor(start, finish);
 
   size_t const insertIndex = predictor.PredictPosition(prevPositions, addedPosition);
   addedPoint->SetIntermediateIndex(insertIndex);
@@ -1275,6 +1520,7 @@ void RoutingManager::BuildRoute(uint32_t timeoutSec)
     auto const & myPosition = m_bmManager->MyPositionMark();
     if (!myPosition.HasPosition())
     {
+      StopJourneys();
       CallRouteBuilded(RouterResultCode::NoCurrentPosition, storage::CountriesSet());
       return;
     }
@@ -1292,8 +1538,9 @@ void RoutingManager::BuildRoute(uint32_t timeoutSec)
     }
   }
 
-  if (IsRoutingActive())
-    CloseRouting(false /* remove route points */);
+  // Not CloseRouting(): the journeys keep the time that the user chose.
+  if (IsRouteOrJourneysActive())
+    RemoveSessionRoute();
 
   StopSpeedCamerasWithoutRoute();
 
@@ -1308,14 +1555,32 @@ void RoutingManager::BuildRoute(uint32_t timeoutSec)
   // m_drapeEngine.SafeCall(&df::DrapeEngine::SetModelViewRect, rect, true /* applyRotation */,
   //                        -1 /* zoom */, true /* isAnim */, true /* useVisibleViewport */);
 
-  m_routingSession.ClearPositionAccumulator();
-  m_routingSession.SetUserCurrentPosition(routePoints.front().m_position);
-
   vector<m2::PointD> points;
   points.reserve(routePoints.size());
   for (auto const & point : routePoints)
     points.push_back(point.m_position);
 
+  auto const loadedTime = std::exchange(m_loadedJourneyTime, {});
+  if (m_transitJourneys && m_currentRouterType == RouterType::Transit)
+  {
+    if (loadedTime)
+      m_transitJourneys->RestoreTime(*loadedTime);
+    vector<ms::LatLon> places;
+    places.reserve(points.size());
+    for (auto const & point : points)
+      places.push_back(mercator::ToLatLon(point));
+    m_journeysRequest = {.m_points = std::move(points), .m_timeoutSec = timeoutSec, .m_result = {}};
+    m_transitJourneys->Start(std::move(places));
+    return;
+  }
+
+  BuildSessionRoute(std::move(points), timeoutSec);
+}
+
+void RoutingManager::BuildSessionRoute(vector<m2::PointD> points, uint32_t timeoutSec)
+{
+  m_routingSession.ClearPositionAccumulator();
+  m_routingSession.SetUserCurrentPosition(points.front());
   m_routingSession.BuildRoute(Checkpoints(std::move(points)), timeoutSec);
 }
 
@@ -1446,18 +1711,28 @@ void RoutingManager::SetDrapeEngine(ref_ptr<df::DrapeEngine> engine, bool is3dAl
   {
     GetPlatform().RunTask(Platform::Thread::Gui, [this, is3dAllowed, sizes = std::move(sizes)]() mutable
     {
-      m_transitSymbolSizes = std::move(sizes);
+      OnDrapeEngineReady(std::move(sizes));
 
-      // In case of the engine reinitialization recover route.
-      if (IsRoutingActive())
-      {
-        m_routingSession.RouteCall([this](Route const & route) { InsertRoute(route); });
-
-        if (is3dAllowed && m_routingSession.IsFollowing())
-          m_drapeEngine.SafeCall(&df::DrapeEngine::EnablePerspective);
-      }
+      if (is3dAllowed && IsRoutingActive() && m_routingSession.IsFollowing())
+        m_drapeEngine.SafeCall(&df::DrapeEngine::EnablePerspective);
     });
   });
+}
+
+void RoutingManager::OnDrapeEngineReady(map<string, m2::PointF> transitSymbolSizes)
+{
+  m_transitSymbolSizes = std::move(transitSymbolSizes);
+
+  // In case of the engine reinitialization recover route.
+  if (IsRoutingActive())
+  {
+    m_routingSession.RouteCall([this](Route const & route) { InsertRoute(route); });
+  }
+  else if (AreJourneysShown())
+  {
+    m_journeyDrawing.reset();
+    OnJourneysChanged();
+  }
 }
 
 bool RoutingManager::HasRouteAltitude() const
@@ -1571,6 +1846,8 @@ void RoutingManager::SetRouter(RouterType type)
   if (m_currentRouterType == type)
     return;
 
+  StopJourneys();
+
   // Hide preview.
   HidePreviewSegments();
 
@@ -1668,22 +1945,23 @@ void RoutingManager::LoadRoutePoints(LoadRouteHandler const & handler)
       return;
     }
 
-    auto points = DeserializeRoutePoints(data);
-    if (handler && points.empty())
+    auto route = DeserializeRoute(data);
+    if (handler && route.m_points.empty())
     {
       handler(false /* success */);
       return;
     }
 
-    GetPlatform().RunTask(Platform::Thread::Gui, [this, handler, points = std::move(points)]() mutable
+    GetPlatform().RunTask(Platform::Thread::Gui, [this, handler, route = std::move(route)]() mutable
     {
       ASSERT(m_bmManager != nullptr, ());
+      m_loadedJourneyTime = route.m_journeyTime;
       // If we have found my position and the saved route used the user's position, we use my position as start point.
       bool routeUsedPosition = false;
       auto const & myPosMark = m_bmManager->MyPositionMark();
       auto editSession = m_bmManager->GetEditSession();
       editSession.ClearGroup(UserMark::Type::ROUTING);
-      for (auto & p : points)
+      for (auto & p : route.m_points)
       {
         // Check if the saved route used the user's position
         if (p.m_replaceWithMyPositionAfterRestart && p.m_pointType == RouteMarkType::Start)
@@ -1716,20 +1994,22 @@ void RoutingManager::LoadRoutePoints(LoadRouteHandler const & handler)
 
 void RoutingManager::SaveRoutePoints()
 {
-  auto points = GetRoutePointsToSave();
-  if (points.empty())
+  SavedRoute route{GetRoutePointsToSave(), {}};
+  if (route.m_points.empty())
   {
     DeleteSavedRoutePoints();
     return;
   }
+  if (m_transitJourneys && !m_transitJourneys->Get().m_now)
+    route.m_journeyTime = m_transitJourneys->Get().m_time;
 
-  GetPlatform().RunTask(Platform::Thread::File, [points = std::move(points)]()
+  GetPlatform().RunTask(Platform::Thread::File, [route = std::move(route)]()
   {
     try
     {
       auto const fileName = GetPlatform().SettingsPathForFile(kRoutePointsFile);
       FileWriter writer(fileName);
-      string const pointsData = SerializeRoutePoints(points);
+      string const pointsData = SerializeRoute(route);
       writer.Write(pointsData.c_str(), pointsData.length());
     }
     catch (RootException const & ex)

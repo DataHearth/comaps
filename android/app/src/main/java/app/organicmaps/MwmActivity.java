@@ -1317,6 +1317,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     Framework.nativePlacePageActivationListener(this);
     BookmarkManager.INSTANCE.addLoadingListener(this);
     RoutingController.get().attach(this);
+    if (mRoutingPlanInplaceController != null)
+      mRoutingPlanInplaceController.onStart();
     MwmApplication.from(getApplicationContext()).getIsolinesManager().attach(this::onIsolinesStateChanged);
     MwmApplication.from(getApplicationContext()).getIndoorManager().setLevelsListener(this::onIndoorLevelsChanged);
     onIndoorLevelsChanged(IndoorManager.getViewportLevels(), IndoorManager.getActiveLevel());
@@ -1333,6 +1335,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     Framework.nativeRemovePlacePageActivationListener(this);
     BookmarkManager.INSTANCE.removeLoadingListener(this);
     MwmApplication.from(this).getLocationHelper().removeListener(this);
+    if (mRoutingPlanInplaceController != null)
+      mRoutingPlanInplaceController.onStop();
     // The recreated activity continues with the same camera, without announcing it again.
     if (isChangingConfigurations())
     {

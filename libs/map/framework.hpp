@@ -17,6 +17,8 @@
 #include "map/track_statistics.hpp"
 #include "map/traffic_manager.hpp"
 #include "map/transit/transit_reader.hpp"
+#include "map/transit_journeys.hpp"
+#include "map/transit_networks_manager.hpp"
 
 #include "drape_frontend/base_renderer.hpp"
 #include "drape_frontend/drape_api.hpp"
@@ -46,6 +48,10 @@
 #include "storage/downloading_policy.hpp"
 #include "storage/storage.hpp"
 #include "storage/storage_defines.hpp"
+
+#include "timetable/http_fetcher.hpp"
+#include "timetable/local_time.hpp"
+#include "timetable/realtime_fetcher.hpp"
 
 #include "platform/location.hpp"
 #include "platform/platform.hpp"
@@ -243,6 +249,13 @@ protected:
 
   TrafficManager m_trafficManager;
 
+  // Declared after |m_storage| and the two fetchers, which the manager uses until it is destroyed.
+  timetable::HttpFetcher m_transitFetcher;
+  timetable::HttpRealtimeFetcher m_transitRealtimeFetcher;
+  TransitNetworksManager m_transitNetworks;
+  // Declared after all that its searches use, on their own thread, until it is destroyed.
+  std::unique_ptr<TransitJourneys> m_transitJourneys;
+
   /// This function will be called by m_storage when latest local files
   /// is downloaded.
   void OnCountryFileDownloaded(storage::CountryId const & countryId, storage::LocalFilePtr const localFile);
@@ -393,6 +406,13 @@ public:
 
   storage::Storage & GetStorage() { return m_storage; }
   storage::Storage const & GetStorage() const { return m_storage; }
+  TransitNetworksManager & GetTransitNetworks() { return m_transitNetworks; }
+  // For an app that has screens to install networks and to show the journeys. The others keep the transit routes of
+  // OpenStreetMap: no search thread, and nothing to wait for before the route. To be called before the first route.
+  // |offset| is called from any thread.
+  void EnableTransitJourneys(timetable::UtcOffsetFn offset);
+  // nullptr unless enabled.
+  TransitJourneys * GetTransitJourneys() { return m_transitJourneys.get(); }
   search::DisplayedCategories const & GetDisplayedCategories();
   storage::CountryInfoReader const & GetCountryInfoGetter() { return *m_infoGetter; }
   StorageDownloadingPolicy & GetDownloadingPolicy() { return m_storageDownloadingPolicy; }
@@ -485,6 +505,8 @@ public:
   bool HasPlacePageInfo() const { return m_currentPlacePageInfo.has_value(); }
   place_page::Info const & GetCurrentPlacePageInfo() const;
   place_page::Info & GetCurrentPlacePageInfo();
+  // Empty without a place page, for an object that is not on the map, or when it is neither a stop nor a station.
+  std::optional<TransitNetworksManager::MapStop> GetPlacePageMapStop() const;
   void BuildAndSetPlacePageInfo(place_page::BuildInfo const & buildInfo) { OnTapEvent(buildInfo); }
 
   void InvalidateRendering();

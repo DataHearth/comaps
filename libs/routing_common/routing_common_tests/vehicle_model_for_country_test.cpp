@@ -2,9 +2,12 @@
 
 #include "routing_common/bicycle_model.hpp"
 #include "routing_common/car_model.hpp"
+#include "routing_common/decoder_model.hpp"
 #include "routing_common/pedestrian_model.hpp"
 
+#include "indexer/classificator.hpp"
 #include "indexer/classificator_loader.hpp"
+#include "indexer/feature_data.hpp"
 
 #include <memory>
 #include <string>
@@ -146,5 +149,61 @@ UNIT_CLASS_TEST(VehicleModelForCountryTest, PedestrianModel_IndirectParent)
 {
   TestHaveNondefaultRestrictionForSelectedCountry<PedestrianModel, PedestrianModelFactory>("United States of America");
   ParentTest<PedestrianModel, PedestrianModelFactory>("San Francisco", "United States of America");
+}
+
+template <typename VehicleModelFactoryType>
+void TestImpossibleSpeedLimits()
+{
+  using measurement_utils::Units;
+
+  VehicleModelFactoryType const factory(GetRegionParent);
+  auto const speed = [&factory](string const & country, string const & highway, Maxspeed const & maxspeed, bool forward)
+  {
+    feature::TypesHolder types;
+    types.Add(classif().GetTypeByPath(std::vector<std::string>{"highway", highway}));
+    SpeedParams params(maxspeed, kInvalidSpeed /* defSpeedKmPH */, true /* inCity */);
+    params.m_forward = forward;
+    return factory.GetVehicleModelForCountry(country)->GetSpeed(types, params);
+  };
+  auto const isIgnored = [&speed](string const & country, string const & highway, Maxspeed const & maxspeed)
+  { return speed(country, highway, maxspeed, true) == speed(country, highway, Maxspeed(), true); };
+
+  // 30 mistyped in https://www.openstreetmap.org/way/30625043/history.
+  TEST(isIgnored("France", "residential", {Units::Metric, 300, kInvalidSpeed}), ());
+  TEST(isIgnored("France", "motorway", {Units::Metric, 140, kInvalidSpeed}), ());
+  TEST(!isIgnored("France", "motorway", {Units::Metric, 130, kInvalidSpeed}), ());
+  TEST(!isIgnored("Poland", "motorway", {Units::Metric, 140, kInvalidSpeed}), ());
+
+  // The parent's limit applies to a region.
+  TEST(isIgnored("Munich", "motorway", {Units::Metric, 140, kInvalidSpeed}), ());
+
+  // A road without any limit is not a mistake, whatever the country.
+  TEST(!isIgnored("Germany", "motorway", {Units::Metric, kNoneMaxSpeed, kInvalidSpeed}), ());
+  TEST(!isIgnored("Spain", "motorway", {Units::Metric, kNoneMaxSpeed, kInvalidSpeed}), ());
+
+  // 70 mph is 112.65 km/h.
+  TEST(!isIgnored("United Kingdom", "motorway", {Units::Imperial, 70, kInvalidSpeed}), ());
+  TEST(isIgnored("United Kingdom", "motorway", {Units::Imperial, 80, kInvalidSpeed}), ());
+  TEST(!isIgnored("United States of America", "motorway", {Units::Imperial, 85, kInvalidSpeed}), ());
+
+  TEST(isIgnored("Nonexistent Country Name", "residential", {Units::Metric, 300, kInvalidSpeed}), ());
+  TEST(!isIgnored("Nonexistent Country Name", "motorway", {Units::Metric, 160, kInvalidSpeed}), ());
+
+  // Only the wrong direction is ignored.
+  Maxspeed const wrongBackward(Units::Metric, 30, 300);
+  TEST_EQUAL(speed("France", "residential", wrongBackward, true),
+             speed("France", "residential", {Units::Metric, 30, kInvalidSpeed}, true), ());
+  TEST_EQUAL(speed("France", "residential", wrongBackward, false), speed("France", "residential", Maxspeed(), false),
+             ());
+}
+
+UNIT_CLASS_TEST(VehicleModelForCountryTest, CarModel_ImpossibleSpeedLimits)
+{
+  TestImpossibleSpeedLimits<CarModelFactory>();
+}
+
+UNIT_CLASS_TEST(VehicleModelForCountryTest, DecoderModel_ImpossibleSpeedLimits)
+{
+  TestImpossibleSpeedLimits<DecoderModelFactory>();
 }
 }  // namespace vehicle_model_for_country_test

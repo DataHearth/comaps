@@ -43,6 +43,8 @@ set(SRC
   isolines_manager.hpp
   mwm_url.cpp
   mwm_url.hpp
+  pedestrian_walk_router.cpp
+  pedestrian_walk_router.hpp
   place_page_info.cpp
   place_page_info.hpp
   position_provider.hpp
@@ -67,10 +69,22 @@ set(SRC
   track_mark.hpp
   traffic_manager.cpp
   traffic_manager.hpp
+  transit/journey_display.cpp
+  transit/journey_display.hpp
+  transit/journey_framing.cpp
+  transit/journey_framing.hpp
   transit/transit_display.cpp
   transit/transit_display.hpp
   transit/transit_reader.cpp
   transit/transit_reader.hpp
+  transit_feature_modes.cpp
+  transit_feature_modes.hpp
+  transit_journeys.cpp
+  transit_journeys.hpp
+  transit_networks_manager.cpp
+  transit_networks_manager.hpp
+  transit_realtime.cpp
+  transit_realtime.hpp
   user_mark_id_storage.cpp
   user_mark_id_storage.hpp
   user_mark_layer.cpp
@@ -106,6 +120,7 @@ target_link_libraries(${PROJECT_NAME}
     routing_common
     search
     storage
+    timetable
     traffic
     transit
   PRIVATE

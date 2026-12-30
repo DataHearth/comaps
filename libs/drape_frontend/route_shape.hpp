@@ -137,6 +137,8 @@ struct SubrouteStyle
 // Colored circle on the subroute.
 struct SubrouteMarker
 {
+  bool operator==(SubrouteMarker const &) const = default;
+
   // Position in mercator.
   m2::PointD m_position = {};
   // Distance from the beginning of route.

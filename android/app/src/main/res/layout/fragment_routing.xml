@@ -5,12 +5,18 @@
   android:layout_width="match_parent"
   android:layout_height="match_parent"
   android:orientation="vertical"
-  android:clickable="true">
+  android:clickable="true"
+  android:importantForAccessibility="no">
   <include layout="@layout/routing_plan"/>
 
   <include
       layout="@layout/route_preview"
       android:visibility="gone" />
+
+  <include
+    layout="@layout/routing_journeys"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"/>
 
   <include
     layout="@layout/altitude_chart_panel"

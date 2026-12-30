@@ -411,7 +411,7 @@ bool UserEventStream::OnSetAnyRect(ref_ptr<SetAnyRectEvent> anyRectEvent)
 bool UserEventStream::OnSetRect(ref_ptr<SetRectEvent> rectEvent)
 {
   return SetRect(rectEvent->GetRect(), rectEvent->GetZoom(), rectEvent->GetApplyRotation(), rectEvent->IsAnim(),
-                 rectEvent->UseVisibleViewport(), rectEvent->GetParallelAnimCreator());
+                 rectEvent->UseVisibleViewport(), rectEvent->GetParallelAnimCreator(), rectEvent->GetViewport());
 }
 
 bool UserEventStream::OnSetCenter(ref_ptr<SetCenterEvent> centerEvent)
@@ -519,22 +519,27 @@ bool UserEventStream::SetAngle(double azimuth, bool isAnim, TAnimationCreator co
 }
 
 bool UserEventStream::SetRect(m2::RectD rect, int zoom, bool applyRotation, bool isAnim, bool useVisibleViewport,
-                              TAnimationCreator const & parallelAnimCreator)
+                              TAnimationCreator const & parallelAnimCreator, std::optional<m2::RectD> const & viewport)
 {
   CheckMinGlobalRect(rect, kDefault3dScale);
   CheckMinMaxVisibleScale(rect, zoom, kDefault3dScale);
   m2::AnyRectD targetRect = applyRotation ? ToRotated(m_navigator, rect) : m2::AnyRectD(rect);
-  return SetRect(targetRect, isAnim, true /* fitInViewport */, useVisibleViewport, parallelAnimCreator);
+  // Turned with the map, the rect no longer holds all that it did. The visible viewport leaves some room for it.
+  if (viewport)
+    targetRect.Add(m2::AnyRectD(rect));
+  return SetRect(targetRect, isAnim, true /* fitInViewport */, useVisibleViewport, parallelAnimCreator, viewport);
 }
 
 bool UserEventStream::SetRect(m2::AnyRectD const & rect, bool isAnim, bool fitInViewport, bool useVisibleViewport,
-                              TAnimationCreator const & parallelAnimCreator)
+                              TAnimationCreator const & parallelAnimCreator, std::optional<m2::RectD> const & viewport)
 {
   ScreenBase tmp = GetCurrentScreen();
   if (fitInViewport)
   {
     auto viewportRect = tmp.PixelRectIn3d();
-    if (useVisibleViewport && m_visibleViewport.IsValid())
+    if (viewport)
+      viewportRect = *viewport;
+    else if (useVisibleViewport && m_visibleViewport.IsValid())
       viewportRect = m_visibleViewport;
     tmp.SetFromRects(rect, viewportRect);
     tmp.MatchGandP3d(rect.GlobalCenter(), viewportRect.Center());

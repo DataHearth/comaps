@@ -15,10 +15,15 @@
 
 #include "routing_common/vehicle_model.hpp"
 
+#include "geometry/latlon.hpp"
 #include "geometry/point2d.hpp"
 #include "geometry/tree4d.hpp"
 
+#include "base/cancellable.hpp"
+
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -31,6 +36,7 @@ class TrafficCache;
 namespace routing
 {
 class AStarProgress;
+class ConnectivityCache;
 class DirectionsEngine;
 class FakeEdgesContainer;
 class IndexGraph;
@@ -103,6 +109,50 @@ public:
   bool FindClosestProjectionToRoad(m2::PointD const & point, m2::PointD const & direction, double radius,
                                    EdgeProj & proj) override;
 
+  enum class WalkDirection : uint8_t
+  {
+    FromPoint,
+    ToPoint
+  };
+
+  /// \returns walking seconds between |point| and each of |stops|, in the same order; nullopt when it takes more than
+  /// |maxSec|, when no loaded map covers the stop or when it has no road within
+  /// FeaturesRoadGraph::kClosestEdgesRadiusM. One wave for all the stops.
+  /// \note Leaves the last route and the guides as they are. Keeps the loaded graph, and the roads to avoid with it,
+  /// for the next calls of this method and of CalculateWalkRoute(): use ClearState() to free it, and when the set of
+  /// maps has changed.
+  std::vector<std::optional<uint32_t>> CalculateWalkTimes(m2::PointD const & point,
+                                                          std::vector<m2::PointD> const & stops, uint32_t maxSec,
+                                                          WalkDirection direction,
+                                                          base::Cancellable const & cancellable);
+
+  struct WalkRoute
+  {
+    enum class Status : uint8_t
+    {
+      Found,
+      // One of the ends is on no loaded map, or the maps can't be read.
+      NoMap,
+      // Not within the time limit.
+      NoWay
+    };
+    Status m_status = Status::NoMap;
+    // The rest is only set when it is found.
+    // Rounded up, like the times of CalculateWalkTimes().
+    uint32_t m_sec = 0;
+    double m_distanceM = 0.0;
+    std::vector<ms::LatLon> m_points;
+  };
+
+  /// \returns the route of CalculateRoute() without its directions, or a shorter one when that route goes too far away.
+  /// Without meaning when it is cancelled.
+  /// \note Unlike in CalculateRoute(), an end that an isolated area fences in, such as a stop on a pedestrian area
+  /// connected to nothing, is attached to the other roads around: there is then a way where CalculateRoute() has none.
+  /// \note Looks only at the roads that a walk of |maxSec| may take: without a way there, the whole map would be
+  /// searched. Shares the graph and the notes of CalculateWalkTimes(). Never logs a position.
+  WalkRoute CalculateWalkRoute(m2::PointD const & from, m2::PointD const & to, uint32_t maxSec,
+                               base::Cancellable const & cancellable);
+
   bool GetBestOutgoingEdges(m2::PointD const & checkpoint, WorldGraph & graph, std::vector<Edge> & edges);
 
   VehicleType GetVehicleType() const { return m_vehicleType; }
@@ -150,6 +200,7 @@ private:
   {
     IndexRouter & m_router;
     WorldGraph & m_graph;
+    ConnectivityCache * const m_connectivity;
 
     using RoadInfoT = IRoadGraph::FullRoadInfo;
     using EdgeProjectionT = IndexRouter::EdgeProjectionT;
@@ -158,17 +209,29 @@ private:
     // dead-end candidates if they belong to one graph's cluster (island).
     std::set<Segment> m_deadEnds[2];
     std::vector<Segment> m_startSegments;
-
-    static uint32_t constexpr kFirstSearchDistanceM = 40;
+    // The islands near one end are fences near the other one, even those that it can't use: a point that stands on such
+    // an island has no road left. With this it is attached to the other roads instead.
+    bool const m_dropBlockingIslands;
 
   public:
-    PointsOnEdgesSnapping(IndexRouter & router, WorldGraph & graph) : m_router(router), m_graph(graph) {}
+    /// |connectivity| may be nullptr.
+    PointsOnEdgesSnapping(IndexRouter & router, WorldGraph & graph, ConnectivityCache * connectivity = nullptr,
+                          bool dropBlockingIslands = false)
+      : m_router(router)
+      , m_graph(graph)
+      , m_connectivity(connectivity)
+      , m_dropBlockingIslands(dropBlockingIslands)
+    {}
 
     /// @return 0 - ok, 1 - start not found, 2 - finish not found.
     int Snap(m2::PointD const & start, m2::PointD const & finish, m2::PointD const & direction,
              FakeEnding & startEnding, FakeEnding & finishEnding, bool & startIsCodirectional);
 
     void SetNextStartSegment(Segment const & seg) { m_startSegments = {seg}; }
+
+    /// \returns segments from FindBestSegments() plus the ones which a route between |checkpoint| and a point on the
+    /// same island of the road graph would use, empty if there are none.
+    std::vector<Segment> FindBestSegmentsAndIslands(m2::PointD const & checkpoint, bool isOutgoing);
 
   private:
     void FillDeadEndsCache(m2::PointD const & point);
@@ -250,6 +313,9 @@ private:
   bool AreMwmsNear(IndexGraphStarter const & starter) const;
   bool DoesTransitSectionExist(NumMwmId numMwmId);
 
+  WorldGraph & GetWalkWorldGraph();
+  bool IsOnLoadedMap(m2::PointD const & point) const;
+
   RouterResultCode ConvertTransitResult(std::set<NumMwmId> const & mwmIds, RouterResultCode resultCode);
 
   /// \brief Fills |speedcamProhibitedMwms| with mwms which are crossed by |segments|
@@ -315,5 +381,11 @@ private:
   CountryParentNameGetterFn m_countryParentNameGetterFn;
 
   TimeGetterT m_currentTimeGetter;
+
+  // Loading the graph of a map takes longer than a wave in it, see CalculateWalkTimes().
+  std::unique_ptr<WorldGraph> m_walkWorldGraph;
+  // Refers to it. The walks of one search have their ends close together: without this, most of the time goes into
+  // looking again and again whether the same roads are islands.
+  std::unique_ptr<ConnectivityCache> m_walkConnectivity;
 };
 }  // namespace routing

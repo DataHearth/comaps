@@ -250,6 +250,10 @@
     <item name="android:fontFamily">@string/robotoMedium</item>
   </style>
 
+  <style name="MwmTheme.MaterialDatePicker" parent="ThemeOverlay.Material3.MaterialCalendar">
+    <item name="colorPrimary">?buttonDialogTextColor</item>
+  </style>
+
   <style name="MwmTheme.ProgressDialog" parent="MwmTheme.M3.AlertDialog">
     <item name="android:textColor">?textDialogTheme</item>
     <item name="android:background">?attr/colorSurfaceContainerHigh</item>

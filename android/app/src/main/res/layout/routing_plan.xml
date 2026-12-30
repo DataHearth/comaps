@@ -140,6 +140,7 @@
           android:layout_height="?attr/actionBarSize"
           android:layout_alignParentEnd="true"
           android:layout_centerVertical="true"
+          android:contentDescription="@string/routing_options_title"
           android:scaleType="center"
           app:srcCompat="@drawable/ic_settings" />
       </RelativeLayout>

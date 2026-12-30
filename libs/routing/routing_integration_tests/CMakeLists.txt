@@ -17,6 +17,7 @@ set(SRC
   get_altitude_test.cpp
   guides_tests.cpp
   pedestrian_route_test.cpp
+  pedestrian_walk_router_tests.cpp
   road_graph_tests.cpp
   roundabouts_tests.cpp
   route_test.cpp
@@ -28,6 +29,7 @@ set(SRC
   street_names_test.cpp
   transit_route_test.cpp
   turn_test.cpp
+  walk_times_tests.cpp
 )
 
 omim_add_test(${PROJECT_NAME} ${SRC} REQUIRE_SERVER)

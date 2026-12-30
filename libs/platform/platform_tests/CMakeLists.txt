@@ -16,6 +16,10 @@ set(SRC
   utm_mgrs_utils_tests.cpp
 )
 
+if (PLATFORM_LINUX)
+  append(SRC http_client_curl_tests.cpp)
+endif()
+
 omim_add_test(${PROJECT_NAME} ${SRC} REQUIRE_QT REQUIRE_SERVER)
 
 target_link_libraries(${PROJECT_NAME}

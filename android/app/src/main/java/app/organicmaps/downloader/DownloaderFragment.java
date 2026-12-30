@@ -137,8 +137,10 @@ public class DownloaderFragment
       @Override
       public void onStatusChanged(List<MapManager.StorageCallbackData> data)
       {
-        if (isAdded())
-          update();
+        if (!isAdded())
+          return;
+        update();
+        TransitSuggestion.onStatusChanged(requireActivity(), requireView(), data);
       }
 
       @Override

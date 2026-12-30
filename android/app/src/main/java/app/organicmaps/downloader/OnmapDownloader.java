@@ -48,6 +48,8 @@ public class OnmapDownloader implements MwmActivity.LeftAnimationTrackListener
     @Override
     public void onStatusChanged(List<MapManager.StorageCallbackData> data)
     {
+      TransitSuggestion.onStatusChanged(mActivity, mActivity.findViewById(R.id.coordinator), data);
+
       if (mCurrentCountry == null)
       {
         updateOfflineExplanationVisibility();

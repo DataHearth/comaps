@@ -6,14 +6,17 @@
 #include "map/gps_track.hpp"
 #include "map/gps_track_filter.hpp"
 #include "map/gps_tracker.hpp"
+#include "map/pedestrian_walk_router.hpp"
 #include "map/place_page_info.hpp"
 #include "map/power_management/power_management_schemas.hpp"
 #include "map/track_mark.hpp"
+#include "map/transit_feature_modes.hpp"
 #include "map/user_mark.hpp"
 
 #include "ge0/url_generator.hpp"
 
 #include "platform/location.hpp"
+#include "routing/index_router.hpp"
 #include "routing/route.hpp"
 #include "routing/router.hpp"
 #include "routing/speed_camera_prohibition.hpp"
@@ -96,12 +99,15 @@
 #include "base/string_utils.hpp"
 #include "base/thread.hpp"
 #include "base/thread_checker.hpp"
+#include "base/timer.hpp"
 
 #include "std/target_os.hpp"
 
 #include "defines.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <functional>
 
 using namespace location;
 using namespace routing;
@@ -169,6 +175,62 @@ bool ParseSetGpsTrackMinAccuracyCommand(string const & query)
 
   GpsTrackFilter::StoreMinHorizontalAccuracy(value);
   return true;
+}
+
+vector<string> LocalMapNames(Storage const & storage)
+{
+  vector<LocalFilePtr> localMaps;
+  storage.GetLocalMaps(localMaps);
+  vector<string> names;
+  names.reserve(localMaps.size());
+  for (auto const & localMap : localMaps)
+    names.push_back(localMap->GetCountryName());
+  return names;
+}
+
+int64_t NowUtc()
+{
+  return static_cast<int64_t>(base::SecondsSinceEpoch());
+}
+
+// Platform::RunDelayedTask refuses the gui thread, so the wait is spent on another one.
+void RunLaterOnGui(uint32_t delaySec, std::function<void()> task)
+{
+  GetPlatform().RunDelayedTask(Platform::Thread::Background, std::chrono::seconds(delaySec),
+                               [task = std::move(task)] { GetPlatform().RunTask(Platform::Thread::Gui, task); });
+}
+
+TransitRealtime::Env TransitRealtimeEnv()
+{
+  TransitRealtime::Env env;
+  env.m_nowUtc = &NowUtc;
+  env.m_connection = []
+  {
+    switch (Platform::ConnectionStatus())
+    {
+    case Platform::EConnectionType::CONNECTION_WIFI: return timetable::Connection::Wifi;
+    case Platform::EConnectionType::CONNECTION_WWAN: return timetable::Connection::Mobile;
+    case Platform::EConnectionType::CONNECTION_NONE: return timetable::Connection::None;
+    }
+    UNREACHABLE();
+  };
+  env.m_runLater = &RunLaterOnGui;
+  return env;
+}
+
+string ReadTransitNetworkDirectory()
+{
+  try
+  {
+    string json;
+    GetPlatform().GetReader("transit_networks.json")->ReadAsString(json);
+    return json;
+  }
+  catch (RootException const & e)
+  {
+    LOG(LWARNING, ("Cannot read the transit network directory:", e.Msg()));
+    return {};
+  }
 }
 }  // namespace
 
@@ -390,6 +452,8 @@ Framework::Framework(FrameworkParams const & params, bool loadMaps)
                      static_cast<RoutingManager::Delegate &>(*this))
   , m_trafficManager(bind(&Framework::GetMwmsByRect, this, _1, false /* rough */), kMaxTrafficCacheSizeBytes,
                      m_routingManager.RoutingSession())
+  , m_transitNetworks(GetPlatform().WritableDir() + "timetables/", ReadTransitNetworkDirectory(), m_transitFetcher,
+                      [this] { return LocalMapNames(m_storage); }, m_transitRealtimeFetcher, TransitRealtimeEnv())
   , m_lastReportedCountry(kInvalidCountryId)
   , m_popularityLoader(m_featuresFetcher.GetDataSource(), POPULARITY_RANKS_FILE_TAG)
   , m_reviewsLoader(std::make_unique<reviews::Loader>(m_featuresFetcher.GetDataSource()))
@@ -544,6 +608,7 @@ bool Framework::OnCountryFileDelete(storage::CountryId const & countryId, storag
   {
     rect = m_infoGetter->GetLimitRectForLeaf(countryId);
     m_featuresFetcher.DeregisterMap(platform::CountryFile(countryId));
+    m_transitNetworks.OnMapDeleted(countryId);
     deferredDelete = true;
   }
   InvalidateRect(rect);
@@ -735,7 +800,7 @@ void Framework::FillBookmarkInfo(Bookmark const & bmk, place_page::Info & info) 
   info.SetBookmarkId(bmk.GetId());
   info.SetBookmarkCategoryId(bmk.GetGroupId());
   auto const description = GetPreferredBookmarkStr(info.GetBookmarkData().m_description);
-  auto const openingMode = m_routingManager.IsRoutingActive() || description.empty()
+  auto const openingMode = m_routingManager.IsRouteOrJourneysActive() || description.empty()
                              ? place_page::OpeningMode::Preview
                              : place_page::OpeningMode::PreviewPlus;
   info.SetOpeningMode(openingMode);
@@ -939,7 +1004,17 @@ void Framework::FillSpeedCameraMarkInfo(SpeedCameraMark const & speedCameraMark,
 
 void Framework::FillTransitMarkInfo(TransitMark const & transitMark, place_page::Info & info) const
 {
-  FillFeatureInfo(transitMark.GetFeatureID(), info);
+  if (transitMark.GetFeatureID().IsValid())
+  {
+    FillFeatureInfo(transitMark.GetFeatureID(), info);
+  }
+  else
+  {
+    // A stop of a timetable. A feature of the map found there, as a building, would hide its name.
+    auto const titles = transitMark.GetTitleDecl();
+    FillNotMatchedPlaceInfo(info, transitMark.GetPivot(),
+                            titles->empty() ? transitMark.GetUndrawnName() : titles->front().m_primaryText);
+  }
   /// @todo Add useful info in PP for TransitMark (public transport).
 }
 
@@ -1074,7 +1149,7 @@ void Framework::PrepareToShutdown()
 
 void Framework::SaveViewport()
 {
-  if (m_routingManager.IsRoutingActive())
+  if (m_routingManager.IsRouteOrJourneysActive())
     return;
 
   m2::AnyRectD rect;
@@ -2148,6 +2223,22 @@ place_page::Info & Framework::GetCurrentPlacePageInfo()
 {
   CHECK(HasPlacePageInfo(), ());
   return *m_currentPlacePageInfo;
+}
+
+std::optional<TransitNetworksManager::MapStop> Framework::GetPlacePageMapStop() const
+{
+  if (!HasPlacePageInfo())
+    return {};
+  auto const & info = *m_currentPlacePageInfo;
+  if (!info.IsFeature())
+    return {};
+
+  auto const place = TransitPlaceOf(info.GetTypes());
+  if (place == TransitPlace::None)
+    return {};
+  return TransitNetworksManager::MapStop{info.GetLatLon(), std::string(info.GetDefaultName()),
+                                         place == TransitPlace::Station, info.GetCountryId(),
+                                         TransitModesOf(info.GetTypes())};
 }
 
 void Framework::UpdateBookmarkLabels()
@@ -3829,6 +3920,21 @@ void Framework::InitRouting()
   LOG(LDEBUG, ("Routing initialized"));
 }
 
+void Framework::EnableTransitJourneys(timetable::UtcOffsetFn offset)
+{
+  TransitJourneys::Env env;
+  env.m_nowUtc = &NowUtc;
+  env.m_runLater = &RunLaterOnGui;
+  env.m_offset = std::move(offset);
+  env.m_makeWalkRouter = [this]
+  { return std::make_unique<PedestrianWalkRouter>(m_routingManager.MakeIndexRouter(VehicleType::Pedestrian)); };
+  env.m_mapAt = [this](ms::LatLon const & place)
+  { return GetCountryInfoGetter().GetRegionCountryId(mercator::FromLatLon(place)); };
+  env.m_hasMap = [this](std::string const & map) { return m_routingManager.HasMap(map); };
+  m_transitJourneys = std::make_unique<TransitJourneys>(m_transitNetworks, std::move(env));
+  m_routingManager.SetTransitJourneys(m_transitJourneys.get());
+}
+
 void Framework::SetPlacePageLocation(place_page::Info & info)
 {
   ASSERT(m_infoGetter, ());
@@ -3865,8 +3971,8 @@ void Framework::FillDescriptions(FeatureType & ft, place_page::Info & info) cons
   if (!wikiDescription.empty())
   {
     info.SetWikiDescription(std::move(wikiDescription));
-    info.SetOpeningMode(m_routingManager.IsRoutingActive() ? place_page::OpeningMode::Preview
-                                                           : place_page::OpeningMode::PreviewPlus);
+    info.SetOpeningMode(m_routingManager.IsRouteOrJourneysActive() ? place_page::OpeningMode::Preview
+                                                                   : place_page::OpeningMode::PreviewPlus);
   }
 
   std::string_view const osmDescription = ft.GetMetadata(feature::Metadata::FMD_DESCRIPTION);

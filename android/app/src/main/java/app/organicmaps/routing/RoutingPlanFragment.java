@@ -30,6 +30,20 @@ public class RoutingPlanFragment extends BaseMwmFragment
     return res;
   }
 
+  @Override
+  public void onStart()
+  {
+    super.onStart();
+    mPlanController.onStart();
+  }
+
+  @Override
+  public void onStop()
+  {
+    super.onStop();
+    mPlanController.onStop();
+  }
+
   public void updateBuildProgress(int progress, Router router)
   {
     mPlanController.updateBuildProgress(progress, router);

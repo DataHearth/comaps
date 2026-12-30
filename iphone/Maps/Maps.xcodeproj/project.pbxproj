@@ -466,7 +466,9 @@
 		CDCA278622451F5000167D87 /* RouteInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDCA278522451F5000167D87 /* RouteInfo.swift */; };
 		CDCA278E2248F34C00167D87 /* MWMRoutingManager.mm in Sources */ = {isa = PBXBuildFile; fileRef = CDCA278B2248F34C00167D87 /* MWMRoutingManager.mm */; };
 		CE8597442FC10A4500D250DC /* libi18n.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CE8597432FC10A4500D250DC /* libi18n.a */; };
+		D9BED02E72FE0B9CCBF0E0F2 /* transit_networks.json in Resources */ = {isa = PBXBuildFile; fileRef = 98410901EC6D401E36BF14E9 /* transit_networks.json */; };
 		DEAD5411D0000000000A0001 /* RoadShield.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEAD5411D0000000000A0002 /* RoadShield.swift */; };
+		DF426AF65164A49D09D71BA2 /* libtimetable.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 122FA6CC061B12DB2D5E5D2D /* libtimetable.a */; };
 		EA01BB01EA01BB01EA01BB01 /* NavigationLanesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA01AA01EA01AA01EA01AA01 /* NavigationLanesView.swift */; };
 		ED0B1C312BC2951F00FB8EDD /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = ED0B1C302BC2951F00FB8EDD /* PrivacyInfo.xcprivacy */; };
 		ED0B1FEF2CAA9A25006E31A4 /* UIView+Highlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED0B1FEE2CAA9A25006E31A4 /* UIView+Highlight.swift */; };
@@ -746,6 +748,7 @@
 
 /* Begin PBXFileReference section */
 		0AA609F28D20DC8BE8B6245E /* MWMSpeedCameraInfo.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = MWMSpeedCameraInfo.h; sourceTree = "<group>"; };
+		122FA6CC061B12DB2D5E5D2D /* libtimetable.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libtimetable.a; sourceTree = BUILT_PRODUCTS_DIR; };
 		38EC1193FDAC6CCABA79E886 /* MWMSpeedCameraWarner.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = MWMSpeedCameraWarner.mm; sourceTree = "<group>"; };
 		AC5951DF3A50B4566BF8A451 /* SpeedCameraBannerViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedCameraBannerViewTests.swift; sourceTree = "<group>"; };
 		B3A9F302DBFE73A34F3C5AF4 /* MWMSpeedCameraInfo+CPP.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "MWMSpeedCameraInfo+CPP.h"; sourceTree = "<group>"; };
@@ -1271,6 +1274,7 @@
 		96CD7B21E839D0AAA8D6D2F1 /* sl */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = sl; path = sl.lproj/LocalizableTypes.strings; sourceTree = "<group>"; };
 		978D4A30199A11E600D72CA7 /* faq.html */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.html; name = faq.html; path = ../../data/faq.html; sourceTree = "<group>"; };
 		97A5967E19B9CD47007A963F /* copyright.html */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.html; name = copyright.html; path = ../../data/copyright.html; sourceTree = "<group>"; };
+		98410901EC6D401E36BF14E9 /* transit_networks.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; name = transit_networks.json; path = ../../data/transit_networks.json; sourceTree = "<group>"; };
 		99012846243F0D6900C72B10 /* UIViewController+alternative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIViewController+alternative.swift"; sourceTree = "<group>"; };
 		991FCA2323B11E61009AD684 /* BookmarksStyleSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarksStyleSheet.swift; sourceTree = "<group>"; };
 		993DF0B423F6B2EF00AC231A /* PlacePageTrackLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacePageTrackLayout.swift; sourceTree = "<group>"; };
@@ -1824,6 +1828,7 @@
 				FA853BD926BC54C80026D455 /* libexpat.a in Frameworks */,
 				FA853BD726BC54650026D455 /* libpugixml.a in Frameworks */,
 				FA853BD526BC545D0026D455 /* libagg.a in Frameworks */,
+				DF426AF65164A49D09D71BA2 /* libtimetable.a in Frameworks */,
 				FA853BD326BC54530026D455 /* libtransit.a in Frameworks */,
 				FA853BA926BC3B8A0026D455 /* libbase.a in Frameworks */,
 				FA853BAB26BC3B8A0026D455 /* libcoding.a in Frameworks */,
@@ -2153,6 +2158,7 @@
 				FA853BD826BC54C80026D455 /* libexpat.a */,
 				FA853BD626BC54650026D455 /* libpugixml.a */,
 				FA853BD426BC545D0026D455 /* libagg.a */,
+				122FA6CC061B12DB2D5E5D2D /* libtimetable.a */,
 				FA853BD226BC54530026D455 /* libtransit.a */,
 				FA853BA826BC3B8A0026D455 /* libbase.a */,
 				FA853BAA26BC3B8A0026D455 /* libcoding.a */,
@@ -3894,6 +3900,7 @@
 				272CA4482F127221005A3F5B /* subtypes.csv */,
 				FAAEA7D0161BD26600CCD661 /* synonyms.txt */,
 				BB25B1A51FB32767007276FA /* transit_colors.txt */,
+				98410901EC6D401E36BF14E9 /* transit_networks.json */,
 				FA64D9A813F975AD00350ECF /* types.txt */,
 				FAFF42291347F101009BBB14 /* World.mwm */,
 				FA459EB314327AF700B5BB3C /* WorldCoasts.mwm */,
@@ -4224,6 +4231,7 @@
 				F6E2FF391E097BA00083EBEC /* MWMSearchSuggestionCell.xib in Resources */,
 				34AB66231FC5AA330078E451 /* MWMiPadRoutePreview.xib in Resources */,
 				BB25B1A71FB32767007276FA /* transit_colors.txt in Resources */,
+				D9BED02E72FE0B9CCBF0E0F2 /* transit_networks.json in Resources */,
 				34AB66681FC5AA330078E451 /* TransportTransitPedestrian.xib in Resources */,
 				272CA4492F127221005A3F5B /* subtypes.csv in Resources */,
 				F6E2FE2E1E097BA00083EBEC /* MWMStreetEditorEditTableViewCell.xib in Resources */,

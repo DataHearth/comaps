@@ -1,6 +1,7 @@
 #pragma once
 
 #include "routing/road_graph.hpp"
+#include "routing/segment.hpp"
 
 #include "routing_common/bicycle_model.hpp"
 #include "routing_common/car_model.hpp"
@@ -13,6 +14,7 @@
 
 #include "base/stl_helpers.hpp"
 
+#include <map>
 #include <memory>
 #include <queue>
 #include <set>
@@ -27,7 +29,6 @@ class NumMwmIds;
 class Route;
 class RouteSegment;
 class RouteWeight;
-class Segment;
 class TrafficStash;
 class WorldGraph;
 
@@ -101,8 +102,33 @@ bool RectCoversPolyline(IRoadGraph::PointWithAltitudeVec const & junctions, m2::
 /// of edges,
 /// if graph ends before this number is reached then junction is assumed as not connected to the
 /// world graph.
+/// \param connected segments which are known to be connected, with the same other parameters. Whatever leads to one of
+/// them is connected too.
 bool CheckGraphConnectivity(Segment const & start, bool isOutgoing, bool useRoutingOptions, size_t limit,
-                            WorldGraph & graph, std::set<Segment> & marked);
+                            WorldGraph & graph, std::set<Segment> & marked,
+                            std::set<Segment> const * connected = nullptr);
+
+/// \brief Answers like CheckGraphConnectivity(), without going through the same roads for each segment of a place.
+/// Only valid as long as |graph| does not change.
+class ConnectivityCache
+{
+public:
+  ConnectivityCache(WorldGraph & graph, size_t limit) : m_graph(graph), m_limit(limit) {}
+
+  /// \param island receives all that can be reached if the answer is false.
+  bool IsConnected(Segment const & start, bool isOutgoing, bool useRoutingOptions, std::set<Segment> & island);
+
+private:
+  struct Known
+  {
+    std::set<Segment> m_connected;
+    std::map<Segment, std::set<Segment>> m_islands;
+  };
+
+  WorldGraph & m_graph;
+  size_t const m_limit;
+  Known m_known[2][2];
+};
 
 struct AStarLengthChecker
 {

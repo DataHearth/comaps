@@ -1,5 +1,6 @@
 #include "routing_common/car_model.hpp"
 #include "routing_common/car_model_coefs.hpp"
+#include "routing_common/country_speed_limits.hpp"
 
 #include "indexer/classificator.hpp"
 
@@ -91,7 +92,7 @@ namespace routing
 {
 CarModel::CarModel() : CarModel(car_model::kDefaultOptions) {}
 
-CarModel::CarModel(VehicleModel::LimitsInitList const & roadLimits)
+CarModel::CarModel(VehicleModel::LimitsInitList const & roadLimits, MaxspeedType highestSpeedLimitKmPH)
   : VehicleModel(classif(), roadLimits, car_model::kCarSurface, {kHighwayBasedSpeeds, kHighwayBasedFactors})
 {
   ASSERT_EQUAL(kHighwayBasedSpeeds.size(), kHighwayBasedFactors.size(), ());
@@ -110,6 +111,8 @@ CarModel::CarModel(VehicleModel::LimitsInitList const & roadLimits)
   SpeedKMpH constexpr kMaxCarSpeedKMpH(200.0);
   CHECK_LESS(m_maxModelSpeed, kMaxCarSpeedKMpH, ());
   m_maxModelSpeed = kMaxCarSpeedKMpH;
+
+  m_highestSpeedLimitKmPH = highestSpeedLimitKmPH;
 }
 
 SpeedKMpH CarModel::GetSpeed(FeatureTypes const & types, SpeedParams const & speedParams) const
@@ -149,17 +152,22 @@ CarModelFactory::CarModelFactory(CountryParentNameGetterFn const & countryParent
 
   // Names must be the same with country names from countries.txt
   m_models[""] = make_shared<CarModel>();
+  for (auto const & [country, speedLimit] : kHighestSpeedLimitsKmPH)
+    m_models[country] = make_shared<CarModel>(kDefaultOptions, speedLimit);
 
-  m_models["Austria"] = make_shared<CarModel>(NoPassThroughLivingStreet());
-  m_models["Belarus"] = make_shared<CarModel>(NoPassThroughLivingStreet());
-  m_models["Brazil"] = make_shared<CarModel>(NoPassThroughService(NoPassThroughTrack()));
-  m_models["Denmark"] = make_shared<CarModel>(NoTrack());
-  m_models["Germany"] = make_shared<CarModel>(NoPassThroughTrack());
-  m_models["Hungary"] = make_shared<CarModel>(NoPassThroughLivingStreet());
-  m_models["Poland"] = make_shared<CarModel>(NoPassThroughService());
-  m_models["Romania"] = make_shared<CarModel>(NoPassThroughLivingStreet());
-  m_models["Russian Federation"] = make_shared<CarModel>(NoPassThroughService(NoPassThroughLivingStreet()));
-  m_models["Slovakia"] = make_shared<CarModel>(NoPassThroughLivingStreet());
-  m_models["Ukraine"] = make_shared<CarModel>(NoPassThroughService(NoPassThroughLivingStreet()));
+  auto const setRoadLimits = [this](std::string const & country, VehicleModel::LimitsInitList const & roadLimits)
+  { m_models[country] = make_shared<CarModel>(roadLimits, kHighestSpeedLimitsKmPH.at(country)); };
+
+  setRoadLimits("Austria", NoPassThroughLivingStreet());
+  setRoadLimits("Belarus", NoPassThroughLivingStreet());
+  setRoadLimits("Brazil", NoPassThroughService(NoPassThroughTrack()));
+  setRoadLimits("Denmark", NoTrack());
+  setRoadLimits("Germany", NoPassThroughTrack());
+  setRoadLimits("Hungary", NoPassThroughLivingStreet());
+  setRoadLimits("Poland", NoPassThroughService());
+  setRoadLimits("Romania", NoPassThroughLivingStreet());
+  setRoadLimits("Russian Federation", NoPassThroughService(NoPassThroughLivingStreet()));
+  setRoadLimits("Slovakia", NoPassThroughLivingStreet());
+  setRoadLimits("Ukraine", NoPassThroughService(NoPassThroughLivingStreet()));
 }
 }  // namespace routing

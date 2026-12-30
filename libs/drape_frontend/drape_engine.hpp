@@ -154,6 +154,8 @@ public:
   void SetModelViewCenterAndAngle(m2::PointD const & centerPt, int zoom, double angle, bool isAnim,
                                   bool trackVisibleViewport);
   void SetModelViewRect(m2::RectD const & rect, bool applyRotation, int zoom, bool isAnim, bool useVisibleViewport);
+  // The same with rotation and animation, but in |mapPart| of the screen, in pixels, whatever the visible viewport is.
+  void SetModelViewRectInPart(m2::RectD const & rect, m2::RectD const & mapPart);
   void SetModelViewAnyRect(m2::AnyRectD const & rect, bool isAnim, bool useVisibleViewport);
 
   using ModelViewChangedHandler = FrontendRenderer::ModelViewChangedHandler;

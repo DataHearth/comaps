@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/journeys_panel"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:visibility="gone"
+    tools:visibility="visible">
+
+  <com.google.android.material.button.MaterialButton
+      android:id="@+id/journeys_time"
+      style="@style/Widget.Material3.Button.TextButton"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/margin_half"
+      android:layout_marginEnd="@dimen/margin_half"
+      android:paddingStart="@dimen/margin_half"
+      android:paddingEnd="@dimen/margin_half"
+      android:textColor="?attr/colorSecondary"
+      app:icon="@drawable/ic_expand_more"
+      app:iconGravity="textEnd"
+      app:iconTint="?attr/colorSecondary"
+      app:layout_constrainedWidth="true"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintHorizontal_bias="0"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toTopOf="parent"
+      tools:text="@string/transit_journey_now" />
+
+  <com.google.android.material.progressindicator.LinearProgressIndicator
+      android:id="@+id/journeys_progress"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:indeterminate="true"
+      android:visibility="invisible"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toBottomOf="@id/journeys_time"
+      app:trackThickness="2dp" />
+
+  <ScrollView
+      android:id="@+id/journeys_scroll"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:fadeScrollbars="false"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toBottomOf="@id/journeys_progress">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="@dimen/margin_half"
+        android:paddingEnd="@dimen/margin_half"
+        android:paddingBottom="@dimen/margin_quarter">
+
+      <app.organicmaps.widget.TransitRealtimeView
+          android:id="@+id/journeys_realtime"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:paddingStart="@dimen/margin_half"
+          android:paddingEnd="0dp" />
+
+      <include
+          android:id="@+id/journeys_message"
+          layout="@layout/item_transit_message"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="@dimen/margin_half"
+          android:layout_marginEnd="@dimen/margin_half" />
+
+      <LinearLayout
+          android:id="@+id/journeys_rows"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:orientation="vertical" />
+
+      <LinearLayout
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:gravity="center_vertical"
+          android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/journeys_next"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:paddingStart="@dimen/margin_half"
+            android:paddingEnd="@dimen/margin_half"
+            android:textColor="?attr/colorSecondary"
+            tools:text="@string/transit_journey_later" />
+
+        <com.google.android.material.textview.MaterialTextView
+            android:id="@+id/journeys_walk"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:padding="@dimen/margin_half"
+            android:textAlignment="viewStart"
+            android:textAppearance="@style/MwmTextAppearance.Body3"
+            tools:text="@string/transit_journey_walk_only" />
+      </LinearLayout>
+    </LinearLayout>
+  </ScrollView>
+
+  <LinearLayout
+      android:id="@+id/journeys_notice"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal"
+      android:paddingStart="@dimen/margin_base"
+      android:paddingEnd="@dimen/margin_quarter"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toBottomOf="@id/journeys_scroll">
+
+    <include
+        android:id="@+id/journeys_notice_message"
+        layout="@layout/item_transit_message"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1" />
+
+    <ImageButton
+        android:id="@+id/journeys_notice_close"
+        android:layout_width="@dimen/height_block_base"
+        android:layout_height="@dimen/height_block_base"
+        android:background="?selectableItemBackgroundBorderless"
+        android:contentDescription="@string/close"
+        app:srcCompat="@drawable/ic_close"
+        app:tint="?iconTint" />
+  </LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

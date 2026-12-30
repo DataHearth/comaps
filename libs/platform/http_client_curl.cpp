@@ -150,6 +150,37 @@ bool WriteToFile(std::string const & fileName, std::string const & data)
   return true;
 }
 
+std::string QuoteForCurlConfig(std::string const & value)
+{
+  std::string quoted = "\"";
+  for (char const c : value)
+  {
+    switch (c)
+    {
+    case '\\': quoted += "\\\\"; break;
+    case '"': quoted += "\\\""; break;
+    case '\n': quoted += "\\n"; break;
+    case '\r': quoted += "\\r"; break;
+    case '\t': quoted += "\\t"; break;
+    case '\v': quoted += "\\v"; break;
+    default: quoted += c;
+    }
+  }
+  return quoted + '"';
+}
+
+std::string QuoteForShell(std::string const & path)
+{
+#ifdef _MSC_VER
+  return "\"" + path + "\"";
+#else
+  std::string quoted = "'";
+  for (char const c : path)
+    quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);
+  return quoted + "'";
+#endif
+}
+
 std::string Decompress(std::string const & compressed, std::string const & encoding)
 {
   std::string decompressed;
@@ -178,32 +209,42 @@ std::string Decompress(std::string const & compressed, std::string const & encod
 // TODO(AlexZ): Not a production-ready implementation.
 namespace platform
 {
-// Extract HTTP headers via temporary file with -D switch.
-// HTTP status code is extracted from curl output (-w switches).
-// Redirects are handled recursively. TODO(AlexZ): avoid infinite redirects loop.
+// Extract HTTP headers via temporary file with dump-header.
+// HTTP status code is extracted from curl output (write-out).
+// Redirects are handled recursively, at most m_redirectsLeft deep.
+// Every argument goes to curl through a --config file: URLs come from servers and users, and the
+// shell that popen starts would otherwise run what they contain.
 bool HttpClient::RunHttpRequest()
 {
   ScopedRemoveFile headers_deleter(GetTmpFileName());
+  ScopedRemoveFile config_deleter(GetTmpFileName());
   ScopedRemoveFile body_deleter;
   ScopedRemoveFile received_file_deleter;
 
-  std::string cmd = "curl -s -w \"%{http_code}\" -D \"" + headers_deleter.m_fileName + "\" ";
+  std::string config;
+  auto const addOption = [&config](std::string const & name, std::string const & value)
+  { config += name + " = " + QuoteForCurlConfig(value) + "\n"; };
+
+  config += "silent\n";
+  config += "globoff\n";
+  addOption("write-out", "%{http_code}");
+  addOption("dump-header", headers_deleter.m_fileName);
   // From curl manual:
   // This  option [-X] only changes the actual word used in the HTTP request, it does not alter
   // the way curl behaves. So for example if you want to make a proper
   // HEAD request, using -X HEAD will not suffice. You need to use the -I, --head option.
   if (m_httpMethod == "HEAD")
-    cmd += "-I ";
+    config += "head\n";
   else
-    cmd += "-X " + m_httpMethod + " ";
+    addOption("request", m_httpMethod);
 
   for (auto const & header : m_headers)
-    cmd += "-H \"" + header.first + ": " + header.second + "\" ";
+    addOption("header", header.first + ": " + header.second);
 
   if (!m_cookies.empty())
-    cmd += "-b \"" + m_cookies + "\" ";
+    addOption("cookie", m_cookies);
 
-  cmd += "-m \"" + strings::to_string(m_timeoutSec) + "\" ";
+  addOption("max-time", strings::to_string(m_timeoutSec));
 
   if (!m_bodyData.empty())
   {
@@ -217,7 +258,7 @@ bool HttpClient::RunHttpRequest()
   }
   // Content-Length is added automatically by curl.
   if (!m_inputFile.empty())
-    cmd += "--data-binary \"@" + m_inputFile + "\" ";
+    addOption("data-binary", "@" + m_inputFile);
 
   // Use temporary file to receive data from server.
   // If user has specified file name to save data, it is not temporary and is not deleted automatically.
@@ -228,9 +269,14 @@ bool HttpClient::RunHttpRequest()
     received_file_deleter.m_fileName = rfile;
   }
 
-  cmd += "-o " + rfile + strings::to_string(" ") + "\"" + m_urlRequested + "\"";
+  addOption("output", rfile);
+  addOption("url", m_urlRequested);
 
-  LOG(LDEBUG, ("Executing", cmd));
+  if (!WriteToFile(config_deleter.m_fileName, config))
+    return false;
+  std::string const cmd = "curl --config " + QuoteForShell(config_deleter.m_fileName);
+
+  LOG(LDEBUG, ("Executing curl with", config));
 
   try
   {
@@ -280,9 +326,22 @@ bool HttpClient::RunHttpRequest()
     // Follow HTTP redirect.
     // TODO(AlexZ): Should we check HTTP redirect code here?
     LOG(LDEBUG, ("HTTP redirect", m_errorCode, "to", m_urlReceived));
+    if (m_redirectsLeft <= 0)
+    {
+      LOG(LWARNING, ("Too many HTTP redirects, last one to", m_urlReceived));
+      m_errorCode = -1;
+      return false;
+    }
 
     HttpClient redirect(m_urlReceived);
+    redirect.m_redirectsLeft = m_redirectsLeft - 1;
     redirect.SetCookies(CombinedCookies());
+    redirect.SetHttpMethod(m_httpMethod == "HEAD" ? "HEAD" : "GET");
+    redirect.SetFollowRedirects(true);
+    redirect.LoadHeaders(m_loadHeaders);
+    redirect.SetTimeout(m_timeoutSec);
+    if (!m_outputFile.empty())
+      redirect.SetReceivedFile(m_outputFile);
 
     if (!redirect.RunHttpRequest())
     {

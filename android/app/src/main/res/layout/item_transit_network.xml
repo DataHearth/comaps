@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="?clickableBackground"
+    android:gravity="center_vertical"
+    android:minHeight="@dimen/height_item_multiline"
+    android:orientation="horizontal"
+    android:paddingStart="@dimen/margin_base"
+    android:paddingEnd="@dimen/margin_half"
+    android:paddingTop="@dimen/margin_half"
+    android:paddingBottom="@dimen/margin_half">
+
+  <LinearLayout
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_weight="1"
+      android:orientation="vertical">
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.Body1" />
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/detail"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.Body3" />
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.Body3" />
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/realtime"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:background="?clickableBackground"
+        android:gravity="center_vertical|start"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.Body3" />
+
+    <com.google.android.material.textview.MaterialTextView
+        android:id="@+id/license"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAlignment="viewStart"
+        android:textAppearance="@style/MwmTextAppearance.Body3" />
+  </LinearLayout>
+
+  <com.google.android.material.progressindicator.CircularProgressIndicator
+      android:id="@+id/progress"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="@dimen/margin_half"
+      android:indeterminate="true"
+      app:indicatorSize="24dp" />
+
+  <com.google.android.material.button.MaterialButton
+      android:id="@+id/action"
+      style="@style/Widget.Material3.Button.TextButton"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content" />
+
+  <ImageButton
+      android:id="@+id/menu"
+      android:layout_width="48dp"
+      android:layout_height="48dp"
+      android:background="?selectableItemBackgroundBorderless"
+      android:contentDescription="@string/transit_network_more"
+      android:src="@drawable/ic_more"
+      app:tint="?android:attr/textColorSecondary" />
+</LinearLayout>

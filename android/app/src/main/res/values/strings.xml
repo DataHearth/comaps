@@ -1094,4 +1094,100 @@
     <string name="send_report">Send bug report</string>
     <string name="crash_explainer"><![CDATA[An error occurred in CoMaps. Please consider sending a bug report to our developers to help resolve the issue. All bug reports contain your current location and recent search history. Your emailed log file will be handled according to our <a href="https://www.comaps.app/privacy/">privacy policy</a>.]]></string>
     <string name="crash_enable_logging">You can also enable logging so that more information is available next time a crash occurs. Logs will remain on your device until you choose to send them. Logging can be turned back off in CoMaps Settings.</string>
+    <string name="transit_networks">Transit networks</string>
+    <string name="transit_networks_summary">Timetables for metro, tram, bus and train</string>
+    <string name="transit_networks_installed">Installed</string>
+    <string name="transit_networks_several_maps">On several of your maps</string>
+    <string name="transit_networks_other">Other networks</string>
+    <string name="transit_networks_empty">No network is known for your maps. Download a map, or add a network by its address.</string>
+    <string name="transit_network_install">Install</string>
+    <string name="transit_network_update">Update</string>
+    <string name="transit_network_more">More actions</string>
+    <string name="transit_network_remove">Remove</string>
+    <string name="transit_network_remove_confirm">Remove the timetables of %s?</string>
+    <string name="transit_network_retry">Retry</string>
+    <string name="transit_network_valid_until">Timetables valid until %s</string>
+    <string name="transit_network_expired_since">Timetables expired since %s</string>
+    <string name="transit_network_working">Downloading and importing…</string>
+    <string name="transit_network_error_download">Download failed. Check your connection.</string>
+    <string name="transit_network_error_import">This file is not a usable GTFS feed.</string>
+    <string name="transit_network_error_save">Not enough storage to save the timetables.</string>
+    <string name="transit_network_error_url">Enter an address starting with http:// or https://</string>
+    <string name="transit_network_rename">Rename</string>
+    <string name="transit_network_rename_hint">Leave empty to restore the original name</string>
+    <string name="transit_network_error_unavailable">The server has no timetable file at this address.</string>
+    <string name="transit_network_add_custom">Add a network by its address…</string>
+    <string name="transit_network_add_custom_hint">Address of the GTFS file</string>
+    <string name="transit_network_add">Add</string>
+    <string name="transit_networks_catalogue">Network catalogue: Transitous</string>
+    <string name="transit_networks_available">Transit timetables exist for this map</string>
+    <string name="transit_networks_view">View</string>
+    <string name="transit_networks_removed_with_map">Timetables removed with the map: %s</string>
+    <string name="transit_update_mobile">Update timetables on mobile data</string>
+    <string name="transit_update_mobile_summary">By default, timetables are updated on Wi-Fi only</string>
+    <string name="transit_departures_tomorrow">Tomorrow</string>
+    <string name="transit_departures_no_more_today">No more departures today</string>
+    <string name="transit_departures_no_service">No departures scheduled today or tomorrow</string>
+    <string name="transit_departures_expired">%1$s timetables expired on %2$s</string>
+    <string name="transit_realtime_at">Updated at %s</string>
+    <string name="transit_realtime_never">Not updated yet</string>
+    <string name="transit_realtime_refresh">Refresh</string>
+    <string name="transit_departures_later">then ^1</string>
+    <string name="transit_realtime">Real time</string>
+    <string name="transit_realtime_summary">Delays, cancellations and disruptions when a stop or a journey is open</string>
+    <string name="transit_realtime_save_data">Save data</string>
+    <string name="transit_realtime_save_data_summary">On mobile data, refresh less often, and heavy feeds only on request</string>
+    <string name="transit_realtime_key_required">Real time: key required</string>
+    <string name="transit_realtime_key_refused">Real time: key refused</string>
+    <string name="transit_realtime_key_saved">Real time: key saved</string>
+    <string name="transit_realtime_key_title">Real-time key for %s</string>
+    <string name="transit_realtime_key_get">Get a key</string>
+    <string name="transit_realtime_key_user">Username</string>
+    <string name="transit_realtime_key_password">Password</string>
+    <string name="transit_realtime_key_value">Key</string>
+    <string name="transit_realtime_key_erase">Erase</string>
+    <plurals name="transit_alerts_more">
+        <item quantity="one">+ %d more disruption</item>
+        <item quantity="other">+ %d more disruptions</item>
+    </plurals>
+    <string name="transit_journey_now">Leave now</string>
+    <!-- Opens the choice of a day and a time -->
+    <string name="transit_journey_depart_at">Leave at…</string>
+    <!-- Opens the choice of a day and a time -->
+    <string name="transit_journey_arrive_by">Arrive by…</string>
+    <!-- Above journeys that do not leave now, %s is a time, or a day and a time -->
+    <string name="transit_journey_departure">Departure: %s</string>
+    <!-- Above journeys that arrive at this time or before, %s is a time, or a day and a time -->
+    <string name="transit_journey_arrival">Arrive by: %s</string>
+    <string name="transit_journey_later">Later</string>
+    <string name="transit_journey_earlier">Earlier</string>
+    <!-- %s is a duration, for example "22 min" -->
+    <string name="transit_journey_walk_only">On foot: %s</string>
+    <string name="transit_journey_none">No journey found</string>
+    <!-- %s is a time, or a day and a time -->
+    <string name="transit_journey_none_before">No journey before %s</string>
+    <!-- Part of a journey, %s is a number of minutes: "walk 4" -->
+    <string name="transit_journey_walk">walk %s</string>
+    <!-- Read aloud by screen readers: departure, arrival, duration. The steps of the journey follow. -->
+    <string name="transit_journey_spoken">From %1$s to %2$s, %3$s</string>
+    <!-- Duration, distance: "Walk 4 min (280 m)" -->
+    <string name="transit_journey_step_walk">Walk %1$s (%2$s)</string>
+    <!-- Stop where to get on, end of the line -->
+    <string name="transit_journey_step_direction">%1$s → towards %2$s</string>
+    <!-- Between where to get on and where to get off -->
+    <plurals name="transit_journey_step_stops">
+        <item quantity="one">%d stop</item>
+        <item quantity="other">%d stops</item>
+    </plurals>
+    <!-- %s is a stop -->
+    <string name="transit_journey_step_alight">Get off at %s</string>
+    <!-- Instead of "Get off at %s" when the stop has no name -->
+    <string name="transit_journey_step_alight_unnamed">Get off</string>
+    <string name="transit_journey_step_arrival">Arrival</string>
+    <!-- On a journey that the user has chosen: a vehicle now leaves before one can get there -->
+    <string name="transit_journey_missed">Missed connection</string>
+    <!-- On a journey that the user has chosen: one of its vehicles does not run -->
+    <string name="transit_journey_cancelled">Trip cancelled</string>
+    <!-- Followed by the button "View" -->
+    <string name="transit_journey_suggest">Timetables exist here</string>
 </resources>

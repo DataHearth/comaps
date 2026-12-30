@@ -130,7 +130,7 @@ bool RectCoversPolyline(IRoadGraph::PointWithAltitudeVec const & junctions, m2::
 }
 
 bool CheckGraphConnectivity(Segment const & start, bool isOutgoing, bool useRoutingOptions, size_t limit,
-                            WorldGraph & graph, set<Segment> & marked)
+                            WorldGraph & graph, set<Segment> & marked, set<Segment> const * connected)
 {
   queue<Segment> q;
   q.push(start);
@@ -151,6 +151,8 @@ bool CheckGraphConnectivity(Segment const & start, bool isOutgoing, bool useRout
     for (auto const & edge : edges)
     {
       auto const & v = edge.GetTarget();
+      if (connected && connected->contains(v))
+        return true;
       if (marked.count(v) == 0)
       {
         q.push(v);
@@ -160,6 +162,28 @@ bool CheckGraphConnectivity(Segment const & start, bool isOutgoing, bool useRout
   }
 
   return marked.size() >= limit;
+}
+
+bool ConnectivityCache::IsConnected(Segment const & start, bool isOutgoing, bool useRoutingOptions,
+                                    set<Segment> & island)
+{
+  auto & known = m_known[isOutgoing][useRoutingOptions];
+  if (known.m_connected.contains(start))
+    return true;
+
+  auto it = known.m_islands.find(start);
+  if (it == known.m_islands.end())
+  {
+    set<Segment> marked;
+    if (CheckGraphConnectivity(start, isOutgoing, useRoutingOptions, m_limit, m_graph, marked, &known.m_connected))
+    {
+      known.m_connected.insert(start);
+      return true;
+    }
+    it = known.m_islands.emplace(start, std::move(marked)).first;
+  }
+  island = it->second;
+  return false;
 }
 
 // AStarLengthChecker ------------------------------------------------------------------------------

@@ -15,6 +15,7 @@
 
 #include <functional>
 #include <string>
+#include <utility>
 
 enum class RouteMarkType : uint8_t
 {
@@ -162,6 +163,10 @@ public:
   void AddTitle(dp::TitleDecl const & titleDecl);
   drape_ptr<TitlesInfo> GetTitleDecl() const override;
 
+  // See TransitMarkInfo.
+  void SetUndrawnName(std::string name) { m_undrawnName = std::move(name); }
+  std::string const & GetUndrawnName() const { return m_undrawnName; }
+
   static void GetDefaultTransitTitle(dp::TitleDecl & titleDecl);
 
 private:
@@ -171,6 +176,7 @@ private:
   Priority m_priority = Priority::Default;
   FeatureID m_featureId;
   TitlesInfo m_titles;
+  std::string m_undrawnName;
   SymbolNameZoomInfo m_symbolNames;
   ColoredSymbolZoomInfo m_coloredSymbols;
   SymbolSizes m_symbolSizes;
