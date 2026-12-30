@@ -11,7 +11,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import app.organicmaps.R;
 import app.organicmaps.sdk.transit.TransitNetwork;
 import app.organicmaps.sdk.transit.TransitNetworks;
+import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.sdk.util.concurrency.UiThread;
+import app.organicmaps.util.InputUtils;
 import app.organicmaps.util.Utils;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
@@ -110,6 +112,28 @@ public class TransitNetworksFragment extends BaseSettingsFragment implements Tra
     if (savedInstanceState == null && getArguments() != null)
       mMapToShow = getArguments().getString(ARG_MAP);
     recycler.setAdapter(mAdapter);
+
+    final TextInputEditText query = view.findViewById(R.id.query);
+    query.addTextChangedListener(new StringUtils.SimpleTextWatcher() {
+      @Override
+      public void onTextChanged(CharSequence s, int start, int before, int count)
+      {
+        mAdapter.setQuery(s.toString());
+        mLayoutManager.scrollToPosition(0);
+      }
+    });
+    query.setOnEditorActionListener((v, actionId, event) -> {
+      InputUtils.hideKeyboard(v);
+      return true;
+    });
+    recycler.addOnScrollListener(new RecyclerView.OnScrollListener() {
+      @Override
+      public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState)
+      {
+        if (newState == RecyclerView.SCROLL_STATE_DRAGGING)
+          InputUtils.hideKeyboard(recyclerView);
+      }
+    });
   }
 
   @Override

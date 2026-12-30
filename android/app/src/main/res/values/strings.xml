@@ -1099,6 +1099,7 @@
     <string name="transit_networks_installed">Installed</string>
     <string name="transit_networks_several_maps">On several of your maps</string>
     <string name="transit_networks_other">Other networks</string>
+    <string name="transit_networks_search">Find a region or a network</string>
     <string name="transit_networks_empty">No network is known for your maps. Download a map, or add a network by its address.</string>
     <string name="transit_network_install">Install</string>
     <string name="transit_network_update">Update</string>

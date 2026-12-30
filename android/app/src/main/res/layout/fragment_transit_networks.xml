@@ -1,11 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout
+<LinearLayout
   xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
   style="@style/MwmWidget.FrameLayout.Elevation"
   android:layout_width="match_parent"
-  android:layout_height="match_parent">
+  android:layout_height="match_parent"
+  android:orientation="vertical">
+  <com.google.android.material.textfield.TextInputLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="@dimen/margin_base"
+    android:layout_marginVertical="@dimen/margin_half"
+    android:hint="@string/transit_networks_search"
+    app:endIconMode="clear_text"
+    app:startIconDrawable="@drawable/ic_search">
+    <com.google.android.material.textfield.TextInputEditText
+      android:id="@+id/query"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:imeOptions="actionSearch|flagNoExtractUi"
+      android:importantForAutofill="no"
+      android:inputType="text|textNoSuggestions"
+      android:singleLine="true" />
+  </com.google.android.material.textfield.TextInputLayout>
   <include
     layout="@layout/recycler_default"
     android:layout_width="match_parent"
     android:layout_height="match_parent" />
-</FrameLayout>
+</LinearLayout>

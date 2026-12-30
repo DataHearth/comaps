@@ -1026,6 +1026,7 @@
     <string name="transit_networks_installed">Installés</string>
     <string name="transit_networks_several_maps">Sur plusieurs de vos cartes</string>
     <string name="transit_networks_other">Autres réseaux</string>
+    <string name="transit_networks_search">Rechercher une région ou un réseau</string>
     <string name="transit_networks_empty">Aucun réseau connu pour vos cartes. Téléchargez une carte, ou ajoutez un réseau par son adresse.</string>
     <string name="transit_network_install">Installer</string>
     <string name="transit_network_update">Mettre à jour</string>

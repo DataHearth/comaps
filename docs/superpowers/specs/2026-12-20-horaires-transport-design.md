@@ -167,6 +167,8 @@ l'app le signale et propose de les installer. Un écran « Réseaux de
 transport », accessible depuis les réglages, liste les réseaux proposés pour
 les cartes présentes et ceux déjà installés, avec pour chacun la date de fin
 de validité des horaires. On y installe, met à jour et supprime un réseau.
+Un champ en haut de l'écran cherche une région ou un réseau, sans tenir compte
+des accents, de la casse ni des tirets.
 
 En secours, le même écran permet d'ajouter un réseau en collant l'adresse
 d'un GTFS, pour les réseaux absents de l'annuaire.

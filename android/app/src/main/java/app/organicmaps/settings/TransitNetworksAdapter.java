@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import app.organicmaps.R;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.transit.TransitNetwork;
+import app.organicmaps.sdk.util.StringUtils;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
@@ -26,6 +27,8 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiPredicate;
+import java.util.function.UnaryOperator;
 
 public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>
 {
@@ -78,19 +81,30 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
   @NonNull
   private final Callbacks mCallbacks;
   private final List<Row> mRows = new ArrayList<>();
+  @NonNull
+  private TransitNetwork[] mNetworks = new TransitNetwork[0];
+  @NonNull
+  private String mQuery = "";
   private boolean mRealtimeEnabled = true;
   private boolean mSaveData = true;
 
   TransitNetworksAdapter(@NonNull Callbacks callbacks)
   {
     mCallbacks = callbacks;
-    setRows(new TransitNetwork[0]);
+    updateRows();
   }
 
   void setNetworks(@NonNull TransitNetwork[] networks)
   {
-    setRows(networks);
-    notifyDataSetChanged();
+    mNetworks = networks;
+    updateRows();
+  }
+
+  /// Keeps only the networks that match |query|; a query without words shows the whole screen again.
+  void setQuery(@NonNull String query)
+  {
+    mQuery = query;
+    updateRows();
   }
 
   void setRealtimeSettings(boolean enabled, boolean saveData)
@@ -100,15 +114,18 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     notifyItemRangeChanged(0, 2);
   }
 
-  private void setRows(@NonNull TransitNetwork[] networks)
+  private void updateRows()
   {
+    final boolean searching = !words(mQuery).isEmpty();
     final List<TransitNetwork> installed = new ArrayList<>();
     // By map name, so that the sections come in the order the user reads them.
     final Map<String, List<TransitNetwork>> byMap = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     final List<TransitNetwork> severalMaps = new ArrayList<>();
     final List<TransitNetwork> others = new ArrayList<>();
-    for (TransitNetwork network : networks)
+    for (TransitNetwork network : mNetworks)
     {
+      if (searching && !matches(network, mQuery, MapManager::nativeGetName, StringUtils::nativeContainsNormalized))
+        continue;
       if (network.installed)
         installed.add(network);
       else if (network.localMaps.length == 1)
@@ -129,8 +146,11 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     }
 
     mRows.clear();
-    mRows.add(new Row(TYPE_SWITCH, R.string.transit_realtime, null, null));
-    mRows.add(new Row(TYPE_SWITCH, R.string.transit_realtime_save_data, null, null));
+    if (!searching)
+    {
+      mRows.add(new Row(TYPE_SWITCH, R.string.transit_realtime, null, null));
+      mRows.add(new Row(TYPE_SWITCH, R.string.transit_realtime_save_data, null, null));
+    }
     final int switchRows = mRows.size();
     addSection(R.string.transit_networks_installed, null, installed);
     for (Map.Entry<String, List<TransitNetwork>> entry : byMap.entrySet())
@@ -138,9 +158,32 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     addSection(R.string.transit_networks_several_maps, null, severalMaps);
     addSection(R.string.transit_networks_other, null, others);
     if (mRows.size() == switchRows)
-      mRows.add(new Row(TYPE_TEXT, R.string.transit_networks_empty, null, null));
+      mRows.add(
+          new Row(TYPE_TEXT, searching ? R.string.search_not_found : R.string.transit_networks_empty, null, null));
     mRows.add(new Row(TYPE_BUTTON, R.string.transit_network_add_custom, null, null));
     mRows.add(new Row(TYPE_BUTTON, R.string.transit_networks_catalogue, null, null));
+    notifyDataSetChanged();
+  }
+
+  /// Whether every word of |query| starts a word of what the row of |network| or the names of its maps say.
+  static boolean matches(@NonNull TransitNetwork network, @NonNull String query, @NonNull UnaryOperator<String> mapName,
+                         @NonNull BiPredicate<String, String> containsNormalized)
+  {
+    final StringBuilder text = new StringBuilder(network.name).append(' ').append(detail(network));
+    for (String map : network.localMaps)
+      text.append(' ').append(mapName.apply(map));
+    final String textWords = " " + words(text.toString());
+    for (String word : words(query).split(" "))
+      if (!containsNormalized.test(textWords, " " + word))
+        return false;
+    return true;
+  }
+
+  /// The words of |text| with single spaces between them, so that "haute garonne" finds "Haute-Garonne".
+  @NonNull
+  private static String words(@NonNull String text)
+  {
+    return text.replaceAll("[^\\p{L}\\p{M}\\p{N}]+", " ").trim();
   }
 
   /// Where the networks of the map |countryId| start: their header when they have one, else the first of them.
@@ -331,9 +374,7 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
       final int errorColor = MaterialColors.getColor(itemView, com.google.android.material.R.attr.colorError);
 
       mName.setText(network.name);
-      // The catalogue id is the title of the published dataset: it says where the network runs when the name
-      // is only an operator, and tells apart several feeds of one operator.
-      final String detail = network.custom ? network.url : datasetTitle(network.id);
+      final String detail = detail(network);
       mDetail.setText(detail);
       mDetail.setVisibility(detail.equalsIgnoreCase(network.name) ? View.GONE : View.VISIBLE);
 
@@ -440,6 +481,14 @@ public class TransitNetworksAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     case STATUS_FEED_UNAVAILABLE: return R.string.transit_network_error_unavailable;
     default: return R.string.transit_network_error_download;
     }
+  }
+
+  // The catalogue id is the title of the published dataset: it says where the network runs when the name
+  // is only an operator, and tells apart several feeds of one operator.
+  @NonNull
+  private static String detail(@NonNull TransitNetwork network)
+  {
+    return network.custom ? network.url : datasetTitle(network.id);
   }
 
   /// The catalogue id as a sentence, without the resource number some ids end with.
