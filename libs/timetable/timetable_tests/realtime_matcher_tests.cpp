@@ -824,6 +824,22 @@ UNIT_TEST(Matcher_IndexTimestamp)
 {
   TEST_EQUAL(RealtimeIndex(RtFeed{}, 1234).TimestampUtc(), 1234, ());
   TEST_EQUAL(RealtimeIndex(RtFeed{99, {}, {}}, 1234).TimestampUtc(), 99, ());
+  // The clocks of the operator and of the phone may differ, and any number may come from the feed.
+  TEST_EQUAL(RealtimeIndex(RtFeed{1235, {}, {}}, 1234).TimestampUtc(), 1234, ());
+  TEST_EQUAL(RealtimeIndex(RtFeed{std::numeric_limits<int64_t>::max(), {}, {}}, 1234).TimestampUtc(), 1234, ());
+}
+
+UNIT_TEST(Matcher_FeedFromTheFutureDoesNotWin)
+{
+  auto const tt = Network();
+  auto const index = [](int64_t delaySec, int64_t timestampUtc, int64_t fetchedAtUtc)
+  {
+    return std::make_shared<RealtimeIndex const>(RtFeed{timestampUtc, {Update("T1", {Delay("B", delaySec)})}, {}},
+                                                 fetchedAtUtc);
+  };
+  auto const older = index(60, kNow + 3600, kNow - 90);
+  auto const newer = index(240, kNow - 10, kNow - 5);
+  TEST_EQUAL(Matcher(tt, {older, newer}).At("T1", kB), "+240", ());
 }
 
 UNIT_TEST(Matcher_SiriByJourneyId)

@@ -320,7 +320,7 @@ void ArrangeAlerts(std::vector<BoardAlert> & alerts)
 
 RealtimeIndex::RealtimeIndex(RtFeed feed, int64_t fetchedAtUtc)
   : m_feed(std::move(feed))
-  , m_timestampUtc(m_feed.m_timestampUtc != 0 ? m_feed.m_timestampUtc : fetchedAtUtc)
+  , m_timestampUtc(m_feed.m_timestampUtc != 0 ? std::min(m_feed.m_timestampUtc, fetchedAtUtc) : fetchedAtUtc)
 {
   for (RtTripUpdate const & trip : m_feed.m_trips)
   {

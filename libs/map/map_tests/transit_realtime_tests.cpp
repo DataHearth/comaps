@@ -517,6 +517,21 @@ UNIT_TEST(TransitRealtime_FailureKeepsThePreviousIndex)
   }
 }
 
+// The clock of the phone may be late, or that of the operator early: the feed is used, but not for longer than another.
+UNIT_TEST(TransitRealtime_FeedFromTheFutureExpires)
+{
+  Fixture f;
+  f.Serve(kUrl, 200, DelayFeed(kStartUtc + 3600));
+  f.Watch({kLight});
+  TEST_EQUAL(f.Rt().Get(kLight).m_fresh.size(), 1, ());
+
+  f.Serve(kUrl, 500, std::string());
+  f.Advance(300);
+  TEST_EQUAL(f.Rt().Get(kLight).m_fresh.size(), 1, ());
+  f.Advance(1);
+  TEST(f.Rt().Get(kLight).m_fresh.empty(), ());
+}
+
 UNIT_TEST(TransitRealtime_UnreadableFeedIsAbsent)
 {
   Fixture f;

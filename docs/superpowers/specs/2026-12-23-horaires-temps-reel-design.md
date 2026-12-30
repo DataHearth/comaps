@@ -217,6 +217,9 @@ Temps réel à 18:42 · Actualiser
 
 - Flux absent, illisible, en erreur, ou dont l'horodatage a plus de 5 minutes :
   la fiche affiche l'horaire théorique de ce réseau, sans message.
+- Flux daté du futur (horloge de l'exploitant en avance, ou celle du téléphone en
+  retard) : il est utilisé, mais compte comme daté de son téléchargement. Il
+  expire donc comme les autres.
 - Un flux illisible ne fait jamais planter l'app ni ne bloque les autres
   réseaux.
 

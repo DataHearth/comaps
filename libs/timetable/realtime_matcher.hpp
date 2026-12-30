@@ -52,7 +52,7 @@ struct BoardTrip
 class RealtimeIndex
 {
 public:
-  // |fetchedAtUtc| stands in for a missing header timestamp.
+  // |fetchedAtUtc| stands in for a header timestamp that is missing or later than it.
   RealtimeIndex(RtFeed feed, int64_t fetchedAtUtc);
 
   int64_t TimestampUtc() const { return m_timestampUtc; }
